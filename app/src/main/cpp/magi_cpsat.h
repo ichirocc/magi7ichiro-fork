@@ -94,6 +94,8 @@ public:
     // 第 2 段で最小にする式＝重み付き＋fair（[addFair]、実際の fair 以下・母集団が決まる群は一致）。
     sat::LinearExpr objective() const { return weighted_ + fair_; }
     sat::CpModelBuilder& cp() { return cp_; }
+    // (職員 i, シフト k) の月の回数（build の後）。
+    const sat::LinearExpr& countOf(int i, int k) const { return cnt_[(size_t)i * K + k]; }
     // 変数を持つマスのすべてに hint の値があったか（[completeHint] で全変数のヒントへ広げられる）。
     bool fullyHinted() const { return fullyHinted_; }
     // 盤面 b の値に全マスを縛る（定義域と式の組み立ては変えずに、その盤面でのモデルの値を測る検査用。tools/native/cpsat_bound_check.cpp）。
@@ -1029,6 +1031,92 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
     work(0);
     for (auto& x : th) x.join();
     res.board = best; res.hard = bestScore.hard; res.weighted = bestScore.w;
+    res.wallSeconds = elapsed();
+    return res;
+}
+
+// 組の貪欲な解き直し（2026-11-28）: 職員の行の違反量（rowLoad）の和が大きい K 人の組から順に、組の行×全日だけを自由にして解き、
+//   良くなったらすぐ採って並べ直す。最適と証明した組は盤面が変わるまで飛ばす。全部の組が最適なら持ち時間の前でも終わる。
+//   部分 1 つの上限は io.subSeconds、CP-SAT のワーカーは io.threads（tools/native/cpsat_cohort_greedy.cpp と同じ手順）。
+inline ImproveResult cohortGreedy(const MagiProblem& p, const std::vector<int>& start, const ImproveOptions& io, int K, const HardW& hw = HardW()) {
+    using namespace improve_detail;
+    ImproveResult res;
+    const auto t0 = std::chrono::steady_clock::now();
+    auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+    const int S = p.S, T = p.T;
+    if (start.size() != (size_t)S * T || K < 1 || K > S) return res;
+    std::vector<int> cur = start;
+    Score curScore = scoreOf(p, hw, cur);
+    res.startWeighted = curScore.w;
+    std::vector<std::vector<int>> all;
+    {
+        std::vector<int> idx((size_t)K);
+        for (int i = 0; i < K; i++) idx[(size_t)i] = i;
+        for (;;) {
+            all.push_back(idx);
+            int pos = K - 1;
+            while (pos >= 0 && idx[(size_t)pos] == S - K + pos) pos--;
+            if (pos < 0) break;
+            idx[(size_t)pos]++;
+            for (int q = pos + 1; q < K; q++) idx[(size_t)q] = idx[(size_t)(q - 1)] + 1;
+        }
+    }
+    auto stopped = [&] { return (io.stop && io.stop->load()) || elapsed() >= io.maxSeconds; };
+    std::vector<char> proven(all.size(), 0);
+    bool any = true;
+    while (any && !stopped()) {
+        any = false;
+        std::vector<long long> load((size_t)S);
+        for (int i = 0; i < S; i++) load[(size_t)i] = rowLoad(p, cur, i);
+        std::vector<std::pair<long long, size_t>> order;
+        for (size_t c = 0; c < all.size(); c++) { long long sum = 0; for (int i : all[c]) sum += load[(size_t)i]; order.push_back({-sum, c}); }
+        std::stable_sort(order.begin(), order.end());
+        for (const auto& oc : order) {
+            const size_t c = oc.second;
+            const double left = io.maxSeconds - elapsed();
+            if (stopped() || left <= 0.05) break;
+            if (proven[c]) continue;
+            Options o;
+            o.workers = std::max(1, io.threads); o.randomSeed = io.randomSeed; o.stop = io.stop;
+            o.maxSeconds = std::min(io.subSeconds, left);
+            o.force = cur;
+            for (int s : all[c]) for (int j = 0; j < T; j++) o.force[(size_t)s * T + j] = -1;
+            Model m(p, hw);
+            m.build(cur, o);
+            m.cp().AddLessOrEqual(m.hardCount(), curScore.hard);
+            // 下限＝上限で固定した回数は目標から遠ざけない（Kotlin の exactPinRegression と同じ守り）
+            for (int s : all[c]) for (int k = 0; k < p.K; k++) {
+                const int lo = p.rangeLo[(size_t)s * p.K + k], hi = p.rangeHi[(size_t)s * p.K + k];
+                if (lo == INT32_MIN || hi == INT32_MAX || lo != hi) continue;
+                int n = 0; for (int j = 0; j < T; j++) if (cur[(size_t)s * T + j] == k) n++;
+                const int d = std::abs(n - lo);
+                m.cp().AddGreaterOrEqual(m.countOf(s, k), lo - d);
+                m.cp().AddLessOrEqual(m.countOf(s, k), lo + d);
+            }
+            m.cp().Minimize(m.objective());
+            auto proto = m.cp().Build();
+            completeHint(proto, o, std::min(1.0, o.maxSeconds));
+            sat::Model env;
+            env.Add(sat::NewSatParameters(params(o, o.maxSeconds)));
+            std::atomic<bool> phaseStop{false};
+            const auto relay = linkStop(env, phaseStop, o);
+            const auto r = sat::SolveCpModel(proto, &env);
+            res.iters++;
+            if (r.status() == sat::OPTIMAL) res.optimal++;
+            if (r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE) {
+                auto nb = m.boardFrom(r);
+                const Score ns = scoreOf(p, hw, nb);
+                if (better(ns, curScore)) {
+                    cur = std::move(nb); curScore = ns; res.accepted++; any = true;
+                    std::fill(proven.begin(), proven.end(), 0);
+                    if (io.onBest) io.onBest(cur, curScore.hard, curScore.w);
+                    break;
+                }
+            }
+            if (r.status() == sat::OPTIMAL) proven[c] = 1;
+        }
+    }
+    res.board = cur; res.hard = curScore.hard; res.weighted = curScore.w;
     res.wallSeconds = elapsed();
     return res;
 }

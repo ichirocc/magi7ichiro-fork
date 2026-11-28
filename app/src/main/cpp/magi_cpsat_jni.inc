@@ -78,7 +78,7 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatSolve(JNIEnv* env, jclass, jlong h, 
 // 一部だけ解き直す（magi_cpsat::improve）。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。
 //   最良の盤面は poll で読む（hard・weighted はエンジンの採点＝必須の重み込み・fair 込み）。止めるのは nativeCpsatStop。
 static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdouble maxSeconds, jint threads, jlong seed,
-                                   jintArray fixArr) {
+                                   jintArray fixArr, int cohortK = 0) {
     jlongArray out = env->NewLongArray(7);
     if (h == 0 || out == nullptr) return out;
     auto* job = reinterpret_cast<CpsatJob*>(h);
@@ -98,7 +98,8 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
         std::lock_guard<std::mutex> g(job->mu);
         job->best = b; job->hard = hard; job->weighted = weighted; job->version++;
     };
-    const auto r = magi_cpsat::improve(p, start, io);
+    if (cohortK > 0) io.subSeconds = 3.0;
+    const auto r = cohortK > 0 ? magi_cpsat::cohortGreedy(p, start, io, cohortK) : magi_cpsat::improve(p, start, io);
     {
         std::lock_guard<std::mutex> g(job->mu);
         if (!r.board.empty()) { job->best = r.board; job->hard = r.hard; job->weighted = r.weighted; job->version++; }
@@ -112,6 +113,13 @@ extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatImprove(JNIEnv* env, jclass, jlong h, jintArray startArr,
                                                    jdouble maxSeconds, jint threads, jlong seed) {
     return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, nullptr);
+}
+
+// K 人の組の貪欲な解き直し（magi_cpsat::cohortGreedy、最終盤面の仕上げ）。戻り値は nativeCpsatImprove と同じ。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatCohort(JNIEnv* env, jclass, jlong h, jintArray startArr,
+                                                  jdouble maxSeconds, jint threads, jlong seed, jint k) {
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, nullptr, k > 0 ? (int)k : 3);
 }
 
 // 回数を固定して解き直す（［そろえて組み直す］）。fixCounts は S*K（-1 は固定しない）。戻り値は nativeCpsatImprove と同じ。
