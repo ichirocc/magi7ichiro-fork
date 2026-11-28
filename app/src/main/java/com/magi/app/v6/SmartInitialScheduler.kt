@@ -29,8 +29,8 @@ object SmartInitialScheduler {
     /** ③〜⑤で、置くとシフトの間隔（gap）の不足が 1 日増えるごとに足す罰（個人上限超過 1000 より下、回数の偏り 1〜2 より上）。 */
     private const val GAP_PENALTY = 10
 
-    /** ③の前に、間隔の規則があり日ごとの必要人数があるシフトを月全体で先に配る（[dealSpaced]）。既定 **false**（測って採否、2026-11-27）。 */
-    @Volatile var spacedDeal: Boolean = false
+    /** ③の前に、間隔の規則があり日ごとの必要人数があるシフトを月全体で先に配る（[dealSpaced]）。既定 **true**（12 月＋full_coverage の 180 秒 12 対で 8 勝 4 敗・必須増 0、3.727.138）。 */
+    @Volatile var spacedDeal: Boolean = true
 
     /**
      * 間隔で配る／詰めて配る（利用者 2026-11-27「シフトの間隔の制約研磨…詰めて配る。間隔で配る。」「初期解生成に反映する」）。
