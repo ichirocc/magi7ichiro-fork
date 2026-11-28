@@ -36,10 +36,10 @@ object SmartInitialScheduler {
      * 間隔で配る／詰めて配る（利用者 2026-11-27「シフトの間隔の制約研磨…詰めて配る。間隔で配る。」「初期解生成に反映する」）。
      * 日を順に見て、そのシフト X の必要人数が足りない日ごとに、空いている職員から 1 人ずつ選ぶ:
      * 前日も X でブロックを続けられる人（推奨の並びの X の連続まで＝詰める）を先に、次に前の X のかたまりから
-     * 間隔 N 日以上空いた人のうち空きの長い人（間隔で配る）。間隔が足りない人・置けない人・上限の人・禁止の並びになる人は選ばない。
+     * 間隔 N 日以上空いた人のうち、翌日がもう休の人→翌日が空きの人の順に、空きの長い人（間隔で配る）。間隔が足りない人・置けない人・上限の人・禁止の並びになる人は選ばない。
      * 選べる人がいなければその枠は③に任せる。
      */
-    private fun dealSpaced(p: Problem, schedule: Array<IntArray>): Int {
+    private fun dealSpaced(p: Problem, schedule: Array<IntArray>, restK: Int): Int {
         var dealt = 0
         val counts = countMatrix(p, schedule)
         val cov = coverage(p, schedule)
@@ -75,7 +75,14 @@ object SmartInitialScheduler {
                         } else {
                             if (last >= 0 && j - last < g.days) continue
                             val rest = if (last < 0) p.T + 1 else j - last
-                            1_000_000L - rest * 1_000L + counts[i][x]
+                            // 翌日がもう休（期間の制約の段・希望で置いた休）の人を先に＝あとで休を足して休の回数・窓とぶつからない
+                            val tail = when {
+                                j + 1 >= p.T -> 0L
+                                schedule[i][j + 1] == restK -> 0L
+                                schedule[i][j + 1] < 0 -> 1L
+                                else -> 2L
+                            }
+                            tail * 10_000_000L + 1_000_000L - rest * 1_000L + counts[i][x]
                         }
                         if (key < bestKey) { bestKey = key; best = i }
                     }
@@ -161,7 +168,7 @@ object SmartInitialScheduler {
         //   [need2単独定義セル見落とし修正] need1のみを見ると、need1未設定・need2のみで需要が定義された
         //   シフトがdemandOrderへ一切追加されず初期解が積極的に埋めない（3.173.0のCoverageDiagnosis修正と
         //   同根、covUCellをsource of truthとして統一）。
-        if (spacedDeal && p.consGap.isNotEmpty()) dealSpaced(p, schedule)
+        if (spacedDeal && p.consGap.isNotEmpty()) dealSpaced(p, schedule, restK)
         var counts = countMatrix(p, schedule)
         var cov = coverage(p, schedule)
         for (j in 0 until p.T) {
