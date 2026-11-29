@@ -1,0 +1,24 @@
+FINAL sept2026_state seed1 off 必須=1 重み=67123 c1=223 gap=0 199986ms | -
+FINAL sept2026_state seed1 on 必須=1 重み=60642 c1=202 gap=0 200052ms | 組の解き直し: 解いた組 61・採った 7・16453ms・重み 61427→60642
+FINAL sept2026_state seed2 off 必須=1 重み=65614 c1=225 gap=0 199688ms | -
+FINAL sept2026_state seed2 on 必須=1 重み=59660 c1=196 gap=0 200067ms | 組の解き直し: 解いた組 55・採った 17・16633ms・重み 66289→59660
+FINAL golden_state seed1 off 必須=0 重み=49312 c1=198 gap=0 158668ms | -
+FINAL golden_state seed1 on 必須=0 重み=38983 c1=158 gap=0 199999ms | 組の解き直し: 解いた組 55・採った 7・16540ms・重み 47605→38983
+FINAL golden_state seed2 off 必須=0 重み=48037 c1=201 gap=0 127186ms | -
+FINAL golden_state seed2 on 必須=0 重み=46804 c1=193 gap=0 165448ms | 組の解き直し: 解いた組 32・採った 3・20038ms・重み 49264→46804
+FINAL oct2026_grid_state seed1 off 必須=9 重み=102977 c1=52 gap=0 117329ms | -
+FINAL oct2026_grid_state seed1 on 必須=9 重み=100799 c1=38 gap=0 153091ms | 組の解き直し: 解いた組 93・採った 2・20049ms・重み 100983→100799
+FINAL oct2026_grid_state seed2 off 必須=9 重み=100507 c1=41 gap=0 168795ms | -
+FINAL oct2026_grid_state seed2 on 必須=9 重み=100428 c1=42 gap=0 143035ms | 組の解き直し: 解いた組 76・採った 0・20007ms・本命のまま
+FINAL sample_state_v6 seed1 off 必須=1 重み=12354 c1=1 gap=0 182751ms | -
+FINAL sample_state_v6 seed1 on 必須=1 重み=12389 c1=1 gap=0 139315ms | 組の解き直し: 解いた組 99・採った 2・20030ms・重み 12404→12389
+FINAL sample_state_v6 seed2 off 必須=1 重み=12312 c1=1 gap=0 97041ms | -
+FINAL sample_state_v6 seed2 on 必須=1 重み=12246 c1=1 gap=0 166251ms | 組の解き直し: 解いた組 106・採った 0・19992ms・本命のまま
+FINAL blocked_covu_state seed1 off 必須=4 重み=60080 c1=70 gap=0 199003ms | -
+FINAL blocked_covu_state seed1 on 必須=4 重み=56392 c1=47 gap=0 166478ms | 組の解き直し: 解いた組 30・採った 9・19992ms・重み 57983→56392
+FINAL blocked_covu_state seed2 off 必須=4 重み=58895 c1=59 gap=0 160613ms | -
+FINAL blocked_covu_state seed2 on 必須=4 重み=56832 c1=55 gap=0 200073ms | 組の解き直し: 解いた組 10・採った 3・10814ms・重み 58533→56832
+FINAL full_coverage_state seed1 off 必須=0 重み=1941 c1=0 gap=0 92121ms | -
+FINAL full_coverage_state seed1 on 必須=0 重み=1939 c1=0 gap=0 91072ms | 組の解き直し: 解いた組 30・採った 2・12376ms・重み 1944→1939
+FINAL full_coverage_state seed2 off 必須=0 重み=1955 c1=0 gap=0 92087ms | -
+FINAL full_coverage_state seed2 on 必須=0 重み=1940 c1=0 gap=0 119246ms | 組の解き直し: 解いた組 29・採った 2・12117ms・重み 1965→1940

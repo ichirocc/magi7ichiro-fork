@@ -1,0 +1,12 @@
+FINAL dec2026_state seed1 off 必須=3 重み=49578 c1=69 gap=16 199347ms | -
+FINAL dec2026_state seed1 on 必須=3 重み=50852 c1=74 gap=24 200076ms | 組の解き直し: 解いた組 55・採った 6・16202ms・重み 51504→50852
+FINAL dec2026_state seed2 off 必須=3 重み=50533 c1=77 gap=18 143044ms | -
+FINAL dec2026_state seed2 on 必須=3 重み=46801 c1=59 gap=14 166503ms | 組の解き直し: 解いた組 58・採った 6・20022ms・重み 47510→46801
+FINAL dec2026_state seed3 off 必須=3 重み=50579 c1=72 gap=18 173126ms | -
+FINAL dec2026_state seed3 on 必須=3 重み=49880 c1=70 gap=19 189153ms | 組の解き直し: 解いた組 64・採った 4・20005ms・重み 50278→49880
+FINAL dec2026_state seed4 off 必須=3 重み=49244 c1=69 gap=22 179868ms | -
+FINAL dec2026_state seed4 on 必須=3 重み=47783 c1=59 gap=14 199837ms | 組の解き直し: 解いた組 57・採った 7・20054ms・重み 48407→47783
+FINAL dec2026_state seed5 off 必須=3 重み=46587 c1=56 gap=13 178882ms | -
+FINAL dec2026_state seed5 on 必須=3 重み=51296 c1=82 gap=11 161741ms | 組の解き直し: 解いた組 95・採った 0・20033ms・本命のまま
+FINAL dec2026_state seed6 off 必須=3 重み=49895 c1=64 gap=14 199202ms | -
+FINAL dec2026_state seed6 on 必須=3 重み=49374 c1=68 gap=15 165841ms | 組の解き直し: 解いた組 96・採った 0・19986ms・本命のまま

@@ -23,7 +23,7 @@ data class EngineConfig(
     /** 探索が頭打ちになったあとの解き直し（[PolishGate.cpsatResolve] の写し）。 */
     val cpsatResolve: Boolean = false,
     /** 最終盤面への組の解き直し（[PolishGate.cpsatCohortPolish] の写し）。 */
-    val cpsatCohortPolish: Boolean = false,
+    val cpsatCohortPolish: Boolean = true,
     /** 解き直しの改善が止まったら打ち切る試験（[PolishGate.mafs2Enabled] の写し）。 */
     val mafs2Enabled: Boolean = false,
     /** 禁止連続の崩し範囲を広げる（探索の強さ「じっくり」。探索の奥 `breakableDaysFor` まで引数で渡す）。 */
