@@ -44,6 +44,9 @@ internal fun resolveCoRunCaughtUp(coRunHard: Int?, searchBestHard: Int, coRunEna
 /** 下限とのギャップがこの割合以下なら予算の途中でも探索を終える（2026-11-10 ユーザー指示「差 1% 以下」＝HF77 明示数値）。 */
 const val CPSAT_GAP_STOP = 0.01
 
+/** 最終盤面への組の解き直しの持ち時間の上限（ms）。12 月・付属の実データの最終盤面は 30〜55 秒で全組が最適と証明できる（3.727.140）。 */
+const val COHORT_MAX_MS = 60_000L
+
 /** [E0] 希望衝突の床での頭打ちの型（A/B 用）。 */
 enum class WishFloorMode { OFF, E0A, E0B }
 
@@ -993,12 +996,12 @@ object V6FinalPort {
             if (betterReport(sr.report, refReport) && !exactPinRegression(cachedProblem(state), refSched, sr.schedule)) { refSched = sr.schedule; refReport = sr.report }
             seesawTradeoffs = sr.tradeoffs; seesawLog = sr.logs
         }
-        // 組の解き直し（既定 OFF）: 最終盤面に 3 人の組×全日の CP-SAT を、違反の多い職員の組から順に予約枠の時間でかける
-        //   （tools/native/cpsat_cohort_greedy.cpp の測定で 12 月・付属の実データの最終盤面に 20 秒で −0〜−29%）。採るのは本命より良く固定を守る盤面だけ。
+        // 組の解き直し: 最終盤面に 3 人の組×全日の CP-SAT を、違反の多い職員の組から順に残り時間（60 秒まで）でかける。
+        //   全組が最適と証明できたら早く終わる。採るのは本命より良く固定を守る盤面だけ。
         var cohortLog = emptyList<MirrorLog>()
         var cohortRan = false
         if (config.cpsatCohortPolish && CpsatBridge.available && isActive && refReport.total > 0) {
-            val capMs = minOf(postReserveMs, hardDeadlineMs - EngineClock.nowMs())
+            val capMs = minOf(COHORT_MAX_MS, hardDeadlineMs - EngineClock.nowMs())
             if (capMs >= 2_000L) {
                 cohortRan = true
                 val c0 = EngineClock.nowMs()
