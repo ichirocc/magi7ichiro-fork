@@ -226,6 +226,8 @@ object PolishGate {
     /** 探索が頭打ちになったら CP-SAT で一部だけ解き直す（[CpsatResolve]、`docs/cpsat_formal.md`「解き直し」）。既定 **false**（実機で測ってから既定を決める、
      *  2026-11-16 ユーザー指示「スイッチは UI で既定 OFF」）。OR-Tools を組み込んだビルドだけで効く。 */
     @Volatile var cpsatResolve: Boolean = false
+    /** 後処理の最後に、最終盤面へ 3 人の組の貪欲な解き直し（`magi_cpsat::cohortGreedy`）を予約枠の時間でかける。既定 **true**（12 月＋付属実データ 6 件の 180 秒 18 対で 15 勝 3 敗・必須増 0、3.727.139）。OR-Tools を組み込んだビルドだけで効く。 */
+    @Volatile var cpsatCohortPolish: Boolean = true
     /** PORTFOLIO の役割を残り違反に合わせて選ぶ（[OpportunityController]、ROGS の最小版）。既定 **false**（実データで測ってから既定を決める）。 */
     @Volatile var rogsController: Boolean = false
 
@@ -250,7 +252,7 @@ object PolishGate {
         "countChainPolish" to countChainPolish,
         "membraneCellLns" to membraneCellLns, "cycleSwapPolish" to cycleSwapPolish,
         "seesawRelink" to seesawRelink,
-        "cpsatCoRun" to cpsatCoRun, "cpsatResolve" to cpsatResolve, "rogsController" to rogsController,
+        "cpsatCoRun" to cpsatCoRun, "cpsatResolve" to cpsatResolve, "cpsatCohortPolish" to cpsatCohortPolish, "rogsController" to rogsController,
         
         "aptFairHeavySoftGuard" to AptFairPolish.heavySoftGuard, "floorShortStall" to floorShortStall, "c3nWallDeepCheck" to c3nWallDeepCheck,
         "ejectionPipelineShallowOnly" to EjectionChainPipeline.shallowOnly,
@@ -272,7 +274,7 @@ object PolishGate {
         b("combineExhaustPairs") { combineExhaustPairs = it }
         b("membraneCellLns") { membraneCellLns = it }; b("cycleSwapPolish") { cycleSwapPolish = it }
         b("seesawRelink") { seesawRelink = it }
-        b("cpsatCoRun") { cpsatCoRun = it }; b("cpsatResolve") { cpsatResolve = it }; b("rogsController") { rogsController = it }
+        b("cpsatCoRun") { cpsatCoRun = it }; b("cpsatResolve") { cpsatResolve = it }; b("cpsatCohortPolish") { cpsatCohortPolish = it }; b("rogsController") { rogsController = it }
         b("aptFairSoftTolerance") { aptFairSoftTolerance = it }
         b("countChainPolish") { countChainPolish = it }
         

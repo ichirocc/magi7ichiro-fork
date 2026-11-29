@@ -44,6 +44,9 @@ internal fun resolveCoRunCaughtUp(coRunHard: Int?, searchBestHard: Int, coRunEna
 /** 下限とのギャップがこの割合以下なら予算の途中でも探索を終える（2026-11-10 ユーザー指示「差 1% 以下」＝HF77 明示数値）。 */
 const val CPSAT_GAP_STOP = 0.01
 
+/** 最終盤面への組の解き直しの持ち時間の上限（ms）。12 月・付属の実データの最終盤面は 30〜55 秒で全組が最適と証明できる（3.727.140）。 */
+const val COHORT_MAX_MS = 60_000L
+
 /** [E0] 希望衝突の床での頭打ちの型（A/B 用）。 */
 enum class WishFloorMode { OFF, E0A, E0B }
 
@@ -993,11 +996,38 @@ object V6FinalPort {
             if (betterReport(sr.report, refReport) && !exactPinRegression(cachedProblem(state), refSched, sr.schedule)) { refSched = sr.schedule; refReport = sr.report }
             seesawTradeoffs = sr.tradeoffs; seesawLog = sr.logs
         }
+        // 組の解き直し: 最終盤面に 3 人の組×全日の CP-SAT を、違反の多い職員の組から順に残り時間（60 秒まで）でかける。
+        //   全組が最適と証明できたら早く終わる。採るのは本命より良く固定を守る盤面だけ。
+        var cohortLog = emptyList<MirrorLog>()
+        var cohortRan = false
+        if (config.cpsatCohortPolish && CpsatBridge.available && isActive && refReport.total > 0) {
+            val capMs = minOf(COHORT_MAX_MS, hardDeadlineMs - EngineClock.nowMs())
+            if (capMs >= 2_000L) {
+                cohortRan = true
+                val c0 = EngineClock.nowMs()
+                val cohortDeadline = c0 + capMs
+                progressWatch("組の解き直し（CP-SAT） 開始・最大${capMs / 1000}秒", null, 0L, c0 - startMs)
+                val out = CpsatResolve.run(baseProblem, refSched, capMs / 1000.0,
+                    Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed, cohortK = 3,
+                ) { EngineClock.nowMs() >= cohortDeadline || !isActive }
+                val cand = out?.takeIf { it.accepted > 0 }?.board
+                val candRep = cand?.let { UnifiedViolationChecker.check(state, it) }
+                val took = cand != null && candRep != null && betterReport(candRep, refReport) &&
+                    baseProblem.holdsManualPins(cand) && baseProblem.keepsWishPins(cappedInput, cand) &&
+                    !exactPinRegression(cachedProblem(state), refSched, cand)
+                cohortLog = listOf(MirrorLog(level = "I", tag = "CP-SAT", message = "組の解き直し: 解いた組 ${out?.parts ?: 0}・採った ${out?.accepted ?: 0}・" +
+                    "${EngineClock.nowMs() - c0}ms・" + if (took) "重み ${refReport.weightedScore.toLong()}→${candRep!!.weightedScore.toLong()}" else "本命のまま" +
+                    (if (candRep != null) "（候補 必須${candRep.hard}・重み${candRep.weightedScore.toLong()}／本命 必須${refReport.hard}・重み${refReport.weightedScore.toLong()}" +
+                        "・固定${baseProblem.holdsManualPins(cand!!)}・希望${baseProblem.keepsWishPins(cappedInput, cand)}・回数固定の後退${exactPinRegression(cachedProblem(state), refSched, cand)}）" else "")))
+                if (took) { refSched = cand!!; refReport = candRep!! }
+            }
+        }
+        val tExtra0 = if (cohortRan) EngineClock.nowMs() else tPost1
         run {
             // [監査(3e)] 上限は後処理予約枠(postReserveMs, 8〜25s)＝「未使用の予約を再利用する」設計意図に固定。
             //   全予算走行なら残り≒予約枠で従来どおり。N4 早期脱出等 stagnationFired 以外の早期復帰では
             //   残りが数分になり得るが、その節約(電池/熱)を ExtraRefine が食い潰さないよう予約枠でキャップする。
-            val extraMs = minOf(hardDeadlineMs - tPost1, postReserveMs)
+            val extraMs = minOf(hardDeadlineMs - tExtra0, postReserveMs)
             // [3.378.0] 予算が残っているのに走らせなかったときは理由を残す（旧: 無言で skip＝
             //   「残り25sあるのに何もしていない」がログから読めなかった）。予算不足は TIME 行から自明なので出さない。
             //   判定は1回だけ評価して分岐と説明で共有する（`isActive` を2度読むと食い違い得るため）。
@@ -1024,12 +1054,12 @@ object V6FinalPort {
                 // [3.379.0/レビュー] `extraMs` は予約枠(postReserveMs)でクランプ済みなので、これを「予算残」と
                 //   呼ぶと**未使用の予算を過小に報告する**（300s 予算で 150s に停滞終了すると実際は約145s 余るのに
                 //   「予算残25s」と出る）。まさにその無駄を見せるための行なので、実測の残りを主に出す。
-                val leftMs = (hardDeadlineMs - tPost1).coerceAtLeast(0L)
+                val leftMs = (hardDeadlineMs - tExtra0).coerceAtLeast(0L)
                 extraLog = listOf(MirrorLog(level = "I", tag = "ExtraRefine",
-                    message = "締切まで残り${leftMs / 1000}s（うち探索予算${seconds}sの残り${((startMs + budgetMs - tPost1).coerceAtLeast(0L)) / 1000}s・残りは後置の予約枠。追加精製に使える上限は予約枠の${extraMs / 1000}s）だが実行せず: $why"))
+                    message = "締切まで残り${leftMs / 1000}s（うち探索予算${seconds}sの残り${((startMs + budgetMs - tExtra0).coerceAtLeast(0L)) / 1000}s・残りは後置の予約枠。追加精製に使える上限は予約枠の${extraMs / 1000}s）だが実行せず: $why"))
             }
             if (extraMs >= 5_000 && canExtra) {
-                val extraDeadline = tPost1 + extraMs
+                val extraDeadline = tExtra0 + extraMs
                 val extraStop = { EngineClock.nowMs() >= extraDeadline || !isActive }
                 // [3.335.0] 「他の案」は `chained.alternatives`（この実行の返り値）で保持済みなので、
                 //   追加精製が static を上書きしても失われない＝旧来の退避/復元は不要になった。
@@ -1562,7 +1592,7 @@ object V6FinalPort {
         val stopLog = listOf(MirrorLog(level = "I", tag = "StopSummary",
             message = "終わり方: ${stopSummary.kind}（停滞で早期終了=${if (stopSummary.earlyStop) "あり" else "なし"}）・使用${stopSummary.usedSec}s／予算${stopSummary.budgetSec}s" +
                 "・探索終了時の無改善${stopSummary.stalledSec}s・必須${stopSummary.remainingHard}件"))
-        val logs = listOf(timingLog, budgetPlanLog, nativeLog, tuningLog) + toleratedLogs + cappedLog + pinLog + extLog + wishLog + identityLog + reliefLog + cpsatLog + adoptedLog + sentinelLog + integrationLog + seesawLog + extraLog + watchdogLog + contentionLog + ledgerLog + residualLog + stagnationLog + stopLog + gate.logs + first.phaseLogs + (if (chained !== first) chained.phaseLogs else emptyList()) + postReportLogs
+        val logs = listOf(timingLog, budgetPlanLog, nativeLog, tuningLog) + toleratedLogs + cappedLog + pinLog + extLog + wishLog + identityLog + reliefLog + cpsatLog + adoptedLog + sentinelLog + integrationLog + seesawLog + cohortLog + extraLog + watchdogLog + contentionLog + ledgerLog + residualLog + stagnationLog + stopLog + gate.logs + first.phaseLogs + (if (chained !== first) chained.phaseLogs else emptyList()) + postReportLogs
         // [3.327.0/外部レビュー High1] `post` の診断（C1頭打ち・回数固定の却下記録）は **post.schedule を
         //   観測した結果**。ところが finalSched はこのあと ExtraRefine で差し替わる（refSched）か、
         //   最終番兵で入力へ戻る（cappedInput）ことがある。そのまま渡すと「いま表示している勤務表の理由」
