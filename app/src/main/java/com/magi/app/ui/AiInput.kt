@@ -89,7 +89,26 @@ object AiInput {
         names.indexOf(q).takeIf { it >= 0 }?.let { return it }
         if (q.length < 2) return null   // 1 文字の部分一致は別人を拾いやすい
         val partial = names.indices.filter { names[it].contains(q) || q.contains(names[it]) }
-        return partial.singleOrNull()
+        if (partial.isNotEmpty()) return partial.singleOrNull()
+        // 音声入力の漢字違い（福澤→福沢など）: 3 文字以上で 1 文字違いが 1 人だけなら同じ人とみなす（確認画面で必ず見せる）
+        if (q.length < 3) return null
+        return names.indices.filter { names[it].length >= 3 && editDistanceAtMostOne(names[it], q) }.singleOrNull()
+    }
+
+    /** 置き換え・挿入・削除のどれか 1 回以内で同じになるか。 */
+    internal fun editDistanceAtMostOne(a: String, b: String): Boolean {
+        if (kotlin.math.abs(a.length - b.length) > 1) return false
+        var i = 0; var j = 0; var diff = 0
+        while (i < a.length && j < b.length) {
+            if (a[i] == b[j]) { i++; j++; continue }
+            if (++diff > 1) return false
+            when {
+                a.length > b.length -> i++
+                a.length < b.length -> j++
+                else -> { i++; j++ }
+            }
+        }
+        return diff + (a.length - i) + (b.length - j) <= 1
     }
 
     /** シフトの照合: 記号 → 名前（全角・半角を寄せて）。 */
@@ -164,14 +183,17 @@ object AiInput {
                     if (c.size < 5) { bad += Rejected(line, "形が違います"); continue }
                     val i = matchStaff(st, c[1])
                     val k = matchShift(st, c[2])
-                    val lo = c[3].filter { it.isDigit() }; val hi = c[4].filter { it.isDigit() }
+                    val loIn = c[3].filter { it.isDigit() }; val hiIn = c[4].filter { it.isDigit() }
+                    if (i == null) { bad += Rejected(line, "職員「${c[1]}」が見つかりません"); continue }
+                    if (k == null) { bad += Rejected(line, "シフト「${c[2]}」が見つかりません"); continue }
+                    if (loIn.isEmpty() && hiIn.isEmpty()) { bad += Rejected(line, "下限か上限のどちらかを書きます"); continue }
+                    // 書かなかった側は今の設定を残す（確認画面にも登録後の値を出す）
+                    val (lo, hi) = mergeRange(st.staffRange["$i,$k"], loIn, hiIn)
                     when {
-                        i == null -> bad += Rejected(line, "職員「${c[1]}」が見つかりません")
-                        k == null -> bad += Rejected(line, "シフト「${c[2]}」が見つかりません")
-                        lo.isEmpty() && hi.isEmpty() -> bad += Rejected(line, "下限か上限のどちらかを書きます")
-                        lo.isNotEmpty() && lo.toInt() > st.dayCount || hi.isNotEmpty() && hi.toInt() > st.dayCount ->
+                        lo.toIntOrNull()?.let { it > st.dayCount } == true || hi.toIntOrNull()?.let { it > st.dayCount } == true ->
                             bad += Rejected(line, "回数は 0〜${st.dayCount} で書きます")
-                        lo.isNotEmpty() && hi.isNotEmpty() && lo.toInt() > hi.toInt() -> bad += Rejected(line, "下限が上限より大きいです")
+                        lo.toIntOrNull() != null && hi.toIntOrNull() != null && lo.toInt() > hi.toInt() ->
+                            bad += Rejected(line, "下限が上限より大きくなります（今の設定 ${lo}〜${hi}）")
                         else -> ok += RuleDraft.StaffRange(i, k, lo, hi, line)
                     }
                 }
@@ -180,6 +202,10 @@ object AiInput {
         }
         return Parsed(ok, bad)
     }
+
+    /** 個人の回数を入れるときの値: 書かなかった側（空欄）は今の設定を残す（「上限だけ 3」で既存の下限を消さない）。 */
+    fun mergeRange(existing: com.magi.app.model.Range?, lo: String, hi: String): Pair<String, String> =
+        lo.ifEmpty { existing?.lo.orEmpty() } to hi.ifEmpty { existing?.hi.orEmpty() }
 
     /** 確認画面の 1 行（日本語）。 */
     fun describe(st: MagiState, w: WishDraft): String =

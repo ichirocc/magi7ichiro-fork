@@ -64,10 +64,23 @@ internal fun <T> AiTextInputRow(
     var parsed by remember { mutableStateOf<AiInput.Parsed<T>?>(null) }
     val picked = remember { mutableStateListOf<Boolean>() }
     val cs = MaterialTheme.colorScheme
-    // 音声入力: 端末標準の音声認識の画面を呼び、職員名・シフト記号を優先して聞き取らせる（マイクの権限はアプリに要らない）。認識した文は欄の後ろへ足す
-    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { said ->
-            text = (if (text.isBlank()) said else "$text $said").take(AiInput.MAX_INPUT_CHARS)
+    // 音声入力: 端末標準の音声認識の画面を呼び、職員名・シフト記号を優先して聞き取らせる（マイクの権限はアプリに要らない）。認識した文は欄の後ろへ足す。
+    //   優先語は主に端末内の認識が従うので、まず端末内だけで聞く。端末内の日本語が無い等で認識が失敗したら（利用者の取り消しは除く）、通信も使って 1 回聞き直す
+    fun speechIntent(offline: Boolean) = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
+        .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, offline)
+        .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(vocabulary()))
+    var triedOnline by remember { mutableStateOf(false) }
+    lateinit var voice: androidx.activity.compose.ManagedActivityResultLauncher<Intent, androidx.activity.result.ActivityResult>
+    voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }
+        when {
+            said != null -> text = (if (text.isBlank()) said else "$text $said").take(AiInput.MAX_INPUT_CHARS)
+            r.resultCode != android.app.Activity.RESULT_CANCELED && !triedOnline -> {
+                triedOnline = true
+                try { voice.launch(speechIntent(offline = false)) } catch (_: ActivityNotFoundException) { error = AI_VOICE_UNAVAILABLE }
+            }
         }
     }
     MagiAlertDialog(
@@ -80,11 +93,8 @@ internal fun <T> AiTextInputRow(
                     placeholder = { Text(hint) }, minLines = 2, modifier = Modifier.fillMaxWidth())
                 OutlinedButton(
                     onClick = {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
-                            .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(vocabulary()))
-                        try { voice.launch(intent) } catch (_: ActivityNotFoundException) { error = AI_VOICE_UNAVAILABLE }
+                        triedOnline = false
+                        try { voice.launch(speechIntent(offline = true)) } catch (_: ActivityNotFoundException) { error = AI_VOICE_UNAVAILABLE }
                     },
                     enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text(AI_VOICE_BUTTON) }

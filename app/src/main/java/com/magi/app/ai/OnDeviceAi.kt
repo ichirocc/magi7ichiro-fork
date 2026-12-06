@@ -31,15 +31,22 @@ object OnDeviceAi {
         }
     } ?: State.UNAVAILABLE
 
-    /** 使える状態にする（必要ならモデルを落とす）。使えれば true。 */
-    suspend fun ensureReady(): Boolean {
-        when (state()) {
-            State.AVAILABLE -> return true
-            State.UNAVAILABLE -> return false
-            else -> orNull { client().download().collect { } }
+    /** 使える状態にする（必要ならモデルを落とし、取得中なら終わるまで最長 [READY_WAIT_MS] 待つ）。返り値は最後の状態。 */
+    suspend fun ensureReady(): State {
+        when (val s = state()) {
+            State.AVAILABLE, State.UNAVAILABLE -> return s
+            State.DOWNLOADABLE -> orNull { client().download().collect { } }
+            State.DOWNLOADING -> Unit
         }
-        return state() == State.AVAILABLE
+        val until = System.currentTimeMillis() + READY_WAIT_MS
+        while (true) {
+            val s = state()
+            if (s != State.DOWNLOADING || System.currentTimeMillis() >= until) return s
+            kotlinx.coroutines.delay(2_000)
+        }
     }
+
+    private const val READY_WAIT_MS = 5 * 60_000L
 
     /** 1 回の生成。温度は低め（読み取りは決まった形が欲しい）。失敗は null。 */
     suspend fun generate(prompt: String, temperature: Float = 0.1f): String? = orNull {
