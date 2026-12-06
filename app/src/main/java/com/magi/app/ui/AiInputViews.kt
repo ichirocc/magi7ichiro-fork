@@ -29,11 +29,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 internal const val AI_WISH_BUTTON = "言葉で希望を入れる（端末内 AI）"
 internal const val AI_WISH_HINT = "例: 佐藤さん 12/3 と 12/10 は休み希望、山本さんは 24日 Dﾃ"
 internal const val AI_RULE_BUTTON = "言葉でルールを入れる（端末内 AI）"
 internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない。7日の中に休みを2回以上。古泉さんの Dﾃ は月2〜4回"
+internal const val AI_VOICE_BUTTON = "声で入れる"
+internal const val AI_VOICE_UNAVAILABLE = "この端末では音声入力を使えません"
 internal const val AI_SUMMARY_BUTTON = "AI で要約する（端末内）"
 internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取ります。登録の前に必ず確かめてください。初めて使うときは AI の準備に時間がかかることがあります（途中でやめられます）"
 
@@ -45,6 +52,7 @@ internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取りま
 internal fun <T> AiTextInputRow(
     button: String, hint: String, enabled: Boolean,
     read: suspend (String) -> AiRead<T>, describe: (T) -> String, apply: (List<T>) -> Unit,
+    vocabulary: () -> List<String> = { emptyList() },
 ) {
     var open by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(button) }
@@ -56,6 +64,12 @@ internal fun <T> AiTextInputRow(
     var parsed by remember { mutableStateOf<AiInput.Parsed<T>?>(null) }
     val picked = remember { mutableStateListOf<Boolean>() }
     val cs = MaterialTheme.colorScheme
+    // 音声入力: 端末標準の音声認識の画面を呼び、職員名・シフト記号を優先して聞き取らせる（マイクの権限はアプリに要らない）。認識した文は欄の後ろへ足す
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let { said ->
+            text = (if (text.isBlank()) said else "$text $said").take(AiInput.MAX_INPUT_CHARS)
+        }
+    }
     MagiAlertDialog(
         onDismissRequest = { open = false },   // 読み取り中でも閉じられる（閉じると読み取りは取り消される）
         title = { Text(button) },
@@ -64,6 +78,16 @@ internal fun <T> AiTextInputRow(
                 Text(AI_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 OutlinedTextField(value = text, onValueChange = { text = it.take(AiInput.MAX_INPUT_CHARS) }, enabled = !busy,
                     placeholder = { Text(hint) }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(
+                    onClick = {
+                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ja-JP")
+                            .putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(vocabulary()))
+                        try { voice.launch(intent) } catch (_: ActivityNotFoundException) { error = AI_VOICE_UNAVAILABLE }
+                    },
+                    enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text(AI_VOICE_BUTTON) }
                 OutlinedButton(
                     onClick = {
                         busy = true; error = null; parsed = null

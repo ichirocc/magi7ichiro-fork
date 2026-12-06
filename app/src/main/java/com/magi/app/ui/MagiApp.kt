@@ -939,7 +939,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 onInitialConsumed = { deepLinkWishStaff = -1; deepLinkDay = -1 })
                             AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                 read = { vm.aiReadWishes(it) }, describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
-                                apply = { vm.applyAiWishes(it) })
+                                apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                             ws1View?.let { NeedCalendarCard(ui, it, conditionsView, onEditEvent, scrollKey = needScrollKey,
                                 shiftSel = needNow.index, onShiftSel = { s -> needPick = pickAt(needPick, ui.shiftSymbols, period, s) },
                                 daysSel = needNow.days, onDaysSel = { d -> needPick = pickDays(needPick, ui.shiftSymbols, period, d) },
@@ -1006,7 +1006,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                         keys = setOf("cons1", "consGap", "cons2", "cons3", "cons3n", "cons3m", "cons3mn", "cons3w"))
                                     AiTextInputRow(AI_RULE_BUTTON, AI_RULE_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                         read = { vm.aiReadRules(it) }, describe = { r -> vm.state?.let { st -> AiInput.describe(st, r) } ?: r.line },
-                                        apply = { vm.applyAiRules(it) })
+                                        apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                                 }
                             }
                         }

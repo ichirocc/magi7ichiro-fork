@@ -62,6 +62,21 @@ object AiInput {
         append(log.take(MAX_LOG_CHARS))
     }
 
+    /** 音声認識へ「優先して聞き取る語」として渡す一覧（`RecognizerIntent.EXTRA_BIASING_STRINGS`、3.727.143）:
+     *  職員のフルネーム・空白で区切った姓と名・シフトの記号と名前。重複を除き [MAX_VOCAB] 語まで（職員を先に）。 */
+    fun vocabulary(st: MagiState): List<String> {
+        val out = LinkedHashSet<String>()
+        for (s in st.staff) {
+            val n = s.name.trim()
+            if (n.isEmpty()) continue
+            out += n
+            n.split(Regex("[\\s　]+")).filter { it.length >= 2 }.forEach { out += it }
+        }
+        for (sh in st.shifts) { if (sh.name.isNotBlank()) out += sh.name.trim(); if (sh.kigou.isNotBlank()) out += sh.kigou.trim() }
+        return out.take(MAX_VOCAB)
+    }
+    const val MAX_VOCAB = 100
+
     /** 全角・半角と前後の空白・中黒の揺れを寄せる（照合用）。 */
     internal fun norm(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFKC).replace(Regex("[\\s　・]"), "").lowercase()

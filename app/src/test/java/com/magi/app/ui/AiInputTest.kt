@@ -47,6 +47,13 @@ class AiInputTest {
         assertEquals(1, p.rejected.size)
     }
 
+    @Test fun vocabularyHasNamesFamilyNamesAndShifts() {
+        val v = AiInput.vocabulary(st)
+        assertTrue(v.containsAll(listOf("佐藤 直美", "佐藤", "直美", "山本昌幸", "夜勤", "Dﾃ", "休み", "休")))
+        assertEquals(v.size, v.toSet().size)
+        assertTrue(v.size <= AiInput.MAX_VOCAB)
+    }
+
     @Test fun rulesAreValidated() {
         val out = """
             禁止|Dﾃ|Aｱ
