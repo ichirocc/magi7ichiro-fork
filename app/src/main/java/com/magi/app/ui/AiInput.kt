@@ -12,7 +12,8 @@ import java.text.Normalizer
 object AiInput {
     /** 端末内の窓（約 4,000 トークン）に収めるための入力の上限（文字数）。 */
     const val MAX_INPUT_CHARS = 1_200
-    const val MAX_LOG_CHARS = 2_400
+    /** 要約に渡すログの上限（日本語は 1 文字 1 トークン以上になり得る＝指示と出力を足して窓に収まる量）。 */
+    const val MAX_LOG_CHARS = 1_500
 
     data class WishDraft(val staff: Int, val day: Int, val shift: Int, val line: String)
     sealed interface RuleDraft {
@@ -71,6 +72,7 @@ object AiInput {
         if (q.isEmpty()) return null
         val names = st.staff.map { norm(it.name) }
         names.indexOf(q).takeIf { it >= 0 }?.let { return it }
+        if (q.length < 2) return null   // 1 文字の部分一致は別人を拾いやすい
         val partial = names.indices.filter { names[it].contains(q) || q.contains(names[it]) }
         return partial.singleOrNull()
     }
@@ -85,7 +87,7 @@ object AiInput {
 
     /** 日: 「3」「3日」「12/3」「12月3日」（月は期間の月と合うときだけ）→ 0 始まり。 */
     internal fun matchDay(st: MagiState, raw: String): Int? {
-        val s = Normalizer.normalize(raw, Normalizer.Form.NFKC).trim()
+        val s = Normalizer.normalize(raw, Normalizer.Form.NFKC).replace(Regex("\\(.*?\\)"), "").trim()   // 「12/24(木)」の曜日を外す
         val md = Regex("^(\\d{1,2})\\s*[/月]\\s*(\\d{1,2})\\s*日?$").find(s)
         val (month, day) = if (md != null) md.groupValues[1].toInt() to md.groupValues[2].toInt()
             else (Regex("^(\\d{1,2})\\s*日?$").find(s)?.groupValues?.get(1)?.toIntOrNull() ?: return null).let { null to it }

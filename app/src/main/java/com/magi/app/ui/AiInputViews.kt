@@ -35,7 +35,7 @@ internal const val AI_WISH_HINT = "例: 佐藤さん 12/3 と 12/10 は休み希
 internal const val AI_RULE_BUTTON = "言葉でルールを入れる（端末内 AI）"
 internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない。7日の中に休みを2回以上。古泉さんの Dﾃ は月2〜4回"
 internal const val AI_SUMMARY_BUTTON = "AI で要約する（端末内）"
-internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取ります。通信はしません。登録の前に必ず確かめてください"
+internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取ります。登録の前に必ず確かめてください。初めて使うときは AI の準備に時間がかかることがあります（途中でやめられます）"
 
 /**
  * 文を端末内の AI で読み取り、確認してから登録する共通の画面（3.727.141）。[read] が返した候補を選んで [apply] する。
@@ -57,7 +57,7 @@ internal fun <T> AiTextInputRow(
     val picked = remember { mutableStateListOf<Boolean>() }
     val cs = MaterialTheme.colorScheme
     MagiAlertDialog(
-        onDismissRequest = { if (!busy) open = false },
+        onDismissRequest = { open = false },   // 読み取り中でも閉じられる（閉じると読み取りは取り消される）
         title = { Text(button) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -104,7 +104,7 @@ internal fun <T> AiTextInputRow(
             val chosen = parsed?.items?.filterIndexed { n, _ -> picked.getOrElse(n) { false } }.orEmpty()
             TextButton(onClick = { apply(chosen); open = false }, enabled = !busy && chosen.isNotEmpty()) { Text("選んだ ${chosen.size}件を登録") }
         },
-        dismissButton = { TextButton(onClick = { open = false }, enabled = !busy) { Text("やめる") } },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("やめる") } },
     )
 }
 

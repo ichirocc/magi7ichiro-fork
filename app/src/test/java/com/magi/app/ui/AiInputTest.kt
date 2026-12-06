@@ -41,6 +41,12 @@ class AiInputTest {
         assertTrue(p.rejected.any { it.line.startsWith("佐藤|5") && it.reason.contains("職員") })
     }
 
+    @Test fun weekdaySuffixIsAcceptedAndOneCharacterNamesAreNot() {
+        val p = AiInput.parseWishes(st, "山本|12/24(木)|休\n山|5|休")
+        assertEquals(listOf(Triple(1, 23, 0)), p.items.map { Triple(it.staff, it.day, it.shift) })
+        assertEquals(1, p.rejected.size)
+    }
+
     @Test fun rulesAreValidated() {
         val out = """
             禁止|Dﾃ|Aｱ
