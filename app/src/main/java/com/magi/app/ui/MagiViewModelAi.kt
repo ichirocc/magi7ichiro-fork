@@ -1,0 +1,68 @@
+package com.magi.app.ui
+
+import com.magi.app.ai.OnDeviceAi
+import kotlinx.coroutines.flow.update
+
+/**
+ * 端末内の生成 AI（AICore の Gemini Nano）で文から希望・ルールを読み取る／ログを要約する（3.727.141）。
+ * 読み取りは [AiInput] が照合・検査し、登録は確認画面で選んだものだけを既存の経路（希望・制約の追加）で入れる。
+ */
+data class AiRead<T>(val parsed: AiInput.Parsed<T>?, val error: String?)
+
+internal const val AI_UNAVAILABLE = "この端末では端末内の AI（Gemini Nano）を使えません（対応機種・AICore が必要です）"
+internal const val AI_FAILED = "AI の読み取りに失敗しました。もう一度押すか、文を短くしてください"
+
+private suspend fun MagiViewModel.aiRun(prompt: String): Pair<String?, String?> {
+    if (!OnDeviceAi.ensureReady()) return null to AI_UNAVAILABLE
+    val out = OnDeviceAi.generate(prompt) ?: return null to AI_FAILED
+    logOp("I", "AI 読み取り: ${out.lines().count { it.isNotBlank() }}行")
+    return out to null
+}
+
+suspend fun MagiViewModel.aiReadWishes(text: String): AiRead<AiInput.WishDraft> {
+    val st = state ?: return AiRead(null, AI_FAILED)
+    val (out, err) = aiRun(AiInput.wishPrompt(st, text))
+    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseWishes(st, out), null)
+}
+
+suspend fun MagiViewModel.aiReadRules(text: String): AiRead<AiInput.RuleDraft> {
+    val st = state ?: return AiRead(null, AI_FAILED)
+    val (out, err) = aiRun(AiInput.rulePrompt(st, text))
+    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseRules(st, out), null)
+}
+
+/** ログの要約（結果と原因の行だけを渡す）。null は失敗、理由は [AiRead.error] と同じ文言で返す。 */
+suspend fun MagiViewModel.aiSummarizeLog(): Pair<String?, String?> {
+    val src = exportLogs()?.let { AiInput.summarySource(it) }?.takeIf { it.isNotBlank() } ?: return null to "要約するログがありません"
+    if (!OnDeviceAi.ensureReady()) return null to AI_UNAVAILABLE
+    val out = OnDeviceAi.generate(AiInput.summaryPrompt(src), temperature = 0.3f)?.trim()?.takeIf { it.isNotEmpty() } ?: return null to AI_FAILED
+    logOp("I", "AI 要約: ${out.length}文字")
+    return out to null
+}
+
+/** 確認画面で選んだ希望をまとめて入れる（元に戻す 1 回）。拡張希望の指定日は入れない。 */
+fun MagiViewModel.applyAiWishes(items: List<AiInput.WishDraft>) {
+    val st = state ?: return
+    val m = st.wishes.toMutableMap()
+    var blocked = 0
+    for (w in items) {
+        if (w.staff !in st.staff.indices || w.day !in 0 until st.dayCount || w.shift !in st.shifts.indices) continue
+        if (com.magi.app.v6.ExtWishRules.wishBlockedBy(st, w.staff, w.day) != null) { blocked++; continue }
+        m["${w.staff},${w.day}"] = w.shift
+    }
+    if (m == st.wishes) {
+        _ui.update { it.copy(messageIsError = blocked > 0, message = if (blocked > 0) "拡張希望の指定日なので入れられませんでした（${blocked}件）" else "希望はすでに入っています（変更なし）") }
+        return
+    }
+    logOp("I", "AI で希望を登録: ${items.size - blocked}件" + if (blocked > 0) "（拡張希望の指定日 ${blocked}件は入れない）" else "")
+    applyStructure(st.copy(wishes = m), notice = "AI で読み取った希望を ${items.size - blocked}件入れました" + if (blocked > 0) "（拡張希望の指定日の ${blocked}件は入れていません）" else "")
+}
+
+/** 確認画面で選んだルールを既存の追加の経路で入れる（重複の検査・操作ログはそれぞれの経路のまま）。 */
+fun MagiViewModel.applyAiRules(items: List<AiInput.RuleDraft>) {
+    for (r in items) when (r) {
+        is AiInput.RuleDraft.Forbidden -> addCons3("cons3n", r.kigou)
+        is AiInput.RuleDraft.Period -> addCons1(r.days.toString(), r.kigou, r.min.toString())
+        is AiInput.RuleDraft.StaffRange -> setStaffRange(r.staff, r.shift, r.lo, r.hi)
+    }
+}

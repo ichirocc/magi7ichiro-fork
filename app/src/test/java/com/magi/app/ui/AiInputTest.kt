@@ -1,0 +1,72 @@
+package com.magi.app.ui
+
+import com.magi.app.model.Group
+import com.magi.app.model.MagiState
+import com.magi.app.model.Shift
+import com.magi.app.model.ShiftRole
+import com.magi.app.model.Staff
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** 端末内 AI の出力の照合と検査（[AiInput]、3.727.141）。AI の出力は信用しない＝通るのは実在する職員・シフト・日・範囲内の数だけ。 */
+class AiInputTest {
+    private val st = MagiState(
+        startDate = "2026-12-01", endDate = "2026-12-31",
+        shifts = listOf(Shift("休み", "休", "", "", ShiftRole.Rest), Shift("夜勤", "Dﾃ", "", ""), Shift("日勤A", "Aｱ", "", "")),
+        groups = listOf(Group("G", "G")),
+        staff = listOf(Staff("佐藤 直美", 0), Staff("山本昌幸", 0), Staff("佐藤 花子", 0)),
+        use2Patterns = false, groupShift = listOf(listOf(1, 1, 1)), groupShiftApt = listOf(listOf("", "", "")),
+        schedule = List(3) { List(31) { 0 } }, wishes = emptyMap(), staffRange = emptyMap(), needDay1 = emptyMap(), needDay2 = emptyMap(),
+        cons1 = emptyList(), cons2 = emptyList(), cons3 = emptyList(), cons3n = emptyList(), cons3m = emptyList(), cons3mn = emptyList(),
+        cons41 = emptyList(), cons42 = emptyList(),
+    )
+
+    @Test fun wishesAreMatchedAndBadLinesRejected() {
+        val out = """
+            山本|3|休
+            山本昌幸|12/10|夜勤
+            山本さん|１２月２４日|Ｄﾃ
+            佐藤|5|休
+            田中|5|休
+            山本|32|休
+            山本|11/3|休
+            佐藤 直美|7|早番
+            説明: 以上です
+        """.trimIndent()
+        val p = AiInput.parseWishes(st, out)
+        assertEquals(listOf(Triple(1, 2, 0), Triple(1, 9, 1), Triple(1, 23, 1)), p.items.map { Triple(it.staff, it.day, it.shift) })
+        // 「佐藤」は 2 人に当たる・田中はいない・32 日と 11 月は期間外・早番は無い（縦棒の無い行は数えない）
+        assertEquals(5, p.rejected.size)
+        assertTrue(p.rejected.any { it.line.startsWith("佐藤|5") && it.reason.contains("職員") })
+    }
+
+    @Test fun rulesAreValidated() {
+        val out = """
+            禁止|Dﾃ|Aｱ
+            禁止|Dﾃ|早番
+            期間|7|休|2
+            期間|7|休|9
+            回数|山本|夜勤|2|4
+            回数|山本|Dﾃ|5|2
+            回数|山本昌幸|Aｱ||3
+            ほか|1|2
+        """.trimIndent()
+        val p = AiInput.parseRules(st, out)
+        assertEquals(4, p.items.size)
+        assertEquals(AiInput.RuleDraft.Forbidden(listOf("Dﾃ", "Aｱ"), "禁止|Dﾃ|Aｱ"), p.items[0])
+        assertEquals(AiInput.RuleDraft.Period(7, "休", 2, "期間|7|休|2"), p.items[1])
+        assertEquals(AiInput.RuleDraft.StaffRange(1, 1, "2", "4", "回数|山本|夜勤|2|4"), p.items[2])
+        assertEquals(AiInput.RuleDraft.StaffRange(1, 2, "", "3", "回数|山本昌幸|Aｱ||3"), p.items[3])
+        assertEquals(4, p.rejected.size)
+    }
+
+    @Test fun summarySourceKeepsOnlyResultLinesWithinTheLimit() {
+        val log = (listOf("状態: 10名/31日 ・ 必須=3", "[I] V6Port: shifts=10", "[W] UnifiedCheck: 合計=449 | HARD=3") +
+            List(500) { "[I] 残存分析: もう直せない c3n 1件 #$it" }).joinToString("\n")
+        val s = AiInput.summarySource(log)
+        assertTrue(s.startsWith("状態: 10名"))
+        assertTrue(!s.contains("V6Port"))
+        assertTrue(s.length <= AiInput.MAX_LOG_CHARS)
+    }
+}
