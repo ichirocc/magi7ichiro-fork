@@ -38,6 +38,19 @@ suspend fun MagiViewModel.aiReadRules(text: String): AiRead<AiInput.RuleDraft> {
     return if (out == null) AiRead(null, err) else AiRead(AiInput.parseRules(st, out), null)
 }
 
+/** 言葉の質問から、指定の人たちを指定シフト以外にできる日を探して文で返す（読むだけ、3.727.145）。条件は AI、探すのは [com.magi.app.v6.DayFinder]。 */
+suspend fun MagiViewModel.aiFindDays(text: String): Pair<String?, String?> {
+    val st = state ?: return null to AI_FAILED
+    val sched = currentSchedule?.map { it.copyOf() }?.toTypedArray() ?: Array(st.schedule.size) { st.schedule[it].toIntArray() }
+    val (out, err) = aiRun(AiInput.queryPrompt(st, text))
+    if (out == null) return null to err
+    val (q, why) = AiInput.parseQuery(st, out)
+    if (q == null) return null to why
+    val results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.magi.app.v6.DayFinder.find(st, sched, q.staff, q.days, q.exclude) }
+    logOp("I", "AI で日を探す: ${AiInput.describe(st, q)}")
+    return ("条件: ${AiInput.describe(st, q)}\n" + AiInput.describeDays(st, q, results)) to null
+}
+
 /** ログの要約（結果と原因の行だけを渡す）。null は失敗、理由は [AiRead.error] と同じ文言で返す。 */
 suspend fun MagiViewModel.aiSummarizeLog(): Pair<String?, String?> {
     val src = exportLogs()?.let { AiInput.summarySource(it) }?.takeIf { it.isNotBlank() } ?: return null to "要約するログがありません"

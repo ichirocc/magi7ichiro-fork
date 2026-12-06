@@ -73,6 +73,18 @@ class AiInputTest {
         assertEquals(1, p.rejected.size)
     }
 
+    @Test fun weeksAreResolvedAndQueryParsed() {
+        // 2026-12-01 は火曜＝月曜始まりで第 1 週は 12/1〜12/6、第 3 週は 12/14〜12/20
+        assertEquals("12/14〜12/20で柳", AiInput.resolveWeeks(st, "第三週で柳"))
+        assertEquals("12/7〜12/13", AiInput.resolveWeeks(st, "第2週"))
+        val (q, why) = AiInput.parseQuery(st, "探す|全員|12/14|12/20|休、夜勤")
+        assertEquals(null, why)
+        assertEquals(listOf(0, 1, 2), q!!.staff)
+        assertEquals(13..19, q.days)
+        assertEquals(setOf(0, 1), q.exclude)
+        assertTrue(AiInput.parseQuery(st, "探す|田中|12/14|12/20|休").second!!.contains("見つかりません"))
+    }
+
     @Test fun rulesAreValidated() {
         val out = """
             禁止|Dﾃ|Aｱ
