@@ -23,8 +23,8 @@ android {
         applicationId = "com.magi.app"
         minSdk = 36
         targetSdk = 36
-        versionCode = 1109
-        versionName = "3.727.140"
+        versionCode = 1110
+        versionName = "3.727.141"
         // [ネイティブ加速] minSdk 36（Android 16+）の実機は arm64 のみ対象で十分。
         //   .so が無い環境でも NativeBridge が false を返し Kotlin パスで全機能が動く。
         ndk { abiFilters += listOf("arm64-v8a") }
@@ -106,6 +106,8 @@ dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.09.02")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.13.1")
+    // 端末内の生成 AI（AICore の Gemini Nano）。希望・ルールの文の読み取りとログの要約だけに使う（3.727.141、最適化の計算には使わない）
+    implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")

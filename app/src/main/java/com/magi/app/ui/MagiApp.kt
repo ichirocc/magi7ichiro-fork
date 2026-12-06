@@ -937,6 +937,9 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 daysSel = wishNow.days, onDaysSel = { wishPick = pickDays(wishPick, ui.staffNames, period, it) },
                                 initialStaff = deepLinkWishStaff.takeIf { it >= 0 }, initialDay = deepLinkDay.takeIf { it >= 0 && deepLinkWishStaff >= 0 },
                                 onInitialConsumed = { deepLinkWishStaff = -1; deepLinkDay = -1 })
+                            AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
+                                read = { vm.aiReadWishes(it) }, describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
+                                apply = { vm.applyAiWishes(it) })
                             ws1View?.let { NeedCalendarCard(ui, it, conditionsView, onEditEvent, scrollKey = needScrollKey,
                                 shiftSel = needNow.index, onShiftSel = { s -> needPick = pickAt(needPick, ui.shiftSymbols, period, s) },
                                 daysSel = needNow.days, onDaysSel = { d -> needPick = pickDays(needPick, ui.shiftSymbols, period, d) },
@@ -1001,6 +1004,9 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     //   ④と同じく直下のカード・族見出しの完全な重複だった。
                                     ConstraintsCard(ui, constraintsView, onEvent, title = "",
                                         keys = setOf("cons1", "consGap", "cons2", "cons3", "cons3n", "cons3m", "cons3mn", "cons3w"))
+                                    AiTextInputRow(AI_RULE_BUTTON, AI_RULE_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
+                                        read = { vm.aiReadRules(it) }, describe = { r -> vm.state?.let { st -> AiInput.describe(st, r) } ?: r.line },
+                                        apply = { vm.applyAiRules(it) })
                                 }
                             }
                         }
@@ -1071,6 +1077,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         onEvent = onEvent,
                         onExportLog = { saveLogLauncher.launch("magi_log_${System.currentTimeMillis()}.txt") },
                         onExportJson = { saveLogJsonLauncher.launch("magi_log_${System.currentTimeMillis()}.json") },
+                        aiSummary = { vm.aiSummarizeLog() },
                     )
                 }
             }
