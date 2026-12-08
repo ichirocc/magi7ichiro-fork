@@ -134,10 +134,10 @@ data class LightOptimizeResult(
 
 object MirrorKeys {
     val hard = listOf("groupViol", "c3n", "covU", "pref", "c3w", "extWish")
-    val soft = listOf("c1", "c2", "c3", "c3m", "c3mn", "c41", "c42", "c41s", "c42s", "covO", "low", "high", "apt", "fair", "weekly", "gap")
+    val soft = listOf("c1", "c2", "c3", "c3m", "c3mn", "c41", "c42", "c41s", "c42s", "covO", "low", "high", "apt", "fair", "weekly", "gap", "freeDay")
     // [3.542.0] c3w は末尾＝C++ kBreakdownNames / 言語跨ぎ期待値ファイルの添字を既存19族から動かさない。[3.653.0] extWish も同じく末尾。
-    // シフトの間隔（gap、3.727.109）も末尾。
-    val all = listOf("c1", "c2", "c3", "c3n", "c3m", "c3mn", "c41", "c42", "c41s", "c42s", "covU", "covO", "pref", "low", "high", "groupViol", "apt", "fair", "weekly", "c3w", "extWish", "gap")
+    // シフトの間隔（gap、3.727.109）・指定シフト以外の日（freeDay、3.727.146）も末尾。
+    val all = listOf("c1", "c2", "c3", "c3n", "c3m", "c3mn", "c41", "c42", "c41s", "c42s", "covU", "covO", "pref", "low", "high", "groupViol", "apt", "fair", "weekly", "c3w", "extWish", "gap", "freeDay")
     // [N2/⛏11] weightedScore の重み（単一の真実）。UI の重み表もこのマップを描画して
     //   最適化器とのドリフトを防ぐ。挿入順 = weightedScore の加算順（Double 結果を不変に保つ）。
     // [HF77明示数値指示・全面見直し 3.522.0] tools/loop 34ケース×10seedのbaseline対比ベンチマークで決定
@@ -154,6 +154,8 @@ object MirrorKeys {
         "c2" to 4.0, "apt" to 4.0, "fair" to 5.0, "weekly" to 2.0,
         // [3.727.109/HF77 明示指示「15（推奨の並び c3 と同じ）」] シフトの間隔。優先順位方式では T2（20）。
         "gap" to 15.0,
+        // [3.727.146/HF77 明示指示「重み 90」] 指定シフト以外の日。優先順位方式では T1（200）。
+        "freeDay" to 90.0,
     )
 
     // [表示優先度/HF77明示指示 2026-07-20] aptLow/aptHigh は apt の表示専用サブクラス（重み表(WeightTableCard)には
@@ -196,7 +198,7 @@ object UnifiedViolationChecker {
     private val classWeight: Map<String, Double> by lazy { vioClass.entries.associate { it.value to MirrorKeys.weightOf(it.key) } }
 
     private val vioClass = mapOf(
-        "c1" to "vio-c1", "c2" to "vio-c2", "c3" to "vio-c3", "c3n" to "vio-c3n", "c3w" to "vio-c3w", "extWish" to "vio-extWish", "gap" to "vio-gap",
+        "c1" to "vio-c1", "c2" to "vio-c2", "c3" to "vio-c3", "c3n" to "vio-c3n", "c3w" to "vio-c3w", "extWish" to "vio-extWish", "gap" to "vio-gap", "freeDay" to "vio-freeDay",
         "c3m" to "vio-c3m", "c3mn" to "vio-c3mn", "c41" to "vio-c41", "c42" to "vio-c42",
         "c41s" to "vio-c41s", "c42s" to "vio-c42s",
         "covU" to "vio-covU", "covO" to "vio-covO", "pref" to "vio-pref",
@@ -410,6 +412,11 @@ object UnifiedViolationChecker {
             if (!p.c1Applies(i, c.shiftIdx)) continue
             val d = GapRule.deficit(s[i], c.shiftIdx, c.days)
             if (d > 0) { inc("gap", d); GapRule.violatingStarts(s[i], c.shiftIdx, c.days) { j -> mark(i, j, "gap") } }
+        }
+        // 指定シフト以外の日(freeDay)。足りない期間の、指定シフトの日を違反箇所にする。
+        for (c in p.consFreeDay) for (i in p.groupMembers[c.groupIdx]) {
+            val d = FreeDayRule.deficit(s[i], c)
+            if (d > 0) { inc("freeDay", d); FreeDayRule.violatingCells(s[i], c) { j -> mark(i, j, "freeDay") } }
         }
 
         for (i in 0 until p.S) for (j in 0 until p.T) {

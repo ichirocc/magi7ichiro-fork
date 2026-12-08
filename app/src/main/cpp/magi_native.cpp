@@ -119,9 +119,11 @@ static inline long long c42PairCount(bool sameSet, long long n1, long long n2) {
 struct C3r { std::vector<int> seq; bool singleRun; };
 struct C3wr { int wishK, prevK; };   // 希望で固定した wishK の前日に prevK を禁止（Kotlin C3w, HARD, 3.542.0）
 struct GapR { int si, days; };       // シフトの間隔（Kotlin Gap / GapRule, SOFT, 3.727.109）
+// 指定シフト以外の日（Kotlin FreeDay / FreeDayRule, SOFT, 3.727.146）。banned は K、wins は (開始日, 終了日, 必要日数) の並び。
+struct FreeDayR { int g; std::vector<uint8_t> banned; std::vector<int> wins; };
 
 // [#50] 採点の SOFT の重み（Kotlin ObjectiveWeights.Soft と同じ並び）。既定は今の重み、優先順位の方式は nativeSetSoftWeights で差し替える。
-struct SoftW { long long c1 = 90, c2 = 4, c3 = 15, c3m = 6, c3mn = 25, c41 = 9, c42 = 9, c41s = 10, c42s = 10, covO = 10, low = 120, high = 50, apt = 4, fair = 5, weekly = 2, gap = 15; };
+struct SoftW { long long c1 = 90, c2 = 4, c3 = 15, c3m = 6, c3mn = 25, c41 = 9, c42 = 9, c41s = 10, c42s = 10, covO = 10, low = 120, high = 50, apt = 4, fair = 5, weekly = 2, gap = 15, freeDay = 90; };
 
 struct MagiProblem {
     int S = 0, T = 0, K = 0, G = 0, restIdx = 0, dow0 = 0;
@@ -140,6 +142,7 @@ struct MagiProblem {
     std::vector<C3r> cons3, cons3n, cons3m, cons3mn;
     std::vector<C3wr> cons3w;
     std::vector<GapR> consGap;
+    std::vector<FreeDayR> consFreeDay;
     std::vector<uint8_t> c3wBan;             // S*T*K（cons3w が空なら空＝Kotlin Problem.c3wBan の null）。buildC3wBan で導出
     std::vector<uint8_t> extBan;             // S*T*K（拡張希望の禁止。空＝無し。採点（extWish, HARD）と盤面へ書く手の判定が読む）
     std::vector<uint8_t> capBan;             // S*T*K（日の上限 0 で置かないセル。空＝無し。盤面へ書く手の判定だけが読む＝採点は読まない）
@@ -415,11 +418,11 @@ long long c3check(const MagiProblem& p, const int* a, const std::vector<C3r>& li
 
 // [3.524.0/backlog#6] fullEvalParts の breakdown 引数のスロット順。Kotlin MirrorKeys.all と
 //   同じ22族・同じ並びにすること（native-parity host harness がこの並びで名前付き比較する）。
-static const char* const kBreakdownNames[22] = {
+static const char* const kBreakdownNames[23] = {
     "c1", "c2", "c3", "c3n", "c3m", "c3mn", "c41", "c42", "c41s", "c42s",
-    "covU", "covO", "pref", "low", "high", "groupViol", "apt", "fair", "weekly", "c3w", "extWish", "gap",
+    "covU", "covO", "pref", "low", "high", "groupViol", "apt", "fair", "weekly", "c3w", "extWish", "gap", "freeDay",
 };
-static constexpr int kBreakdownCount = 22;
+static constexpr int kBreakdownCount = 23;
 
 // 期間の制約（Kotlin C1Cost と同式）: 窓を 1 日ずつ滑らせ、不足している窓が続くまとまりの「不足量の和」を 2 乗して足す。
 struct C1Acc {
@@ -440,6 +443,17 @@ inline long long c1CostN(const int* row, int T, int x, int d1, int d2) {
 }
 
 // シフトの間隔（Kotlin GapRule.deficit と同式）: かたまりの最後の日から次のかたまりの最初の日までの差が n 未満なら n − 差。
+// 指定シフト以外の日（Kotlin FreeDayRule.deficit と同式）: 窓ごとに指定以外（空きセルも含む）の日が必要日数に足りない日数。
+inline long long freeDayDeficitN(const int* row, int K, const FreeDayR& c) {
+    long long sum = 0;
+    for (size_t t = 0; t + 2 < c.wins.size(); t += 3) {
+        int free = 0;
+        for (int j = c.wins[t]; j <= c.wins[t + 1]; j++) { const int x = row[j]; if (x < 0 || x >= K || !c.banned[(size_t)x]) free++; }
+        if (free < c.wins[t + 2]) sum += c.wins[t + 2] - free;
+    }
+    return sum;
+}
+
 inline long long gapDeficitN(const int* row, int T, int x, int n) {
     long long sum = 0;
     int lastEnd = -1, j = 0;
@@ -584,6 +598,12 @@ void fullEvalParts(const MagiProblem& p, const int* a, long long out[2], long lo
         for (const auto& c : p.consGap) for (int i = 0; i < S; i++) if (p.c1On(i, c.si)) raw += gapDeficitN(a + (size_t)i * T, T, c.si, c.days);
         soft += raw * p.w.gap; if (bd) bd[21] += raw;
     }
+    // 指定シフト以外の日（SOFT）。グループの全員。
+    if (!p.consFreeDay.empty()) {
+        long long raw = 0;
+        for (const auto& c : p.consFreeDay) for (int i : p.members[(size_t)c.g]) raw += freeDayDeficitN(a + (size_t)i * T, K, c);
+        soft += raw * p.w.freeDay; if (bd) bd[22] += raw;
+    }
 
     // 回数行列 ssn（range/apt/fair が共有）
     std::vector<int> ssn((size_t)S * K, 0);
@@ -706,10 +726,10 @@ struct SaChunk {
     // deltaApply が旧/新シフトを含む規則だけを測るための索引（盤面非依存）。byK[k]＝k を参照する規則の添字、has[e*K+k]＝規則 e が k を参照するか。
     //   参照しない規則は (i,j) の old→nw 書換えで寄与が変わらない＝差分 0 なので、測らなくてもスコアは同じ。
     struct ShiftIndex { std::vector<std::vector<int>> byK; std::vector<uint8_t> has; };
-    ShiftIndex ix3[4], ix1, ix41, ix42, ix41s, ix42s, ixGap;
+    ShiftIndex ix3[4], ix1, ix41, ix42, ix41s, ix42s, ixGap, ixFree;
     std::vector<uint8_t> c3SeqOk[4];   // 規則の並びが全部 [0,K) か（ビット経路の可否。盤面非依存なので 1 回だけ数える）
     // 規則ごとの現在の寄与（resetBoard が全件、deltaApply が書き換えた行・日の該当規則を更新）。変更前の値を測り直さないため。
-    std::vector<long long> c1Cur, c3Cur[4], gapCur;    // S*件数（職員 i・規則 e）
+    std::vector<long long> c1Cur, c3Cur[4], gapCur, freeCur;    // S*件数（職員 i・規則 e）
     std::vector<long long> d41Cur, d42Cur, d41sCur, d42sCur;  // T*件数（日 j・規則 e）
     std::vector<long long> fairCur;   // G*K: contribFair の現在値
     // 手 1 つぶんの取り消し記録（trail）。[beginMove] から [deltaApply] が書き換えた表の値と盤面のセルを覚え、
@@ -757,6 +777,9 @@ struct SaChunk {
         for (size_t e = 0; e < p.cons1.size(); e++) indexAdd(ix1, (int)e, p.cons1[e].si);
         indexInit(ixGap, p.consGap.size());
         for (size_t e = 0; e < p.consGap.size(); e++) indexAdd(ixGap, (int)e, p.consGap[e].si);
+        // 指定シフト以外の日は指定シフトのどれかに出入りする手だけで変わる＝指定シフトごとに索引する。
+        indexInit(ixFree, p.consFreeDay.size());
+        for (size_t e = 0; e < p.consFreeDay.size(); e++) for (int k = 0; k < K; k++) if (p.consFreeDay[e].banned[(size_t)k]) indexAdd(ixFree, (int)e, k);
         indexInit(ix41, p.cons41.size());
         for (size_t e = 0; e < p.cons41.size(); e++) indexAdd(ix41, (int)e, p.cons41[e].s);
         indexInit(ix41s, p.cons41s.size());
@@ -809,6 +832,7 @@ struct SaChunk {
         for (int g = 0; g < p.G; g++) for (int k = 0; k < K; k++) fairCur[(size_t)g * K + k] = contribFair(g, k);
         c1Cur.assign((size_t)S * p.cons1.size(), 0);
         gapCur.assign((size_t)S * p.consGap.size(), 0);
+        freeCur.assign((size_t)S * p.consFreeDay.size(), 0);
         for (int f = 0; f < 4; f++) c3Cur[f].assign((size_t)S * c3Fam(f).size(), 0);
         d41Cur.assign((size_t)T * p.cons41.size(), 0); d42Cur.assign((size_t)T * p.cons42.size(), 0);
         d41sCur.assign((size_t)T * p.cons41s.size(), 0); d42sCur.assign((size_t)T * p.cons42s.size(), 0);
@@ -837,6 +861,12 @@ struct SaChunk {
             long long& c = gapCur[(size_t)i * nGap + e];
             if (fresh) { remember(c); const auto& g = p.consGap[(size_t)e];
                 c = p.c1On(i, g.si) ? gapDeficitN(a.data() + (size_t)i * T, T, g.si, g.days) * p.w.gap : 0; }
+            return c; });
+        const size_t nFree = p.consFreeDay.size();
+        v += visit(ixFree, nFree, old, nw, [&](int e) {
+            long long& c = freeCur[(size_t)i * nFree + e];
+            if (fresh) { remember(c); const auto& r = p.consFreeDay[(size_t)e];
+                c = p.sgrp[(size_t)i] == r.g ? freeDayDeficitN(a.data() + (size_t)i * T, K, r) * p.w.freeDay : 0; }
             return c; });
         for (int f = 0; f < 4; f++) {
             const auto& list = c3Fam(f); const size_t n = list.size();
@@ -2630,7 +2660,7 @@ std::vector<int> readIntArray(JNIEnv* env, jintArray arr) {
 #ifndef MAGI_HOST_TEST
 extern "C" JNIEXPORT jint JNICALL
 Java_com_magi_app_v6_NativeBridge_nativeAbiVersion(JNIEnv*, jclass) {
-    return 13;   // 13＝シフトの間隔（cons 末尾の [nGap,(si,days)*]・族別の量が 22）。12＝日の上限 0 で置かないセル（cons 末尾の [nCap,(i,j,k)*]）。11＝膜の細胞 LNS（nativeMembrane*）。10＝nativeFullEval が族別の量も返す（MAGI-003）
+    return 14;   // 14＝指定シフト以外の日（cons 末尾の [nFd,(g,nx,x*,nw,(a,b,req)*)*]・族別の量が 23）。13＝シフトの間隔（cons 末尾の [nGap,(si,days)*]・族別の量が 22）。12＝日の上限 0 で置かないセル（cons 末尾の [nCap,(i,j,k)*]）。11＝膜の細胞 LNS（nativeMembrane*）。10＝nativeFullEval が族別の量も返す（MAGI-003）
 }
 
 // 膜の細胞 LNS の 1 細胞ぶん（Kotlin MembraneCellLns.solveCell）。cell＝細胞の職員、rngState＝JavaLcg の内部状態。0=失敗。
@@ -2968,6 +2998,23 @@ Java_com_magi_app_v6_NativeBridge_nativeCreateProblem(
             p->consGap.push_back(g);
         }
     }
+    // 指定シフト以外の日 [nFd,(g, nx, x*, nw, (a,b,req)*)*]（ABI 14）。nGap の後ろ。無い入力は空のまま。
+    if (parseOk && idx < cons.size()) {
+        int nFd = takeCount(3);
+        for (int r = 0; r < nFd && parseOk; r++) {
+            FreeDayR f; f.g = next(); f.banned.assign((size_t)K, 0);
+            if (f.g < 0 || f.g >= G) { parseOk = false; break; }
+            int nx = takeCount(1);
+            for (int q = 0; q < nx && parseOk; q++) { int x = next(); if (x < 0 || x >= K) { parseOk = false; break; } f.banned[(size_t)x] = 1; }
+            int nw = takeCount(3);
+            for (int q = 0; q < nw && parseOk; q++) {
+                int wa = next(), wb = next(), req = next();
+                if (wa < 0 || wb < wa || wb >= T || req < 0) { parseOk = false; break; }
+                f.wins.push_back(wa); f.wins.push_back(wb); f.wins.push_back(req);
+            }
+            if (parseOk) p->consFreeDay.push_back(std::move(f));
+        }
+    }
     if (!parseOk) { delete p; return 0; }
     // [3.409.23/監査G3] 群 index が負・シフト index が範囲外の制約行はハンドル生成ごと拒否する
     //   （0=native 不可→Kotlin へ安全退化＝sgrp/ssk 検証と同じ確立済みの契約）。判定は
@@ -3044,12 +3091,13 @@ Java_com_magi_app_v6_NativeBridge_nativeSetSoftWeights(JNIEnv* env, jclass, jlon
     auto* p = reinterpret_cast<MagiProblem*>(handle);
     if (p == nullptr || arr == nullptr || env->GetArrayLength(arr) < 15) return;
     const jsize n = env->GetArrayLength(arr);
-    jlong v[17] = {0};
-    env->GetLongArrayRegion(arr, 0, n < 17 ? n : 17, v);
+    jlong v[18] = {0};
+    env->GetLongArrayRegion(arr, 0, n < 18 ? n : 18, v);
     SoftW& w = p->w;
     w.c1 = v[0]; w.c2 = v[1]; w.c3 = v[2]; w.c3m = v[3]; w.c3mn = v[4]; w.c41 = v[5]; w.c42 = v[6]; w.c41s = v[7]; w.c42s = v[8];
     w.covO = v[9]; w.low = v[10]; w.high = v[11]; w.apt = v[12]; w.fair = v[13]; w.weekly = v[14];
     if (n >= 17) w.gap = v[16];   // v[15] は covU（SOFT の重みではないので読まない）
+    if (n >= 18) w.freeDay = v[17];
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -3060,7 +3108,7 @@ Java_com_magi_app_v6_NativeBridge_nativeDestroyProblem(JNIEnv*, jclass, jlong ha
 // フル評価。schedule は S*T の平坦配列。戻り値 long[2] = {hard1, soft}（Evaluator.fullEvalParts と同値）。
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_NativeBridge_nativeFullEval(JNIEnv* env, jclass, jlong handle, jintArray schedArr) {
-    // [MAGI-003] 戻り値＝[hard1, soft, 族別の生の量 22（kBreakdownNames 順）]。実行時の照合が合計だけでなく族ごとにも比べる（ABI 10）。
+    // [MAGI-003] 戻り値＝[hard1, soft, 族別の生の量 23（kBreakdownNames 順）]。実行時の照合が合計だけでなく族ごとにも比べる（ABI 10）。
     auto* p = reinterpret_cast<MagiProblem*>(handle);
     jlongArray out = env->NewLongArray(2 + kBreakdownCount);
     long long v[2] = {-1, -1};

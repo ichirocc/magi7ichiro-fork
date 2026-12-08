@@ -995,7 +995,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     // [3.427.0] 旧 SectionNote（群のレンジ／群ペア禁止の列挙）は撤去:
                                     //   直下のカード見出し・族見出しの完全な重複だった（3.129.0 の方針）。
                                     ConstraintsCard(ui, constraintsView, onEvent, title = "グループ単位",
-                                        keys = setOf("cons41", "cons42"))
+                                        keys = setOf("cons41", "cons42", "consFreeDay"))
                                     SkillConstraintsCard(ui, constraintsView, onEvent)
                                 }
                             }

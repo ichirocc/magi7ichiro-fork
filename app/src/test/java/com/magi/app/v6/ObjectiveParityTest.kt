@@ -111,6 +111,7 @@ class ObjectiveParityTest {
             cons42s = listOf(C42Row("K0", "K1", sym(1), sym(if (k > 2) 2 else 1))),
             cons3w = listOf(C3wRow(sym(rng.nextInt(k)), sym(rng.nextInt(k)))),
             consGap = listOf(com.magi.app.model.GapRow(sym(1), "4")),
+            consFreeDay = listOf(com.magi.app.model.FreeDayRow("G0", (1 until k).map { sym(it) }, "毎週", "3")),
             // [3.653.0] 拡張希望（必須の族 extWish）。日は期間の先頭 t 日から。
             extWishes = List(2) {
                 ExtWish(rng.nextInt(s), List(2) { java.time.LocalDate.parse("2026-03-02").plusDays(rng.nextInt(t).toLong()).toString() },

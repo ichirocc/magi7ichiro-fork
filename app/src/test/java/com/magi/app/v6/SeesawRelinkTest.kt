@@ -70,7 +70,8 @@ class SeesawRelinkTest {
     fun pairedWalksKeepTheMainAndAddTradeoffs() {
         ObjectiveWeights.method = ObjectiveMethod.PRIORITY
         try {
-            val st = StateParser.parse(javaClass.classLoader!!.getResource("full_coverage_state.json")!!.readText())!!
+            // 種は指定シフト以外の日（3.727.146 でフィクスチャに足した行）の無い盤面で選んだ＝その行は外す。
+            val st = StateParser.parse(javaClass.classLoader!!.getResource("full_coverage_state.json")!!.readText())!!.copy(consFreeDay = emptyList())
             val b0 = st.schedule.map { it.toIntArray() }.toTypedArray()
             fun pol(seed: Long) = MembraneCellLns.apply(st, b0, MembraneCellLns.Params(deterministic = true, maxCells = 30, itersPerCell = 60_000, seed = seed)).newSchedule
             val b = pol(2L); val alts = listOf(pol(6L), pol(10L), pol(14L))

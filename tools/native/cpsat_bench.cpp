@@ -75,6 +75,12 @@ int main(int argc, char** argv) {
             const long long eg = bd[21] * p.w.gap;
             printf("  FAMILY %-28s model=%lld engine=%lld %s\n", "gap", rr.weighted, eg, rr.weighted == eg ? "" : "<-- MISMATCH");
         }
+        {
+            magi_cpsat::Options fo; fo.fixToHint = true; fo.workers = 1; fo.maxSeconds = 20; fo.families = 2048u;
+            auto rr = magi_cpsat::solve(p, r.board, fo, hw);
+            const long long ef = bd[22] * p.w.freeDay;
+            printf("  FAMILY %-28s model=%lld engine=%lld %s\n", "freeDay", rr.weighted, ef, rr.weighted == ef ? "" : "<-- MISMATCH");
+        }
     }
     if (r.weightedBound >= 0) {
         long long ub = std::min(w0 + f0, w1 + f1);

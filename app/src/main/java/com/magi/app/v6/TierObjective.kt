@@ -14,7 +14,7 @@ object TierObjective {
     /** 段と族（§4.1。c1 は T1＝2026-11-04 の決定）。 */
     val tiers: List<List<String>> = listOf(
         listOf("groupViol", "covU", "c3n", "c3w", "pref", "extWish"),
-        listOf("low", "c1", "high", "c3mn"),
+        listOf("low", "c1", "high", "c3mn", "freeDay"),
         listOf("c3", "c3m", "c41", "c42", "c41s", "c42s", "gap"),
         listOf("apt", "c2", "covO", "weekly", "fair"),
     )
@@ -33,7 +33,7 @@ object TierObjective {
         return TierKey(excess, lex, dis, fairDeviations(p, schedule).sortedDescending())
     }
 
-    /** T1 の族ごとの職員ごとの量（族→長さ S の配列）。チェッカーの low/high（amount）・c1（`C1Cost`＝不足のまとまりの 2 乗）・c3mn（窓の数）と同じ数え方。 */
+    /** T1 の族ごとの職員ごとの量（族→長さ S の配列）。チェッカーの low/high（amount）・c1（`C1Cost`＝不足のまとまりの 2 乗）・c3mn（窓の数）・freeDay（期間ごとの足りない日数）と同じ数え方。 */
     fun t1PerStaff(p: Problem, schedule: Array<IntArray>): Map<String, IntArray> {
         val low = IntArray(p.S); val high = IntArray(p.S); val c1 = IntArray(p.S); val c3mn = IntArray(p.S)
         val counts = countMatrix(p, schedule)
@@ -56,7 +56,9 @@ object TierObjective {
                 if ((0 until d).all { l -> schedule[i][j + l] == seq[l] }) c3mn[i]++
             }
         }
-        return linkedMapOf("low" to low, "c1" to c1, "high" to high, "c3mn" to c3mn)
+        val freeDay = IntArray(p.S)
+        for (c in p.consFreeDay) for (i in p.groupMembers[c.groupIdx]) freeDay[i] += FreeDayRule.deficit(schedule[i], c)
+        return linkedMapOf("low" to low, "c1" to c1, "high" to high, "c3mn" to c3mn, "freeDay" to freeDay)
     }
 
     /** fair の職員ごとの偏差（チェッカーと同じグループ×担当シフトの範囲、偏差 > 0 のものだけ）。合計にグループ×シフトごとの最大を足すと `breakdown["fair"]`（3.727.77）。 */

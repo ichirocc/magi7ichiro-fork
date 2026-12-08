@@ -50,6 +50,14 @@ object NativeEval {
         cons.add(capBans.size / 3); cons.addAll(capBans)
         // シフトの間隔 [nGap,(si,days)*]（ABI 13）。
         cons.add(p.consGap.size); p.consGap.forEach { cons.add(it.shiftIdx); cons.add(it.days) }
+        // 指定シフト以外の日 [nFd,(g, nx, x*, nw, (a,b,req)*)*]（ABI 14）。
+        cons.add(p.consFreeDay.size)
+        for (c in p.consFreeDay) {
+            cons.add(c.groupIdx)
+            val xs = (0 until k).filter { c.banned[it] }
+            cons.add(xs.size); cons.addAll(xs)
+            cons.add(c.wins.size / 3); c.wins.forEach { cons.add(it) }
+        }
         val c3 = ArrayList<Int>(64)
         for (fam in listOf(p.cons3, p.cons3n, p.cons3m, p.cons3mn)) {
             c3.add(fam.size)

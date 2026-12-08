@@ -69,6 +69,6 @@ class CheckerReportDigestTest {
     }
 
     private companion object {
-        const val EXPECTED = "c1c31e8159ee13137df95526ef11cde5ce03a332999cc63fbc3f09e31548a5f6"   // [3.727.111] c1＝まとまりの不足量の和の 2 乗、[3.727.109] 族 gap を追加（内訳に gap=0）、[3.727.79] c1＝窓の不足量、[3.727.77] fair＝偏差の和＋最大、 [2026-10-26] c1 50→90・c3mn 90→50、[2026-10-30] high 25→50・c3mn 50→25
+        const val EXPECTED = "f3370b2e92f9cbc9ad4186e511ec72594a43412091fd57aa5792fd408cdddf3b"   // [3.727.146] 族 freeDay を追加（内訳に freeDay=0）、[3.727.111] c1＝まとまりの不足量の和の 2 乗、[3.727.109] 族 gap を追加（内訳に gap=0）、[3.727.79] c1＝窓の不足量、[3.727.77] fair＝偏差の和＋最大、 [2026-10-26] c1 50→90・c3mn 90→50、[2026-10-30] high 25→50・c3mn 50→25
     }
 }

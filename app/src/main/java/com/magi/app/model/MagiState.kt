@@ -67,6 +67,9 @@ data class ManualPin(val staff: Int, val day: Int, val shift: Int)
 data class C3wRow(val wishKigou: String, val prevKigou: String)
 /** シフトの間隔: [shiftKigou] のまとまり（続く日をひとかたまり）の最後の日から次のまとまりの最初の日まで [days] 日以上空ける。 */
 data class GapRow(val shiftKigou: String, val days: String)
+/** 指定シフト以外の日: [period]（"毎週"・"第N週"・"D-D"／"M/D-M/D" をカンマ区切り）の期間ごとに、グループ [groupKigou] の各職員を
+ *  [shifts]（記号）以外に [min] 日以上（[FreeDayRule]）。 */
+data class FreeDayRow(val groupKigou: String, val shifts: List<String>, val period: String, val min: String)
 
 /** 拡張希望の 1 件: [days]（"yyyy-MM-dd"）の各日、[staff] を [shifts]（記号）以外にする。基本希望の否定形で、セルは固定しない。 */
 data class ExtWish(val staff: Int, val days: List<String>, val shifts: List<String>)
@@ -103,6 +106,8 @@ data class MagiState(
     val cons3w: List<C3wRow> = emptyList(),
     /** シフトの間隔（SOFT、件数＝足りない日数）。 */
     val consGap: List<GapRow> = emptyList(),
+    /** 指定シフト以外の日（SOFT、件数＝期間ごとの足りない日数）。 */
+    val consFreeDay: List<FreeDayRow> = emptyList(),
     /** [#41] 手動固定（1 セル 1 件）。採点・希望の意味は変えない。 */
     val manualPins: List<ManualPin> = emptyList(),
     /** 拡張希望（職員×日の集合×禁止シフトの集合）。違反は必須の族 extWish（重み 8000、3.653.0）。 */

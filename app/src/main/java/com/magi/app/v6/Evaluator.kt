@@ -199,6 +199,12 @@ class Evaluator(private val p: Problem) {
             for (c in p.consGap) for (i in 0 until S) if (p.c1Applies(i, c.shiftIdx)) raw += GapRule.deficit(a[i], c.shiftIdx, c.days)
             soft += raw * w.gap; record("gap", raw)
         }
+        // 指定シフト以外の日（SOFT）。グループの全員。
+        if (p.consFreeDay.isNotEmpty()) {
+            var raw = 0L
+            for (c in p.consFreeDay) for (i in p.groupMembers[c.groupIdx]) raw += FreeDayRule.deficit(a[i], c)
+            soft += raw * w.freeDay; record("freeDay", raw)
+        }
 
         // [統一a/b] range (LimMin/LimMax) は SOFT。UnifiedViolationChecker と同じ amount×重み(low/high)・
         // 同じガード(lo!=0, low は canDo 必須)。旧実装は hard2(=表示HARD) として +1 計上していた。

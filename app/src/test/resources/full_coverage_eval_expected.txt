@@ -1,5 +1,5 @@
 hard=29
-soft=56817
+soft=57537
 c1=593
 c2=3
 c3=18
@@ -22,3 +22,4 @@ weekly=10
 c3w=1
 extWish=1
 gap=51
+freeDay=8

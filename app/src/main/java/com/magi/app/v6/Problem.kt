@@ -12,6 +12,9 @@ class C42(@JvmField val g1: Int, @JvmField val s1: Int, @JvmField val g2: Int, @
 class C3w(@JvmField val wishIdx: Int, @JvmField val prevIdx: Int)
 /** シフトの間隔: [shiftIdx] のかたまりどうしを [days] 日以上空ける（consGap, SOFT、[GapRule]）。 */
 class Gap(@JvmField val shiftIdx: Int, @JvmField val days: Int)
+/** 指定シフト以外の日: グループ [groupIdx] の各職員を、窓ごとに [banned] 以外のシフトへ必要日数以上（consFreeDay, SOFT、[FreeDayRule]）。
+ *  [wins] は (開始日, 終了日, 必要日数) の並び（必要日数は窓の日数で頭打ち）。 */
+class FreeDay(@JvmField val groupIdx: Int, @JvmField val banned: BooleanArray, @JvmField val wins: IntArray)
 
 /**
  * Immutable, index-resolved view of a [MagiState] ready for fast evaluation.
@@ -177,6 +180,7 @@ class Problem(val state: MagiState) {
     val cons42s: List<C42>
     val cons3w: List<C3w>
     val consGap: List<Gap>
+    val consFreeDay: List<FreeDay>
     /** [3.542.0] c3wBan[i][j][k] = 翌日 j+1 が希望固定（wishFixed）の X で、cons3w に (X→k) がある＝セル (i,j) に k を置くと違反。
      *  希望は探索中に動かないので盤面非依存の静的表。cons3w が空なら null（評価・Δの分岐を無料にする）。 */
     val c3wBan: Array<Array<BooleanArray>>?
@@ -287,6 +291,18 @@ class Problem(val state: MagiState) {
             val d = it.days.trim().toIntOrNull() ?: 0
             if (si >= 0 && d > 0) Gap(si, d)
             else { _unresolvedRows.add("シフトの間隔" to "${mark(it.shiftKigou, si >= 0)} は次まで${it.days}日以上空ける"); null }
+        }
+        consFreeDay = state.consFreeDay.mapNotNull { r ->
+            val g = groupIdxOf(r.groupKigou)
+            val xs = r.shifts.map { shiftIdxOf(it) }
+            val n = r.min.trim().toIntOrNull() ?: 0
+            val wins = FreeDayRule.windows(r.period, state.startDate, T)
+            if (g >= 0 && xs.isNotEmpty() && xs.all { it >= 0 } && n > 0 && !wins.isNullOrEmpty()) {
+                val banned = BooleanArray(K).also { b -> xs.forEach { b[it] = true } }
+                FreeDay(g, banned, wins.flatMap { w -> listOf(w[0], w[1], minOf(n, w[1] - w[0] + 1)) }.toIntArray())
+            } else {
+                _unresolvedRows.add("指定シフト以外の日" to "${mark(r.groupKigou, g >= 0)} を ${r.period} に ${r.shifts.joinToString("・") { mark(it, shiftIdxOf(it) >= 0) }} 以外 ${r.min}日以上"); null
+            }
         }
         c3wBan = if (cons3w.isEmpty()) null else Array(S) { i ->
             Array(T) { j ->
