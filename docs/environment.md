@@ -49,6 +49,9 @@
   （`workflow_dispatch`）は Release を作らないため従来どおり** `app-release-*`・`retention-days: 14`・
   `cleanup-artifacts.yml` の保護を維持する。
 
+- **ブランチの整理（2026-12-08、ユーザー指示）**: `cleanup-branches.yml` が毎週月曜 03:30 UTC（`workflow_dispatch` でも可、`dry_run` で一覧だけ）に、
+  開いている PR が無く main に含まれるか、マージ済み PR の先頭のままのブランチを消す。未マージのコミットを持つブランチは残す。
+
 ## 並列のエージェント（fork・worktree）と push の手順（2026-10-24）
 やり直しを防ぐための決まり（2026-10-24、T-9/T-15/T-16 を並列で作ったときの反省）:
 - **worktree は既定ブランチ（main）から作られる**＝作業ブランチの最新ではない。fork への指示の先頭に、作業ブランチの HEAD の
