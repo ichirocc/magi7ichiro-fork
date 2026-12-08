@@ -105,6 +105,23 @@ class AiInputTest {
         assertEquals(4, p.rejected.size)
     }
 
+    @Test fun freeDayRulesAreValidated() {
+        val out = """
+            以外|Gグループ|第三週|休、Dﾃ|1
+            以外|G|12/14 〜 12/20|夜勤|2
+            以外|柳|毎週|休|1
+            以外|G|来週|休|1
+            以外|G|第3週|早番|1
+            以外|G|第3週|休|8
+        """.trimIndent()
+        val p = AiInput.parseRules(st, out)
+        assertEquals(listOf(
+            AiInput.RuleDraft.FreeDay(0, "第3週", listOf("休", "Dﾃ"), 1, "以外|Gグループ|第三週|休、Dﾃ|1"),
+            AiInput.RuleDraft.FreeDay(0, "12/14〜12/20", listOf("Dﾃ"), 2, "以外|G|12/14 〜 12/20|夜勤|2"),
+        ), p.items)
+        assertEquals(4, p.rejected.size)
+    }
+
     @Test fun summarySourceKeepsOnlyResultLinesWithinTheLimit() {
         val log = (listOf("状態: 10名/31日 ・ 必須=3", "[I] V6Port: shifts=10", "[W] UnifiedCheck: 合計=449 | HARD=3") +
             List(500) { "[I] 残存分析: もう直せない c3n 1件 #$it" }).joinToString("\n")

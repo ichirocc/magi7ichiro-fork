@@ -71,6 +71,20 @@ internal fun consGapInputError(days: String, dayCount: Int = 0): String? =
         }
     }
 
+/** 指定シフト以外の日の入力。期間は [com.magi.app.v6.FreeDayRule.windows] で読めること、日数は 1 以上で最も長い期間の日数以下。 */
+internal fun consFreeDayInputError(period: String, min: String, startDate: String, dayCount: Int): String? {
+    if (period.isBlank()) return null
+    val wins = com.magi.app.v6.FreeDayRule.windows(period, startDate, dayCount)
+        ?: return "期間は「毎週」「第3週」「14-20」「12/14-12/20」をカンマで区切って入れてください"
+    val n = min.trim().toIntOrNull() ?: return null
+    val longest = wins.maxOf { it[1] - it[0] + 1 }
+    return when {
+        n < 1 -> "日数は 1 以上で入れてください"
+        n > longest -> "日数は ${longest} 以下にしてください（いちばん長い期間が ${longest} 日です）"
+        else -> null
+    }
+}
+
 internal fun cons2InputError(count: String, dayCount: Int = 0): String? =
     count.trim().toIntOrNull()?.let {
         when {
@@ -124,6 +138,8 @@ internal data class ConstraintsView(
     val rows: Map<String, List<List<String>>> = emptyMap(),
     /** 期間の日数（期間の制約の「何日間」の上限）。 */
     val dayCount: Int = 0,
+    /** 期間の始まりの日（指定シフト以外の日の「第N週」「M/D」を読む）。 */
+    val startDate: String = "",
 ) {
     fun rowValues(family: String, index: Int): List<String>? = rows[family]?.getOrNull(index)
 
@@ -177,6 +193,8 @@ internal fun constraintsViewOf(st: MagiState?): ConstraintsView {
                 st.cons41.map { "${it.groupKigou}・${it.shiftKigou}：${boundLabel(it.l, it.u)}" }),
             ConstraintFamilyView("cons42", "グループペア禁止（同じ日に不可・できるだけ守る）",
                 st.cons42.map { "${it.g1Kigou}の${it.s1Kigou} ✕ ${it.g2Kigou}の${it.s2Kigou}" }),
+            ConstraintFamilyView("consFreeDay", "指定シフト以外の日（期間ごとに各職員○日以上）",
+                st.consFreeDay.map { "${it.groupKigou}：${it.period}に ${it.shifts.joinToString("・")} 以外を${it.min}日以上" }),
         ),
         skillFamilies = listOf(
             ConstraintFamilyView("cons41s", "スキルグループのレンジ（1日の人数の下限〜上限）",
@@ -196,11 +214,13 @@ internal fun constraintsViewOf(st: MagiState?): ConstraintsView {
             "cons3mn" to st.cons3mn.map { it.pattern },
             "cons3w" to st.cons3w.map { listOf(it.wishKigou, it.prevKigou) },
             "consGap" to st.consGap.map { listOf(it.shiftKigou, it.days) },
+            "consFreeDay" to st.consFreeDay.map { listOf(it.groupKigou, it.shifts.joinToString("・"), it.period, it.min) },
             "cons41" to st.cons41.map { listOf(it.groupKigou, it.shiftKigou, it.l, it.u) },
             "cons41s" to st.cons41s.map { listOf(it.groupKigou, it.shiftKigou, it.l, it.u) },
             "cons42" to st.cons42.map { listOf(it.g1Kigou, it.s1Kigou, it.g2Kigou, it.s2Kigou) },
             "cons42s" to st.cons42s.map { listOf(it.g1Kigou, it.s1Kigou, it.g2Kigou, it.s2Kigou) },
         ),
         dayCount = st.dayCount,
+        startDate = st.startDate,
     )
 }

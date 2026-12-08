@@ -86,6 +86,7 @@ object Ws1Ops {
             cons42s = s.cons42s.map { it.copy(s1Kigou = if (it.s1Kigou == old) new else it.s1Kigou, s2Kigou = if (it.s2Kigou == old) new else it.s2Kigou) },
             cons3w = s.cons3w.map { it.copy(wishKigou = if (it.wishKigou == old) new else it.wishKigou, prevKigou = if (it.prevKigou == old) new else it.prevKigou) },
             consGap = s.consGap.map { if (it.shiftKigou == old) it.copy(shiftKigou = new) else it },
+            consFreeDay = s.consFreeDay.map { r -> r.copy(shifts = r.shifts.map { if (it == old) new else it }.distinct()) },
             // 拡張希望も記号で参照する（禁止シフトの集合）。
             extWishes = s.extWishes.map { e -> e.copy(shifts = e.shifts.map { if (it == old) new else it }.distinct()) },
         )
@@ -96,6 +97,7 @@ object Ws1Ops {
         return s.copy(
             cons41 = s.cons41.map { if (it.groupKigou == old) it.copy(groupKigou = new) else it },
             cons42 = s.cons42.map { it.copy(g1Kigou = if (it.g1Kigou == old) new else it.g1Kigou, g2Kigou = if (it.g2Kigou == old) new else it.g2Kigou) },
+            consFreeDay = s.consFreeDay.map { if (it.groupKigou == old) it.copy(groupKigou = new) else it },
         )
     }
 
@@ -237,14 +239,16 @@ object Ws1Ops {
         n += state.cons42s.count { it.s1Kigou == kigou || it.s2Kigou == kigou }
         n += state.cons3w.count { it.wishKigou == kigou || it.prevKigou == kigou }
         n += state.consGap.count { it.shiftKigou == kigou }
+        n += state.consFreeDay.count { kigou in it.shifts }
         return n
     }
 
-    /** 同上・グループ削除版（cons41/cons42 の groupKigou/g1Kigou/g2Kigou のみ＝スキル群は別分類のため対象外）。 */
+    /** 同上・グループ削除版（cons41/cons42 の groupKigou/g1Kigou/g2Kigou と consFreeDay のグループ＝スキル群は別分類のため対象外）。 */
     fun groupRefCount(state: MagiState, kigou: String): Int {
         var n = 0
         n += state.cons41.count { it.groupKigou == kigou }
         n += state.cons42.count { it.g1Kigou == kigou || it.g2Kigou == kigou }
+        n += state.consFreeDay.count { it.groupKigou == kigou }
         return n
     }
 

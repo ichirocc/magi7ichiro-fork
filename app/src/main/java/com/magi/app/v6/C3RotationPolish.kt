@@ -318,8 +318,10 @@ internal object C3RotationPolish {
         }
         var gapC = 0                                              // シフトの間隔（行だけで決まる SOFT）
         for (c in p.consGap) if (p.c1Applies(i, c.shiftIdx)) gapC += GapRule.deficit(sched[i], c.shiftIdx, c.days)
-        total += c3nC + c3C + c3mC + c3mnC + c3wC + extC + gapC
-        weighted += gapC.toDouble() * ObjectiveWeights.of("gap") + c3wC.toDouble() * ObjectiveWeights.of("c3w") + extC.toDouble() * ObjectiveWeights.of("extWish") +
+        var freeC = 0                                             // 指定シフト以外の日（行だけで決まる SOFT）
+        for (c in p.consFreeDay) if (p.sgrp[i] == c.groupIdx) freeC += FreeDayRule.deficit(sched[i], c)
+        total += c3nC + c3C + c3mC + c3mnC + c3wC + extC + gapC + freeC
+        weighted += freeC.toDouble() * ObjectiveWeights.of("freeDay") + gapC.toDouble() * ObjectiveWeights.of("gap") + c3wC.toDouble() * ObjectiveWeights.of("c3w") + extC.toDouble() * ObjectiveWeights.of("extWish") +
             c3nC.toDouble() * ObjectiveWeights.of("c3n") +
             c3C.toDouble() * ObjectiveWeights.of("c3") +
             c3mC.toDouble() * ObjectiveWeights.of("c3m") +

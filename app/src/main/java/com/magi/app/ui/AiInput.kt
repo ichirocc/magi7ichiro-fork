@@ -24,6 +24,8 @@ object AiInput {
         data class Period(val days: Int, val kigou: String, val min: Int, override val line: String) : RuleDraft
         /** 個人の回数の下限・上限（空欄＝その側は決めない）。 */
         data class StaffRange(val staff: Int, val shift: Int, val lo: String, val hi: String, override val line: String) : RuleDraft
+        /** 指定シフト以外の日（consFreeDay）: [period] ごとにグループ [group] の各職員を [kigou] 以外に [min] 日以上。 */
+        data class FreeDay(val group: Int, val period: String, val kigou: List<String>, val min: Int, override val line: String) : RuleDraft
     }
     data class Rejected(val line: String, val reason: String)
     data class Parsed<T>(val items: List<T>, val rejected: List<Rejected>)
@@ -38,13 +40,23 @@ object AiInput {
     }
 
     fun rulePrompt(st: MagiState, text: String): String = buildString {
-        append("あなたは看護師の勤務表のルールを読み取る係です。次の文に書かれたルールを、1行に1件、次の3つの形のどれかだけで出力してください。説明や前置きは書かないでください。\n")
+        append("あなたは看護師の勤務表のルールを読み取る係です。次の文に書かれたルールを、1行に1件、次の4つの形のどれかだけで出力してください。説明や前置きは書かないでください。\n")
         append("・並びの禁止（この順に続けて入れない）: 禁止|シフト記号|シフト記号（3日の並びなら記号を3つ）\n")
         append("・期間の最低回数（何日の中に何回以上）: 期間|日数|シフト記号|最低回数\n")
         append("・個人の回数（1か月の下限と上限。決めない側は空欄）: 回数|職員名|シフト記号|下限|上限\n")
+        append("・グループの各職員を期間ごとに指定シフト以外にする日数: 以外|グループ名|期間（毎週・第3週・12/14〜12/20）|シフト記号（、区切り）|最低日数\n")
         append("職員: ").append(st.staff.joinToString(", ") { it.name }).append('\n')
+        append("グループ: ").append(st.groups.joinToString(", ") { if (it.kigou.isNotBlank() && it.kigou != it.name) "${it.name}（${it.kigou}）" else it.name }).append('\n')
         append("シフト記号（名前）: ").append(st.shifts.joinToString(", ") { if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou }).append('\n')
         append("文: ").append(text.take(MAX_INPUT_CHARS)).append('\n')
+    }
+
+    /** 期間の書き方を規則の形へ（漢数字の「第三週」→「第3週」、「〜」の前後の空白を詰める）。 */
+    internal fun normalizePeriod(raw: String): String {
+        val kanji = mapOf('一' to '1', '二' to '2', '三' to '3', '四' to '4', '五' to '5', '六' to '6')
+        val s = Normalizer.normalize(raw.trim(), Normalizer.Form.NFKC)
+        return Regex("第\\s*([一二三四五六0-9])\\s*週").replace(s) { m -> "第${kanji[m.groupValues[1][0]] ?: m.groupValues[1][0]}週" }
+            .replace(Regex("\\s*([〜~～-])\\s*"), "$1")
     }
 
     /** 要約に渡す部分: ログの全文は窓に収まらないので、結果と原因を言う行だけを先頭から拾う。 */
@@ -198,6 +210,23 @@ object AiInput {
                         else -> ok += RuleDraft.StaffRange(i, k, lo, hi, line)
                     }
                 }
+                "以外" -> {
+                    if (c.size < 5) { bad += Rejected(line, "形が違います"); continue }
+                    val g = matchGroup(st, c[1])
+                    val period = normalizePeriod(c[2])
+                    val wins = com.magi.app.v6.FreeDayRule.windows(period, st.startDate, st.dayCount)
+                    val ks = c[3].split(Regex("[、,，/・\\s]+")).filter { it.isNotBlank() }
+                    val idx = ks.map { matchShift(st, it) }
+                    val min = c[4].filter { it.isDigit() }.toIntOrNull()
+                    val longest = wins?.maxOf { it[1] - it[0] + 1 } ?: 0
+                    when {
+                        g == null -> bad += Rejected(line, "グループ「${c[1]}」が見つかりません")
+                        wins.isNullOrEmpty() -> bad += Rejected(line, "期間「${c[2]}」が読めません（毎週・第3週・12/14〜12/20）")
+                        ks.isEmpty() || idx.any { it == null } -> bad += Rejected(line, "シフト「${ks.getOrNull(idx.indexOf(null)) ?: c[3]}」が見つかりません")
+                        min == null || min !in 1..longest -> bad += Rejected(line, "最低日数「${c[4]}」は 1〜$longest で書きます")
+                        else -> ok += RuleDraft.FreeDay(g, period, idx.map { st.shifts[it!!].kigou }.distinct(), min, line)
+                    }
+                }
                 else -> bad += Rejected(line, "ルールの種類が分かりません")
             }
         }
@@ -300,5 +329,6 @@ object AiInput {
         is RuleDraft.Forbidden -> "禁止の並び: ${r.kigou.joinToString("→")}"
         is RuleDraft.Period -> "期間の制約: ${r.days} 日の中に ${r.kigou} を ${r.min} 回以上"
         is RuleDraft.StaffRange -> "個人の回数: ${st.staff[r.staff].name} の ${st.shifts[r.shift].kigou} を ${r.lo.ifEmpty { "－" }}〜${r.hi.ifEmpty { "－" }} 回"
+        is RuleDraft.FreeDay -> "指定シフト以外の日: ${st.groups[r.group].name} の各職員を ${r.period} に ${r.kigou.joinToString("・")} 以外 ${r.min} 日以上"
     }
 }

@@ -87,6 +87,7 @@ public:
         if (f & 128u) addWeekly(); if (f & 256u) addCoverage();
         if (f & 512u) addFair(hint, opt);
         if (f & 1024u) addGap();
+        if (f & 2048u) addFreeDay();
     }
 
     const sat::LinearExpr& hardCount() const { return hardCount_; }
@@ -268,6 +269,25 @@ private:
                 auto v = cp_.NewBoolVar();
                 cp_.AddGreaterOrEqual(v, r);
                 addSoft(v, w);
+            }
+        }
+    }
+
+    // 指定シフト以外の日（FreeDayRule）: 窓の日数 len・指定シフトの日数 nb とすると指定以外は len−nb（空きセルも指定以外）。
+    //   不足 d ≥ 必要日数 − (len − nb)、d ≥ 0。
+    void addFreeDay() {
+        for (const auto& c : p_.consFreeDay) for (int i : p_.members[(size_t)c.g]) {
+            for (size_t t = 0; t + 2 < c.wins.size(); t += 3) {
+                const int a = c.wins[t], b = c.wins[t + 1], req = c.wins[t + 2];
+                sat::LinearExpr nb;
+                for (int j = a; j <= b; j++) for (int k = 0; k < K; k++) if (c.banned[(size_t)k]) nb += X(i, j, k);
+                const long long need = (long long)req - (b - a + 1);
+                long long cn;
+                if (isConst(nb, cn)) { if (need + cn > 0) addSoft(sat::LinearExpr(need + cn), p_.w.freeDay); continue; }
+                if (need + (b - a + 1) <= 0) continue;
+                auto d = cp_.NewIntVar({0, req});
+                cp_.AddGreaterOrEqual(d - nb, need);
+                addSoft(d, p_.w.freeDay);
             }
         }
     }

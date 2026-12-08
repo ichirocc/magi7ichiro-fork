@@ -84,5 +84,6 @@ fun MagiViewModel.applyAiRules(items: List<AiInput.RuleDraft>) {
         is AiInput.RuleDraft.Forbidden -> addCons3("cons3n", r.kigou)
         is AiInput.RuleDraft.Period -> addCons1(r.days.toString(), r.kigou, r.min.toString())
         is AiInput.RuleDraft.StaffRange -> setStaffRange(r.staff, r.shift, r.lo, r.hi)   // 書かなかった側は読み取りのときに今の値で埋めてある
+        is AiInput.RuleDraft.FreeDay -> state?.groups?.getOrNull(r.group)?.let { addConsFreeDay(it.kigou, r.kigou, r.period, r.min.toString()) }
     }
 }

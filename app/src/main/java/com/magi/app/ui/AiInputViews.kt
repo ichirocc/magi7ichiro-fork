@@ -38,7 +38,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 internal const val AI_WISH_BUTTON = "言葉で希望を入れる（端末内 AI）"
 internal const val AI_WISH_HINT = "例: 佐藤さん 12/3 と 12/10 は休み希望、山本さんは 24日 Dﾃ"
 internal const val AI_RULE_BUTTON = "言葉でルールを入れる（端末内 AI）"
-internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない。7日の中に休みを2回以上。古泉さんの Dﾃ は月2〜4回"
+internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない。7日の中に休みを2回以上。古泉さんの Dﾃ は月2〜4回。第3週は柳グループの全員に有・休・Dﾃ以外を1日以上"
 internal const val AI_VOICE_BUTTON = "声で入れる"
 internal const val AI_VOICE_UNAVAILABLE = "この端末では音声入力を使えません"
 internal const val AI_ASK_BUTTON = "言葉で日を探す（端末内 AI）"

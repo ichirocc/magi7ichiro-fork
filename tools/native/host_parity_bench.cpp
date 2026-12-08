@@ -106,6 +106,12 @@ static bool loadFlat(const char* path, MagiProblem& p, std::vector<int>& board) 
     n = rd(); for (int c = 0; c < n; c++) { int x = rd(), y = rd(); p.cons3w.push_back({x, y}); }
     // シフトの間隔 [n,(si,days)*]（3.727.109。古いファイルには無い）。
     if (ix < cons.size()) { n = rd(); for (int c = 0; c < n; c++) { int si = rd(), d = rd(); p.consGap.push_back({si, d}); } }
+    // 指定シフト以外の日 [n,(g,nx,x*,nw,(a,b,req)*)*]（3.727.146。古いファイルには無い）。
+    if (ix < cons.size()) { n = rd(); for (int c = 0; c < n; c++) {
+        FreeDayR f; f.g = rd(); f.banned.assign((size_t)K, 0);
+        int nx = rd(); for (int q = 0; q < nx; q++) f.banned[(size_t)rd()] = 1;
+        int nw = rd(); for (int q = 0; q < 3 * nw; q++) f.wins.push_back(rd());
+        p.consFreeDay.push_back(std::move(f)); } }
     size_t cx = 0;
     auto rdc = [&]() { return c3[cx++]; };
     for (std::vector<C3r>* fam : {&p.cons3, &p.cons3n, &p.cons3m, &p.cons3mn}) {
@@ -204,6 +210,12 @@ static MagiProblem buildProblem(int S, int T, int K, int G, uint64_t seed, bool 
     // [3.542.0] 希望の前日に禁止: 希望に多いシフトを起点に 1〜3 行（wish は上で ~10% 埋め済み＝実際に ban セルが生える）。
     for (int c = 0; c < ri(1, 3); c++) p.cons3w.push_back({ri(0, K - 1), ri(0, K - 1)});
     for (int c = 0; c < ri(0, 2); c++) p.consGap.push_back({ri(0, K - 1), ri(2, 7)});
+    for (int c = 0; c < ri(0, 2); c++) {
+        FreeDayR f; f.g = ri(0, G - 1); f.banned.assign((size_t)K, 0);
+        for (int q = 0; q < ri(1, 3); q++) f.banned[(size_t)ri(0, K - 1)] = 1;
+        for (int a = 0; a < T; a += 7) { const int b = std::min(T - 1, a + 6); f.wins.push_back(a); f.wins.push_back(b); f.wins.push_back(std::min(ri(1, 4), b - a + 1)); }
+        p.consFreeDay.push_back(std::move(f));
+    }
     // [c3 窓マッチのビット化(3.174.0)を明示的に踏む] 多シフト D>=3 の非forbidden/forbidden を追加。
     //   これらは singleRun=false の窓マッチ経路＝新しい popcount パスの主対象。
     if (K >= 4) {

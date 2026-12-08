@@ -82,6 +82,7 @@ class DeltaEvaluatorTest {
             skillGroups = skillGroups, cons41s = cons41s, cons42s = cons42s, cons3w = cons3w,
             // gap と extWish の Δ も通す（無いと網羅の確認で 2 族が未発火のまま通っていた）。
             consGap = listOf(GapRow("A", "4")),                                         // A のまとまりの間を 4 日以上
+            consFreeDay = listOf(com.magi.app.model.FreeDayRow("G0", listOf("A", "B"), "毎週", "3")), // G0 は週ごとに A・B 以外を 3 日以上
             extWishes = listOf(ExtWish(4, listOf("2025-01-02", "2025-01-04"), listOf("A"))), // s4 は 2 日・4 日に A 以外
         )
     }
