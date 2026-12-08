@@ -41,6 +41,50 @@ class AiInputTest {
         assertTrue(p.rejected.any { it.line.startsWith("佐藤|5") && it.reason.contains("職員") })
     }
 
+    @Test fun weekdaySuffixIsAcceptedAndOneCharacterNamesAreNot() {
+        val p = AiInput.parseWishes(st, "山本|12/24(木)|休\n山|5|休")
+        assertEquals(listOf(Triple(1, 23, 0)), p.items.map { Triple(it.staff, it.day, it.shift) })
+        assertEquals(1, p.rejected.size)
+    }
+
+    @Test fun vocabularyHasNamesFamilyNamesAndShifts() {
+        val v = AiInput.vocabulary(st)
+        assertTrue(v.containsAll(listOf("佐藤 直美", "佐藤", "直美", "山本昌幸", "夜勤", "Dﾃ", "休み", "休")))
+        assertEquals(v.size, v.toSet().size)
+        assertTrue(v.size <= AiInput.MAX_VOCAB)
+    }
+
+    @Test fun oneCharacterKanjiSlipIsMatchedOnlyWhenUnique() {
+        // 山本昌幸 を「山元昌幸」と聞き違えても 1 文字違いが 1 人だけなら拾う。佐藤 直美／佐藤 花子 に 1 文字ずつ近い「佐藤直子」は拾わない
+        assertEquals(1, AiInput.matchStaff(st, "山元昌幸"))
+        assertEquals(null, AiInput.matchStaff(st, "佐藤直子"))
+        assertTrue(AiInput.editDistanceAtMostOne("福澤俊陽", "福沢俊陽"))
+        assertTrue(!AiInput.editDistanceAtMostOne("福澤俊陽", "福沢俊洋"))
+    }
+
+    @Test fun blankSideKeepsTheCurrentRange() {
+        assertEquals("3" to "3", AiInput.mergeRange(com.magi.app.model.Range("3", "5"), "", "3"))
+        assertEquals("2" to "5", AiInput.mergeRange(com.magi.app.model.Range("3", "5"), "2", ""))
+        assertEquals("" to "4", AiInput.mergeRange(null, "", "4"))
+        // 読み取りでも今の値で埋め、埋めた結果が下限＞上限なら捨てる
+        val withRange = st.copy(staffRange = mapOf("1,1" to com.magi.app.model.Range("3", "5")))
+        val p = AiInput.parseRules(withRange, "回数|山本|夜勤||4\n回数|山本|夜勤||2")
+        assertEquals(listOf(AiInput.RuleDraft.StaffRange(1, 1, "3", "4", "回数|山本|夜勤||4")), p.items)
+        assertEquals(1, p.rejected.size)
+    }
+
+    @Test fun weeksAreResolvedAndQueryParsed() {
+        // 2026-12-01 は火曜＝月曜始まりで第 1 週は 12/1〜12/6、第 3 週は 12/14〜12/20
+        assertEquals("12/14〜12/20で柳", AiInput.resolveWeeks(st, "第三週で柳"))
+        assertEquals("12/7〜12/13", AiInput.resolveWeeks(st, "第2週"))
+        val (q, why) = AiInput.parseQuery(st, "探す|全員|12/14|12/20|休、夜勤")
+        assertEquals(null, why)
+        assertEquals(listOf(0, 1, 2), q!!.staff)
+        assertEquals(13..19, q.days)
+        assertEquals(setOf(0, 1), q.exclude)
+        assertTrue(AiInput.parseQuery(st, "探す|田中|12/14|12/20|休").second!!.contains("見つかりません"))
+    }
+
     @Test fun rulesAreValidated() {
         val out = """
             禁止|Dﾃ|Aｱ

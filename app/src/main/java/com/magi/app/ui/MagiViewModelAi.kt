@@ -10,10 +10,17 @@ import kotlinx.coroutines.flow.update
 data class AiRead<T>(val parsed: AiInput.Parsed<T>?, val error: String?)
 
 internal const val AI_UNAVAILABLE = "この端末では端末内の AI（Gemini Nano）を使えません（対応機種・AICore が必要です）"
+internal const val AI_PREPARING = "AI の準備中です（端末が AI のモデルを取得しています）。しばらくしてからもう一度押してください"
 internal const val AI_FAILED = "AI の読み取りに失敗しました。もう一度押すか、文を短くしてください"
 
+private fun notReadyMessage(s: OnDeviceAi.State): String? = when (s) {
+    OnDeviceAi.State.AVAILABLE -> null
+    OnDeviceAi.State.UNAVAILABLE -> AI_UNAVAILABLE
+    else -> AI_PREPARING
+}
+
 private suspend fun MagiViewModel.aiRun(prompt: String): Pair<String?, String?> {
-    if (!OnDeviceAi.ensureReady()) return null to AI_UNAVAILABLE
+    notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
     val out = OnDeviceAi.generate(prompt) ?: return null to AI_FAILED
     logOp("I", "AI 読み取り: ${out.lines().count { it.isNotBlank() }}行")
     return out to null
@@ -31,10 +38,23 @@ suspend fun MagiViewModel.aiReadRules(text: String): AiRead<AiInput.RuleDraft> {
     return if (out == null) AiRead(null, err) else AiRead(AiInput.parseRules(st, out), null)
 }
 
+/** 言葉の質問から、指定の人たちを指定シフト以外にできる日を探して文で返す（読むだけ、3.727.145）。条件は AI、探すのは [com.magi.app.v6.DayFinder]。 */
+suspend fun MagiViewModel.aiFindDays(text: String): Pair<String?, String?> {
+    val st = state ?: return null to AI_FAILED
+    val sched = currentSchedule?.map { it.copyOf() }?.toTypedArray() ?: Array(st.schedule.size) { st.schedule[it].toIntArray() }
+    val (out, err) = aiRun(AiInput.queryPrompt(st, text))
+    if (out == null) return null to err
+    val (q, why) = AiInput.parseQuery(st, out)
+    if (q == null) return null to why
+    val results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.magi.app.v6.DayFinder.find(st, sched, q.staff, q.days, q.exclude) }
+    logOp("I", "AI で日を探す: ${AiInput.describe(st, q)}")
+    return ("条件: ${AiInput.describe(st, q)}\n" + AiInput.describeDays(st, q, results)) to null
+}
+
 /** ログの要約（結果と原因の行だけを渡す）。null は失敗、理由は [AiRead.error] と同じ文言で返す。 */
 suspend fun MagiViewModel.aiSummarizeLog(): Pair<String?, String?> {
     val src = exportLogs()?.let { AiInput.summarySource(it) }?.takeIf { it.isNotBlank() } ?: return null to "要約するログがありません"
-    if (!OnDeviceAi.ensureReady()) return null to AI_UNAVAILABLE
+    notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
     val out = OnDeviceAi.generate(AiInput.summaryPrompt(src), temperature = 0.3f)?.trim()?.takeIf { it.isNotEmpty() } ?: return null to AI_FAILED
     logOp("I", "AI 要約: ${out.length}文字")
     return out to null
@@ -63,6 +83,6 @@ fun MagiViewModel.applyAiRules(items: List<AiInput.RuleDraft>) {
     for (r in items) when (r) {
         is AiInput.RuleDraft.Forbidden -> addCons3("cons3n", r.kigou)
         is AiInput.RuleDraft.Period -> addCons1(r.days.toString(), r.kigou, r.min.toString())
-        is AiInput.RuleDraft.StaffRange -> setStaffRange(r.staff, r.shift, r.lo, r.hi)
+        is AiInput.RuleDraft.StaffRange -> setStaffRange(r.staff, r.shift, r.lo, r.hi)   // 書かなかった側は読み取りのときに今の値で埋めてある
     }
 }

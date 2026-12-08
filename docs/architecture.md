@@ -113,6 +113,7 @@ MagiRoot（唯一の合成ルート）
 | `V6SearchOperators` / `V6LateOperators` / `V6SwapSuggester` | Engine-Operators | 近傍・交換・修復などの探索手 |
 | `SmartInitialScheduler` / `GreedyMirrorScheduler` | Engine-Seed | 初期解の生成（後者はテスト専用の旧生成器） |
 | `AiInput` / `OnDeviceAi` / `MagiViewModelAi` | UI-Logic / Platform | 端末内の生成 AI（AICore の Gemini Nano）で言葉から希望・ルールを読み取る／ログを要約する。AI の出力は `AiInput` が照合・検査し、確認画面で選んだ行だけを既存の経路で入れる（3.727.141、最適化の計算には使わない） |
+| `DayFinder` | Engine-Edit | 指定の人たちを指定シフト以外にできる日を探す（すでに／同じ日の入れ替えで必須を増やさずに／できない）。画面の［言葉で日を探す］が読むだけで使う（3.727.145） |
 | `GroupCountEqualizer` | Engine-Edit | 画面の［グループ内の回数をそろえる］。同じ日の入れ替え（別のグループの人も相手にする）で、グループ×シフトの偏り（採点の fair と同じ値、3.727.125）を減らす。必須・範囲は元以下（3.727.115〜123）。［そろえて組み直す］は選んだシフトの各人の回数を固定して CP-SAT で解き直す `resolveKeepingCounts`（3.727.124） |
 | `V6SanityPort` / `V6FinalPort` / `V6PortAnalyzer` | Engine-Facade | 事前診断・UI 向けファサード・分析層 |
 | `ShiftAppearance` | UI-Support | シフト記号→表示色 と 違反キー→重大度 の唯一の解決元（3.393.0 に `V6WebCompat` から切り出し） |
