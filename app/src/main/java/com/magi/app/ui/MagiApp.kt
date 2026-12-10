@@ -1040,6 +1040,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     if (proMode) V6DashboardCard(ui.v6, ui.breakdown)
                     FixSuggestionCard(ui, onSearch = { vm.findFixSuggestions(null) }, onApply = { vm.previewFixSuggestion(it, globalPolish = true) }, proMode = proMode,
                         onConsult = { vm.addConsult(consultFix(it)) }, onCancelConsult = { vm.cancelConsult(it) })
+                    AiAnalysisCard(enabled = !ui.running && (ui.opLog.isNotEmpty() || ui.logs.isNotEmpty()), summarize = { vm.aiSummarizeLog() })
                 }
                 else -> {
                     // 作成の時間は設定タブの先頭（再作成の前にいちばん触る設定）。
@@ -1082,7 +1083,6 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         onEvent = onEvent,
                         onExportLog = { saveLogLauncher.launch("magi_log_${System.currentTimeMillis()}.txt") },
                         onExportJson = { saveLogJsonLauncher.launch("magi_log_${System.currentTimeMillis()}.json") },
-                        aiSummary = { vm.aiSummarizeLog() },
                     )
                 }
             }

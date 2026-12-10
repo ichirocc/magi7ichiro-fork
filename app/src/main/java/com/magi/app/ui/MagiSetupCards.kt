@@ -653,7 +653,6 @@ internal fun AdvancedSettingsSection(
     onEvent: (MagiEvent) -> Unit,
     onExportLog: () -> Unit,
     onExportJson: () -> Unit,
-    aiSummary: (suspend () -> Pair<String?, String?>)? = null,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }   // 既定は閉
     MagiGroup(null) {
@@ -697,7 +696,7 @@ internal fun AdvancedSettingsSection(
                     //   一般の運用では触らない内部チューニングのため SettingsCard からここへ移動。
                     AlgorithmChoiceSection(ui, onEvent)
                     OptimizationTuningSection(ui, onEvent)
-                    LogsCard(ui = ui, onExportLog = onExportLog, onExportJson = onExportJson, aiSummary = aiSummary)
+                    LogsCard(ui = ui, onExportLog = onExportLog, onExportJson = onExportJson)
                 }
             }
         }
@@ -707,7 +706,7 @@ internal fun AdvancedSettingsSection(
 
 
 @Composable
-internal fun LogsCard(ui: UiState, onExportLog: () -> Unit, onExportJson: () -> Unit, aiSummary: (suspend () -> Pair<String?, String?>)? = null) {
+internal fun LogsCard(ui: UiState, onExportLog: () -> Unit, onExportJson: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val hasAny = ui.opLog.isNotEmpty() || ui.logs.isNotEmpty()
     // 詳細設定の島の中に置く＝カードを重ねない（箱の中の箱を避ける。余白は島の側）。
@@ -716,7 +715,6 @@ internal fun LogsCard(ui: UiState, onExportLog: () -> Unit, onExportJson: () -> 
             Text("ログ", style = MaterialTheme.typography.titleMedium)
             OutlinedButton(onClick = onExportLog, enabled = hasAny, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("テキストで書き出す") }
             OutlinedButton(onClick = onExportJson, enabled = hasAny, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("JSONで書き出す") }
-            aiSummary?.let { AiSummaryRow(enabled = hasAny, summarize = it) }
             // 操作ログ（監査・新しい順）
             Text("操作ログ（新しい順 ${ui.opLog.size}件）", style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
             if (ui.opLog.isEmpty()) {

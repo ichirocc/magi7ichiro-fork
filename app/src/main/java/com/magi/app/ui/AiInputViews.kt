@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -275,6 +276,21 @@ internal fun AiAskRow(
         },
         confirmButton = { TextButton(onClick = { open = false }) { Text("閉じる") } },
     )
+}
+
+internal const val AI_ANALYSIS_TITLE = "AI による分析（端末内）"
+internal const val AI_ANALYSIS_LEAD = "作成の記録から、結果・残った問題・次にすべきことを短くまとめます（勤務表は変えません）"
+
+/** 分析タブの AI による分析（3.727.147 で設定＞詳細設定＞ログから移した）。記録が無ければ押せない。 */
+@Composable
+internal fun AiAnalysisCard(enabled: Boolean, summarize: suspend () -> Pair<String?, String?>) {
+    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileTitle(AI_ANALYSIS_TITLE)
+            Text(AI_ANALYSIS_LEAD, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AiSummaryRow(enabled, summarize)
+        }
+    }
 }
 
 /** ログの要約（読むだけ。勤務表・設定は変えない）。 */
