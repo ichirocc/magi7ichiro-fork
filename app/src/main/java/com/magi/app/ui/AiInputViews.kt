@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -278,43 +279,58 @@ internal fun AiAskRow(
     )
 }
 
-internal const val AI_ANALYSIS_TITLE = "AI による分析（端末内）"
 internal const val OVERSIGHT_HEADING = "人が見落としやすい点（決まりの外）"
 internal const val OVERSIGHT_NONE = "連勤・回数の差・土日の休み・1日だけの休み・人数の少ない日・スキルグループの不在に、目立つ偏りはありません"
-internal const val AI_ANALYSIS_LEAD = "分析の結果・見落としやすい点・作成の記録から、結論・残った問題と理由・次にすべきこと・助言を短くまとめます。結果に無い数や人を含む文は出しません（勤務表は変えません）"
+internal const val GUIDE_TITLE = "いま、これをしましょう"
+internal const val GUIDE_AI_BUTTON = "AI に次の一手を選んでもらう（端末内）"
+internal const val GUIDE_AI_NOTE = "MAGI が挙げた候補から、分析の結果と見落としやすい点を読んで AI が 1 つ選び、理由を添えます。結果に無い数や人を含む文は出しません"
+internal const val GUIDE_OTHERS = "ほかの候補"
 
-/** 分析タブの AI による分析（3.727.147 で設定＞詳細設定＞ログから移した）。勤務表が無ければ押せない。 */
+/**
+ * 分析タブの思考誘導（3.727.150。3.727.147 で設定から移した AI による分析を置き換え）: 次の一手 1 つを見出しと理由で示し、
+ * その行き先へ飛ぶボタンを 1 つ。候補は MAGI が作る（[AiInput.nextSteps]）。AI は候補から選んで理由を言うだけで、使えない端末では MAGI の順の先頭。
+ * 下に見落としやすい点（計算だけ）。[view] が null＝勤務表が無い。
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiAnalysisCard(enabled: Boolean, oversight: List<String>?, summarize: suspend () -> Pair<String?, String?>) {
+internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiGuideView) -> Pair<AiGuide?, String?>, go: (AiInput.NextAction) -> Unit) {
+    if (view == null || view.steps.isEmpty()) return
+    val scope = rememberCoroutineScope()
+    var busy by remember(view) { mutableStateOf(false) }
+    var error by remember(view) { mutableStateOf<String?>(null) }
+    var guide by remember(view) { mutableStateOf<AiGuide?>(null) }
+    val cs = MaterialTheme.colorScheme
+    val pick = guide?.pick?.takeIf { it in view.steps.indices } ?: 0
+    val step = view.steps[pick]
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle(AI_ANALYSIS_TITLE)
-            // 見落としやすい点は計算だけで出す（AI が使えない端末でも見える）。null＝勤務表が無い
-            if (oversight != null) {
-                Text(OVERSIGHT_HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-                if (oversight.isEmpty()) Text(OVERSIGHT_NONE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                oversight.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
+            TileTitle(GUIDE_TITLE)
+            Text(step.label, style = MaterialTheme.typography.titleMedium)
+            Text(step.why, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            guide?.let { g ->
+                if (g.text.isNotBlank()) Text("AI: " + g.text, style = MaterialTheme.typography.bodyMedium)
+                if (g.dropped > 0) Text("（事実と合わない ${g.dropped}文を除きました）", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
-            Text(AI_ANALYSIS_LEAD, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AiSummaryRow(enabled, summarize)
+            FilledTonalButton(onClick = { go(step.action) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(step.label) }
+            val others = view.steps.filterIndexed { n, _ -> n != pick }
+            if (others.isNotEmpty()) {
+                Text(GUIDE_OTHERS, style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, modifier = Modifier.semantics { heading() })
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    others.forEach { o -> OutlinedButton(onClick = { go(o.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(o.label) } }
+                }
+            }
+            Text(OVERSIGHT_HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+            if (view.oversight.isEmpty()) Text(OVERSIGHT_NONE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            view.oversight.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
+            Text(GUIDE_AI_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            OutlinedButton(
+                onClick = { busy = true; error = null; scope.launch { val (g, e) = ask(view); guide = g ?: guide; error = e; busy = false } },
+                enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
+                Text(if (busy) "AI が考えています…" else GUIDE_AI_BUTTON)
+            }
+            error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
         }
-    }
-}
-
-/** ログの要約（読むだけ。勤務表・設定は変えない）。 */
-@Composable
-internal fun AiSummaryRow(enabled: Boolean, summarize: suspend () -> Pair<String?, String?>) {
-    val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<String?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        OutlinedButton(
-            onClick = { busy = true; error = null; scope.launch { val (s, e) = summarize(); result = s; error = e; busy = false } },
-            enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        ) { Text(if (busy) "要約中…" else AI_SUMMARY_BUTTON) }
-        error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
-        result?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
 }

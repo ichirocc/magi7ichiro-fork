@@ -189,6 +189,25 @@ class AiInputTest {
         assertTrue(f.length <= AiInput.MAX_LOG_CHARS)
     }
 
+    /** 思考誘導（3.727.150）: 候補は MAGI の順（必須が集まる日 → 直し方 → 見落とし → 表）、AI は番号で選ぶだけ。 */
+    @Test fun nextStepsFollowMagiOrderAndAiPicksByNumber() {
+        val ui = UiState(
+            hasResult = true, engineRan = true, bestHard = 2, startDate = "2026-12-01",
+            breakdown = emptyBreakdown + mapOf("covU" to 2),
+            staffNames = listOf("佐藤 直美", "山本昌幸", "佐藤 花子"),
+            needViolations = mapOf("1,3" to "vio-covU", "2,3" to "vio-covU"),
+        )
+        val steps = AiInput.nextSteps(ui, st, listOf(com.magi.app.v6.OversightCheck.Finding.LongRun(1, 7, 0, 1)))
+        assertEquals(listOf(
+            AiInput.NextAction.ShowDay(3), AiInput.NextAction.FindFix, AiInput.NextAction.ShowStaff(1, 0), AiInput.NextAction.ViewTable,
+        ), steps.map { it.action })
+        assertEquals(listOf("12/4(金) を勤務表で見る", "直し方を探す", "山本昌幸さんの連勤を見る", "表で全体を見る"), steps.map { it.label })
+        assertEquals("必須違反のうち 2件がこの日に集まっています", steps[0].why)
+        assertEquals(1 to "12/4に集まっています。\n山本さんの連勤に注意", AiInput.parseGuide("番号：２\n理由: 12/4に集まっています。\n助言: 山本さんの連勤に注意", steps.size))
+        assertEquals(null, AiInput.parseGuide("番号: 9\n理由: …", steps.size))
+        assertEquals(null, AiInput.parseGuide("12/4 です", steps.size))
+    }
+
     @Test fun oversightFindingsReadAsJapanese() {
         val lines = AiInput.oversightLines(st, listOf(
             com.magi.app.v6.OversightCheck.Finding.LongRun(1, 7, 0, 1),

@@ -106,6 +106,78 @@ object AiInput {
         return sb.toString()
     }
 
+    /** 次の一手の行き先（3.727.150）。 */
+    sealed interface NextAction {
+        data object FindFix : NextAction
+        data class OpenSetting(val kind: com.magi.app.v6.IssueKind?) : NextAction
+        data class ShowDay(val day: Int) : NextAction
+        data class ShowStaff(val staff: Int, val day: Int) : NextAction
+        data object ViewTable : NextAction
+    }
+    /** 次の一手の候補: ボタンの文言 [label]、MAGI が言える理由 [why]。 */
+    data class NextStep(val label: String, val why: String, val action: NextAction)
+
+    /**
+     * 次の一手の候補（3.727.150、思考誘導）: MAGI が決まった順で作り、AI はこの中から選ぶだけ（AI が使えなければ先頭）。
+     * 順＝必須違反が集まる日 → 直し方を探す → 設定の問題 → 見落としやすい点 → 違反が集まる日（必須なし） → 表で全体を見る。5 件まで。
+     */
+    fun nextSteps(ui: UiState, st: MagiState?, found: List<com.magi.app.v6.OversightCheck.Finding>): List<NextStep> {
+        val out = ArrayList<NextStep>()
+        fun day(j: Int) = DayText.full(ui.startDate, j)
+        val hardByDay = (ui.violationCells.filterValues { isHardCellViolation(it) }.keys + ui.needViolations.filterValues { isHardCellViolation(it) }.keys)
+            .mapNotNull { VioKey.dayOf(it) }
+        val hard = ui.bestHard.toInt()
+        if (hard > 0) {
+            topCounts(hardByDay, 1).firstOrNull()?.takeIf { it.second >= 2 }?.let { (j, n) ->
+                out += NextStep("${day(j)} を勤務表で見る", "必須違反のうち ${n}件がこの日に集まっています", NextAction.ShowDay(j))
+            }
+            out += NextStep("直し方を探す", "必須違反 ${hardText(ui.breakdown, ui.bestHard)}を減らす手を探します", NextAction.FindFix)
+        }
+        val t = analysisTriage(ui)
+        t.issues.firstOrNull()?.let { r -> out += NextStep(issueSettingsLabel(r.kind), "${r.label} ${r.count}件: ${r.detail}", NextAction.OpenSetting(r.kind)) }
+        if (st != null) {
+            val lines = oversightLines(st, found)
+            found.zip(lines).firstOrNull()?.let { (f, line) ->
+                val to = when (f) {
+                    is com.magi.app.v6.OversightCheck.Finding.LongRun -> NextAction.ShowStaff(f.staff, f.from) to "${st.staff[f.staff].name}さんの連勤を見る"
+                    is com.magi.app.v6.OversightCheck.Finding.ShiftSpread -> NextAction.ShowStaff(f.most, 0) to "${st.staff[f.most].name}さんの勤務を見る"
+                    is com.magi.app.v6.OversightCheck.Finding.FewWeekendsOff -> NextAction.ShowStaff(f.staff, 0) to "${st.staff[f.staff].name}さんの勤務を見る"
+                    is com.magi.app.v6.OversightCheck.Finding.ScatteredOff -> NextAction.ShowStaff(f.staff, 0) to "${st.staff[f.staff].name}さんの勤務を見る"
+                    is com.magi.app.v6.OversightCheck.Finding.ThinDay -> NextAction.ShowDay(f.day) to "${day(f.day)} を勤務表で見る"
+                    is com.magi.app.v6.OversightCheck.Finding.SkillGap -> NextAction.ShowDay(f.days.first()) to "${day(f.days.first())} を勤務表で見る"
+                }
+                out += NextStep(to.second, line, to.first)
+            }
+        }
+        if (hard == 0) {
+            val all = (ui.violationCells.keys + ui.needViolations.keys).mapNotNull { VioKey.dayOf(it) }
+            topCounts(all, 1).firstOrNull()?.takeIf { it.second >= 2 }?.let { (j, n) ->
+                out += NextStep("${day(j)} を勤務表で見る", "要調整 ${n}件がこの日に集まっています", NextAction.ShowDay(j))
+            }
+        }
+        out += NextStep("表で全体を見る", "勤務表の全体を見て確かめます", NextAction.ViewTable)
+        return out.distinctBy { it.action }.take(5)
+    }
+
+    fun guidePrompt(facts: String, steps: List<NextStep>): String = buildString {
+        append("あなたは看護師長の相談役です。次の事実を読み、候補から今いちばん先にすべきことを1つ選んでください。")
+        append("出力は次の3行の形だけにします。事実に無い数・人・日、記号や英語は書きません。\n")
+        append("番号: 候補の番号\n理由: 1〜2文\n助言: 見落としやすい点があれば1文（無ければこの行は書かない）\n")
+        append("候補:\n")
+        steps.forEachIndexed { n, s -> append(n + 1).append(". ").append(s.label).append("（").append(s.why).append("）\n") }
+        append("事実:\n").append(facts.take(MAX_LOG_CHARS))
+    }
+
+    /** AI の答えから選んだ候補（0 始まり）と、理由・助言の文。番号が読めない・範囲外なら null。 */
+    fun parseGuide(out: String, count: Int): Pair<Int, String>? {
+        val s = Normalizer.normalize(out, Normalizer.Form.NFKC)
+        val n = Regex("番号\\s*[:：]\\s*(\\d+)").find(s)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..count } ?: return null
+        val text = s.lines().map { it.trim() }.mapNotNull { l ->
+            Regex("^(理由|助言)\\s*[:：]\\s*(.+)$").find(l)?.groupValues?.get(2)?.trim()?.takeIf { it.isNotEmpty() }
+        }.joinToString("\n")
+        return (n - 1) to text
+    }
+
     /** 見落としやすい点（[com.magi.app.v6.OversightCheck]）を 1 行ずつの日本語に。 */
     fun oversightLines(st: MagiState, found: List<com.magi.app.v6.OversightCheck.Finding>): List<String> = found.mapNotNull { f ->
         val staff = when (f) {
@@ -135,13 +207,6 @@ object AiInput {
     private fun topCounts(keys: List<Int>, top: Int = 3): List<Pair<Int, Int>> =
         keys.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }).take(top).map { it.key to it.value }
 
-    fun summaryPrompt(facts: String): String = buildString {
-        append("次は看護師の勤務表を自動で作った結果の事実です。看護師長に向けて、3〜5行の平易な日本語でまとめてください。")
-        append("1行目は結論（使えるか、何が残ったか）、次に残った問題とその理由、次にすべきことを書きます。")
-        append("見落としやすい点があれば、最後に看護師長への助言を1〜2行添えます。")
-        append("事実に無い数・人・日は書かないでください。記号や英語は使わないでください。\n")
-        append(facts.take(MAX_LOG_CHARS))
-    }
 
     /**
      * AI の要約を事実と照らす（3.727.148）: 文（「。」と改行で区切る）に出る数が [facts] に無い、または [staffNames] のうち事実に無い人が出る文は捨てる。
