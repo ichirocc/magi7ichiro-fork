@@ -77,12 +77,60 @@ class AiInputTest {
         // 2026-12-01 は火曜＝月曜始まりで第 1 週は 12/1〜12/6、第 3 週は 12/14〜12/20
         assertEquals("12/14〜12/20で柳", AiInput.resolveWeeks(st, "第三週で柳"))
         assertEquals("12/7〜12/13", AiInput.resolveWeeks(st, "第2週"))
-        val (q, why) = AiInput.parseQuery(st, "探す|全員|12/14|12/20|休、夜勤")
-        assertEquals(null, why)
-        assertEquals(listOf(0, 1, 2), q!!.staff)
+        val p = AiInput.parseQuery(st, "探す|全員|12/14|12/20|休、夜勤")
+        assertEquals(emptyList<AiInput.Rejected>(), p.rejected)
+        val q = p.items.single()
+        assertEquals(listOf(0, 1, 2), q.staff)
         assertEquals(13..19, q.days)
         assertEquals(setOf(0, 1), q.exclude)
-        assertTrue(AiInput.parseQuery(st, "探す|田中|12/14|12/20|休").second!!.contains("見つかりません"))
+        assertTrue(AiInput.parseQuery(st, "探す|田中|12/14|12/20|休").rejected.single().reason.contains("見つかりません"))
+    }
+
+    /** 聞き返し（3.727.147）: 読めない欄ごとに 1 問、答えを入れた行は同じ読み取りで通る。 */
+    @Test fun missingFieldsAreAskedOneByOneUntilTheLineParses() {
+        // 日が ? → 日にちの数（12 月の中なので 1〜31）→ シフトが欠けた行 → シフトの札
+        var r = AiInput.parseWishes(st, "山本|?|休").rejected.single()
+        assertEquals(AiInput.Ask(1, "何日ですか？", AiInput.AskType.NUMBER, min = 1, max = 31), r.ask)
+        assertEquals(listOf(2), AiInput.parseWishes(st, AiInput.fill(r, "3")).items.map { it.day })
+        r = AiInput.parseWishes(st, "佐藤|5").rejected.single()   // 佐藤は 2 人＝職員を聞く。佐藤の 2 人が先に並ぶ
+        assertEquals(0 to AiInput.AskType.CHOICE, r.ask!!.slot to r.ask!!.type)
+        assertEquals(listOf("佐藤 直美", "佐藤 花子", "山本昌幸"), r.ask!!.options.map { it.value })
+        r = AiInput.parseWishes(st, AiInput.fill(r, "佐藤 花子")).rejected.single()   // 欠けていたシフトを ? で埋めて聞く
+        assertEquals(2, r.ask!!.slot)
+        assertEquals(listOf("休", "Dﾃ", "Aｱ"), r.ask!!.options.map { it.value })
+        val w = AiInput.parseWishes(st, AiInput.fill(r, "Dﾃ")).items.single()
+        assertEquals(Triple(2, 4, 1), Triple(w.staff, w.day, w.shift))
+        // 同じ人・同じ日の重なりは聞き返さない
+        assertEquals(null, AiInput.parseWishes(st, "山本|3|休\n山本|3|休").rejected.single().ask)
+    }
+
+    @Test fun ruleQuestionsCoverEveryKind() {
+        val p = AiInput.parseRules(st, "ほか|1|2\n禁止|Dﾃ\n期間|7|休|?\n回数|山本|Dﾃ||\n以外|G|来週|休|1")
+        assertEquals(5, p.rejected.size)
+        val (kind, seq, period, range, free) = p.rejected
+        assertEquals(listOf("禁止", "期間", "回数", "以外"), kind.ask!!.options.map { it.value })
+        assertEquals(2 to AiInput.AskType.CHOICE, seq.ask!!.slot to seq.ask!!.type)
+        assertEquals(AiInput.Ask(3, "7 日の中に 休 を何回以上？", AiInput.AskType.NUMBER, min = 1, max = 7), period.ask)
+        assertEquals(4 to 31, range.ask!!.slot to range.ask!!.max)
+        assertEquals(listOf("毎週", "第1週", "第2週", "第3週", "第4週", "第5週"), free.ask!!.options.map { it.value })
+        assertEquals(AiInput.RuleDraft.Forbidden(listOf("Dﾃ", "Aｱ"), "禁止|Dテ|Aｱ"), AiInput.parseRules(st, AiInput.fill(seq, "Aｱ")).items.single())
+        assertEquals(AiInput.RuleDraft.StaffRange(1, 1, "", "4", "回数|山本|Dテ||4"), AiInput.parseRules(st, AiInput.fill(range, "4")).items.single())
+        assertEquals(AiInput.RuleDraft.FreeDay(0, "第3週", listOf("休"), 1, "以外|G|第3週|休|1"), AiInput.parseRules(st, AiInput.fill(free, "第3週")).items.single())
+        // 種類を答えると、残りの欄を同じ形で読み直す
+        assertEquals("期間", AiInput.fill(kind, "期間").substringBefore('|'))
+    }
+
+    @Test fun unreadableQueryIsAskedFromTheTarget() {
+        var r = AiInput.parseQuery(st, "わかりません").rejected.single()
+        assertEquals(listOf("全員", "G"), r.ask!!.options.take(2).map { it.value })
+        r = AiInput.parseQuery(st, AiInput.fill(r, "G")).rejected.single()
+        assertEquals(2, r.ask!!.slot)
+        r = AiInput.parseQuery(st, AiInput.fill(r, "14")).rejected.single()
+        r = AiInput.parseQuery(st, AiInput.fill(r, "10")).rejected.single()   // 終了が開始より前＝聞き直す
+        assertTrue(r.reason.contains("前"))
+        val q = AiInput.parseQuery(st, AiInput.fill(r, "20")).items.single()
+        assertEquals(13..19, q.days)
+        assertEquals(emptySet<Int>(), q.exclude)
     }
 
     @Test fun rulesAreValidated() {
