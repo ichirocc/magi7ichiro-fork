@@ -27,12 +27,17 @@ object AiInput {
         /** 指定シフト以外の日（consFreeDay）: [period] ごとにグループ [group] の各職員を [kigou] 以外に [min] 日以上。 */
         data class FreeDay(val group: Int, val period: String, val kigou: List<String>, val min: Int, override val line: String) : RuleDraft
     }
-    data class Rejected(val line: String, val reason: String)
+    /** 読めなかった行。[ask] があれば 1 問で聞き返せる（答えを [cells] の欄へ入れて同じ読み取りへ通し直す＝[fill]、3.727.147）。 */
+    data class Rejected(val line: String, val reason: String, val cells: List<String>? = null, val ask: Ask? = null)
+    enum class AskType { CHOICE, MULTI, NUMBER }
+    data class Option(val label: String, val value: String)
+    /** 聞き返しの 1 問: 欄 [slot] を札（[options]、CHOICE は 1 つ・MULTI は複数）か [min]〜[max] の数で埋める。 */
+    data class Ask(val slot: Int, val question: String, val type: AskType, val options: List<Option> = emptyList(), val min: Int = 0, val max: Int = 0)
     data class Parsed<T>(val items: List<T>, val rejected: List<Rejected>)
 
     fun wishPrompt(st: MagiState, text: String): String = buildString {
         append("あなたは看護師の勤務表の希望を読み取る係です。次の文に書かれた希望を、1行に1件「職員名|日|シフト記号」の形だけで出力してください。")
-        append("日は数字だけ（例: 3）。複数の日はそれぞれ1行にします。希望が読み取れなければ何も出力しません。説明や前置きは書かないでください。\n")
+        append("日は数字だけ（例: 3）。複数の日はそれぞれ1行にします。職員・日・シフトのうち文に無いものは ? と書きます。希望が読み取れなければ何も出力しません。説明や前置きは書かないでください。\n")
         append("職員: ").append(st.staff.joinToString(", ") { it.name }).append('\n')
         append("シフト記号（名前）: ").append(st.shifts.joinToString(", ") { if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou }).append('\n')
         append("期間: ").append(st.startDate).append("〜").append(st.endDate).append('\n')
@@ -40,7 +45,7 @@ object AiInput {
     }
 
     fun rulePrompt(st: MagiState, text: String): String = buildString {
-        append("あなたは看護師の勤務表のルールを読み取る係です。次の文に書かれたルールを、1行に1件、次の4つの形のどれかだけで出力してください。説明や前置きは書かないでください。\n")
+        append("あなたは看護師の勤務表のルールを読み取る係です。次の文に書かれたルールを、1行に1件、次の4つの形のどれかだけで出力してください。文に無い欄は ? と書きます。説明や前置きは書かないでください。\n")
         append("・並びの禁止（この順に続けて入れない）: 禁止|シフト記号|シフト記号（3日の並びなら記号を3つ）\n")
         append("・期間の最低回数（何日の中に何回以上）: 期間|日数|シフト記号|最低回数\n")
         append("・個人の回数（1か月の下限と上限。決めない側は空欄）: 回数|職員名|シフト記号|下限|上限\n")
@@ -157,11 +162,10 @@ object AiInput {
         val ok = ArrayList<WishDraft>(); val bad = ArrayList<Rejected>()
         val seen = HashSet<Pair<Int, Int>>()
         for (line in aiOutput.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
-            val c = cells(line) ?: continue
-            if (c.size < 3) { bad += Rejected(line, "形が違います"); continue }
-            val i = matchStaff(st, c[0]) ?: run { bad += Rejected(line, "職員「${c[0]}」が見つかりません"); null } ?: continue
-            val j = matchDay(st, c[1]) ?: run { bad += Rejected(line, "日「${c[1]}」が期間にありません"); null } ?: continue
-            val k = matchShift(st, c[2]) ?: run { bad += Rejected(line, "シフト「${c[2]}」が見つかりません"); null } ?: continue
+            val c = cells(line)?.let { pad(it, 3) } ?: continue
+            val i = matchStaff(st, c[0]) ?: run { bad += Rejected(line, "職員「${c[0]}」が見つかりません", c, staffAsk(st, 0, c[0])); null } ?: continue
+            val j = matchDay(st, c[1]) ?: run { bad += Rejected(line, "日「${c[1]}」が期間にありません", c, dayAsk(st, 1, "何日ですか？")); null } ?: continue
+            val k = matchShift(st, c[2]) ?: run { bad += Rejected(line, "シフト「${c[2]}」が見つかりません", c, shiftAsk(st, 2, "どのシフトですか？")); null } ?: continue
             if (!seen.add(i to j)) { bad += Rejected(line, "同じ人・同じ日の希望が重なっています"); continue }
             ok += WishDraft(i, j, k, line)
         }
@@ -171,63 +175,80 @@ object AiInput {
     fun parseRules(st: MagiState, aiOutput: String): Parsed<RuleDraft> {
         val ok = ArrayList<RuleDraft>(); val bad = ArrayList<Rejected>()
         for (line in aiOutput.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
-            val c = cells(line) ?: continue
-            when (c[0]) {
+            val c0 = cells(line) ?: continue
+            when (c0[0]) {
                 "禁止" -> {
-                    val ks = c.drop(1).filter { it.isNotEmpty() }
-                    if (ks.size !in 2..5) { bad += Rejected(line, "並びは 2〜5 日で書きます"); continue }
-                    val idx = ks.map { matchShift(st, it) }
-                    if (idx.any { it == null }) { bad += Rejected(line, "シフト「${ks[idx.indexOf(null)]}」が見つかりません"); continue }
-                    ok += RuleDraft.Forbidden(idx.map { st.shifts[it!!].kigou }, line)
+                    val c = pad(c0, 3)
+                    val slots = (1 until c.size).filter { c[it].isNotEmpty() }
+                    if (slots.size > 5) { bad += Rejected(line, "並びは 2〜5 日で書きます"); continue }
+                    val idx = slots.map { matchShift(st, c[it]) }
+                    val miss = idx.indexOf(null)
+                    when {
+                        miss >= 0 -> bad += Rejected(line, "シフト「${c[slots[miss]]}」が見つかりません", c, shiftAsk(st, slots[miss], "並びの ${miss + 1} 日目のシフトは？"))
+                        slots.size < 2 -> bad += Rejected(line, "並びは 2〜5 日で書きます", c, shiftAsk(st, c.size, "続けて入れないシフトは？（${slots.size + 1} 日目）"))
+                        else -> ok += RuleDraft.Forbidden(idx.map { st.shifts[it!!].kigou }, line)
+                    }
                 }
                 "期間" -> {
-                    if (c.size < 4) { bad += Rejected(line, "形が違います"); continue }
+                    val c = pad(c0, 4)
                     val days = c[1].filter { it.isDigit() }.toIntOrNull()
                     val k = matchShift(st, c[2])
                     val min = c[3].filter { it.isDigit() }.toIntOrNull()
                     when {
-                        days == null || days !in 1..st.dayCount -> bad += Rejected(line, "日数「${c[1]}」は 1〜${st.dayCount} で書きます")
-                        k == null -> bad += Rejected(line, "シフト「${c[2]}」が見つかりません")
-                        min == null || min !in 1..days -> bad += Rejected(line, "最低回数「${c[3]}」は 1〜$days で書きます")
+                        days == null || days !in 1..st.dayCount -> bad += Rejected(line, "日数「${c[1]}」は 1〜${st.dayCount} で書きます", c,
+                            Ask(1, "何日の中で数えますか？", AskType.NUMBER, min = 1, max = st.dayCount))
+                        k == null -> bad += Rejected(line, "シフト「${c[2]}」が見つかりません", c, shiftAsk(st, 2, "どのシフトを数えますか？"))
+                        min == null || min !in 1..days -> bad += Rejected(line, "最低回数「${c[3]}」は 1〜$days で書きます", c,
+                            Ask(3, "$days 日の中に ${st.shifts[k].kigou} を何回以上？", AskType.NUMBER, min = 1, max = days))
                         else -> ok += RuleDraft.Period(days, st.shifts[k].kigou, min, line)
                     }
                 }
                 "回数" -> {
-                    if (c.size < 5) { bad += Rejected(line, "形が違います"); continue }
+                    val c = pad(c0, 5)
                     val i = matchStaff(st, c[1])
                     val k = matchShift(st, c[2])
                     val loIn = c[3].filter { it.isDigit() }; val hiIn = c[4].filter { it.isDigit() }
-                    if (i == null) { bad += Rejected(line, "職員「${c[1]}」が見つかりません"); continue }
-                    if (k == null) { bad += Rejected(line, "シフト「${c[2]}」が見つかりません"); continue }
-                    if (loIn.isEmpty() && hiIn.isEmpty()) { bad += Rejected(line, "下限か上限のどちらかを書きます"); continue }
+                    if (i == null) { bad += Rejected(line, "職員「${c[1]}」が見つかりません", c, staffAsk(st, 1, c[1])); continue }
+                    if (k == null) { bad += Rejected(line, "シフト「${c[2]}」が見つかりません", c, shiftAsk(st, 2, "どのシフトの回数ですか？")); continue }
+                    val who = "${st.staff[i].name} の ${st.shifts[k].kigou}"
+                    if (loIn.isEmpty() && hiIn.isEmpty()) {
+                        bad += Rejected(line, "下限か上限のどちらかを書きます", c, Ask(4, "$who は月に何回までですか？（上限）", AskType.NUMBER, min = 0, max = st.dayCount)); continue
+                    }
                     // 書かなかった側は今の設定を残す（確認画面にも登録後の値を出す）
                     val (lo, hi) = mergeRange(st.staffRange["$i,$k"], loIn, hiIn)
                     when {
-                        lo.toIntOrNull()?.let { it > st.dayCount } == true || hi.toIntOrNull()?.let { it > st.dayCount } == true ->
-                            bad += Rejected(line, "回数は 0〜${st.dayCount} で書きます")
+                        lo.toIntOrNull()?.let { it > st.dayCount } == true -> bad += Rejected(line, "回数は 0〜${st.dayCount} で書きます", c,
+                            Ask(3, "$who は月に何回以上ですか？（下限）", AskType.NUMBER, min = 0, max = st.dayCount))
+                        hi.toIntOrNull()?.let { it > st.dayCount } == true -> bad += Rejected(line, "回数は 0〜${st.dayCount} で書きます", c,
+                            Ask(4, "$who は月に何回までですか？（上限）", AskType.NUMBER, min = 0, max = st.dayCount))
                         lo.toIntOrNull() != null && hi.toIntOrNull() != null && lo.toInt() > hi.toInt() ->
-                            bad += Rejected(line, "下限が上限より大きくなります（今の設定 ${lo}〜${hi}）")
+                            bad += Rejected(line, "下限が上限より大きくなります（今の設定 ${lo}〜${hi}）", c,
+                                Ask(3, "$who は月に何回以上ですか？（下限・上限 $hi 回以下）", AskType.NUMBER, min = 0, max = hi.toInt()))
                         else -> ok += RuleDraft.StaffRange(i, k, lo, hi, line)
                     }
                 }
                 "以外" -> {
-                    if (c.size < 5) { bad += Rejected(line, "形が違います"); continue }
+                    val c = pad(c0, 5)
                     val g = matchGroup(st, c[1])
                     val period = normalizePeriod(c[2])
                     val wins = com.magi.app.v6.FreeDayRule.windows(period, st.startDate, st.dayCount)
-                    val ks = c[3].split(Regex("[、,，/・\\s]+")).filter { it.isNotBlank() }
+                    val ks = splitShifts(c[3])
                     val idx = ks.map { matchShift(st, it) }
                     val min = c[4].filter { it.isDigit() }.toIntOrNull()
                     val longest = wins?.maxOf { it[1] - it[0] + 1 } ?: 0
                     when {
-                        g == null -> bad += Rejected(line, "グループ「${c[1]}」が見つかりません")
-                        wins.isNullOrEmpty() -> bad += Rejected(line, "期間「${c[2]}」が読めません（毎週・第3週・12/14〜12/20）")
-                        ks.isEmpty() || idx.any { it == null } -> bad += Rejected(line, "シフト「${ks.getOrNull(idx.indexOf(null)) ?: c[3]}」が見つかりません")
-                        min == null || min !in 1..longest -> bad += Rejected(line, "最低日数「${c[4]}」は 1〜$longest で書きます")
+                        g == null -> bad += Rejected(line, "グループ「${c[1]}」が見つかりません", c,
+                            Ask(1, "どのグループですか？", AskType.CHOICE, st.groups.map { Option(it.name, it.name) }))
+                        wins.isNullOrEmpty() -> bad += Rejected(line, "期間「${c[2]}」が読めません（毎週・第3週・12/14〜12/20）", c, periodAsk(st, 2))
+                        ks.isEmpty() || idx.any { it == null } -> bad += Rejected(line, "シフト「${ks.getOrNull(idx.indexOf(null)) ?: c[3]}」が見つかりません", c,
+                            shiftsAsk(st, 3, "どのシフト以外にしますか？（複数可）"))
+                        min == null || min !in 1..longest -> bad += Rejected(line, "最低日数「${c[4]}」は 1〜$longest で書きます", c,
+                            Ask(4, "$period ごとに何日以上？", AskType.NUMBER, min = 1, max = longest))
                         else -> ok += RuleDraft.FreeDay(g, period, idx.map { st.shifts[it!!].kigou }.distinct(), min, line)
                     }
                 }
-                else -> bad += Rejected(line, "ルールの種類が分かりません")
+                else -> bad += Rejected(line, "ルールの種類が分かりません", c0, Ask(0, "どの種類のルールですか？", AskType.CHOICE, listOf(
+                    Option("並びの禁止", "禁止"), Option("期間の最低回数", "期間"), Option("個人の回数", "回数"), Option("指定シフト以外の日", "以外"))))
             }
         }
         return Parsed(ok, bad)
@@ -257,7 +278,7 @@ object AiInput {
 
     fun queryPrompt(st: MagiState, text: String): String = buildString {
         append("あなたは看護師の勤務表の質問を読み取る係です。次の質問を、1行だけ「探す|対象|開始日|終了日|除くシフト記号」の形で出力してください。")
-        append("対象はグループ名か職員名、全員なら「全員」。日は「12/15」の形。除くシフト記号は「、」で区切ります。説明は書かないでください。\n")
+        append("対象はグループ名か職員名、全員なら「全員」。日は「12/15」の形。除くシフト記号は「、」で区切ります。質問に無い欄は ? と書きます（除くシフトが無ければ空欄）。説明は書かないでください。\n")
         append("グループ: ").append(st.groups.joinToString(", ") { if (it.kigou.isNotBlank() && it.kigou != it.name) "${it.name}（${it.kigou}）" else it.name }).append('\n')
         append("職員: ").append(st.staff.joinToString(", ") { it.name }).append('\n')
         append("シフト記号（名前）: ").append(st.shifts.joinToString(", ") { if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou }).append('\n')
@@ -273,25 +294,72 @@ object AiInput {
         return st.groups.indexOfFirst { it.kigou.isNotBlank() && norm(it.kigou) == q }.takeIf { it >= 0 }
     }
 
-    fun parseQuery(st: MagiState, aiOutput: String): Pair<DayQuery?, String?> {
-        val c = aiOutput.lines().firstNotNullOfOrNull { l -> cells(l)?.takeIf { it.firstOrNull() == "探す" } }
-            ?: return null to "質問を読み取れませんでした（もう少し具体的に書いてください）"
-        if (c.size < 5) return null to "質問の形が違います"
+    /** 「日を探す」の読み取り（items は 0〜1 件）。AI が形を書けなかったときも対象から 1 問ずつ聞き返す。 */
+    fun parseQuery(st: MagiState, aiOutput: String): Parsed<DayQuery> {
+        val line = aiOutput.lines().map { it.trim() }.firstOrNull { l -> cells(l)?.firstOrNull() == "探す" } ?: "探す|?|?|?|"
+        val c = pad(cells(line)!!, 5)
+        fun no(reason: String, ask: Ask?) = Parsed<DayQuery>(emptyList(), listOf(Rejected(line, reason, c, ask)))
         val who = c[1]
+        val g = matchGroup(st, who)
+        val i = matchStaff(st, who)
         val staff: List<Int>; val label: String
         when {
             norm(who) == norm("全員") -> { staff = st.staff.indices.toList(); label = "全員" }
-            matchGroup(st, who) != null -> { val g = matchGroup(st, who)!!; staff = st.staff.indices.filter { st.staff[it].groupIdx == g }; label = "${st.groups[g].name}グループ" }
-            matchStaff(st, who) != null -> { val i = matchStaff(st, who)!!; staff = listOf(i); label = st.staff[i].name }
-            else -> return null to "対象「$who」がグループにも職員にも見つかりません"
+            g != null -> { staff = st.staff.indices.filter { st.staff[it].groupIdx == g }; label = "${st.groups[g].name}グループ" }
+            i != null -> { staff = listOf(i); label = st.staff[i].name }
+            else -> return no("対象「$who」がグループにも職員にも見つかりません", Ask(1, "誰について探しますか？", AskType.CHOICE,
+                listOf(Option("全員", "全員")) + st.groups.map { Option("${it.name}グループ", it.name) } + rankedStaff(st, who).map { Option(st.staff[it].name, st.staff[it].name) }))
         }
-        if (staff.isEmpty()) return null to "$label に職員がいません"
-        val from = matchDay(st, c[2]) ?: return null to "開始日「${c[2]}」が期間にありません"
-        val to = matchDay(st, c[3]) ?: return null to "終了日「${c[3]}」が期間にありません"
-        if (to < from) return null to "終了日が開始日より前です"
-        val ex = c[4].split(Regex("[、,，/・\\s]+")).filter { it.isNotBlank() }
-        val exIdx = ex.map { matchShift(st, it) ?: return null to "シフト「$it」が見つかりません" }.toSet()
-        return DayQuery(label, staff, from..to, exIdx) to null
+        if (staff.isEmpty()) return no("$label に職員がいません", null)
+        val from = matchDay(st, c[2]) ?: return no("開始日「${c[2]}」が期間にありません", dayAsk(st, 2, "いつから探しますか？"))
+        val to = matchDay(st, c[3]) ?: return no("終了日「${c[3]}」が期間にありません", dayAsk(st, 3, "いつまで探しますか？"))
+        if (to < from) return no("終了日が開始日より前です", dayAsk(st, 3, "いつまで探しますか？（${DayText.short(st.startDate, from)} 以降）"))
+        val exIdx = splitShifts(c[4]).map { matchShift(st, it) ?: return no("シフト「$it」が見つかりません", shiftsAsk(st, 4, "どのシフト以外にしたいですか？（複数可）")) }.toSet()
+        return Parsed(listOf(DayQuery(label, staff, from..to, exIdx)), emptyList())
+    }
+
+    /** 聞き返しの答え [value] を欄に入れた行（同じ読み取りへ通し直す）。 */
+    fun fill(r: Rejected, value: String): String {
+        val c = r.cells.orEmpty().toMutableList()
+        val slot = r.ask?.slot ?: return r.line
+        while (c.size <= slot) c += ""
+        c[slot] = value
+        return c.joinToString("|")
+    }
+
+    /** 足りない欄を ? で埋める（AI が欄を落としても「形が違います」で捨てずに聞き返す）。 */
+    private fun pad(c: List<String>, n: Int): List<String> = if (c.size >= n) c else c + List(n - c.size) { "?" }
+
+    private fun splitShifts(raw: String): List<String> = raw.split(Regex("[、,，/・\\s]+")).filter { it.isNotBlank() }
+
+    /** 職員の札の並び: 書かれた名前と同じ字が多い人を先に（同じなら名簿の順）。 */
+    internal fun rankedStaff(st: MagiState, raw: String): List<Int> {
+        val q = norm(raw).removeSuffix("さん").toSet()
+        return st.staff.indices.sortedByDescending { i -> norm(st.staff[i].name).toSet().count { it in q } }
+    }
+
+    private fun staffAsk(st: MagiState, slot: Int, raw: String) =
+        Ask(slot, "どの職員ですか？", AskType.CHOICE, rankedStaff(st, raw).map { Option(st.staff[it].name, st.staff[it].name) })
+
+    private fun shiftOptions(st: MagiState) = st.shifts.map { Option(if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou, it.kigou) }
+    private fun shiftAsk(st: MagiState, slot: Int, q: String) = Ask(slot, q, AskType.CHOICE, shiftOptions(st))
+    private fun shiftsAsk(st: MagiState, slot: Int, q: String) = Ask(slot, q, AskType.MULTI, shiftOptions(st))
+
+    /** 日の聞き返し: 期間が 1 か月の中なら日にちの数、月をまたぐなら日の札（値は「12/3」）。 */
+    internal fun dayAsk(st: MagiState, slot: Int, q: String): Ask {
+        val start = runCatching { java.time.LocalDate.parse(st.startDate) }.getOrNull()
+        val last = start?.plusDays((st.dayCount - 1).toLong())
+        return if (start != null && last != null && start.monthValue == last.monthValue && start.year == last.year)
+            Ask(slot, q, AskType.NUMBER, min = start.dayOfMonth, max = last.dayOfMonth)
+        else Ask(slot, q, AskType.CHOICE, (0 until st.dayCount).map { j ->
+            Option(DayText.full(st.startDate, j), DayText.short(st.startDate, j))
+        })
+    }
+
+    private fun periodAsk(st: MagiState, slot: Int): Ask {
+        val start = runCatching { java.time.LocalDate.parse(st.startDate) }.getOrNull()
+        val weeks = if (start == null) 0 else weekOf(start, st.dayCount - 1)
+        return Ask(slot, "どの期間ごとに数えますか？", AskType.CHOICE, listOf(Option("毎週", "毎週")) + (1..weeks).map { Option("第${it}週", "第${it}週") })
     }
 
     fun describe(st: MagiState, q: DayQuery): String =
