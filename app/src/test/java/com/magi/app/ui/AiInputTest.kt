@@ -170,6 +170,62 @@ class AiInputTest {
         assertEquals(4, p.rejected.size)
     }
 
+    /** AI による分析の事実（3.727.148）: 分析タブの結論と、違反が集まる職員・日。ログの行は残りの字数に足す。 */
+    @Test fun analysisFactsUseTheAnalysisResults() {
+        val ui = UiState(
+            hasResult = true, engineRan = true, bestHard = 2, startDate = "2026-12-01",
+            breakdown = emptyBreakdown + mapOf("covU" to 2, "c1" to 3),
+            staffNames = listOf("佐藤 直美", "山本昌幸", "佐藤 花子"),
+            violationCells = mapOf("1,2" to "c1", "1,3" to "c1", "0,3" to "c1"),
+            needViolations = mapOf("1,3" to "covU", "1,4" to "covU"),
+        )
+        val f = AiInput.analysisFacts(ui, "[I] V6Port: shifts=10\n[W] UnifiedCheck: 合計=5 | HARD=2")
+        assertTrue(f, f.contains("・必須違反: 人員不足 2"))
+        assertTrue(f, f.contains("・要調整: 期間の制約 3"))
+        assertTrue(f, f.contains("違反が多い職員: 山本昌幸さん 2件、佐藤 直美さん 1件"))
+        assertTrue(f, f.contains("違反が多い日: 12/4(金) 3件"))
+        assertTrue(f, f.trimEnd().endsWith("[W] UnifiedCheck: 合計=5 | HARD=2"))
+        assertTrue(!f.contains("V6Port"))
+        assertTrue(f.length <= AiInput.MAX_LOG_CHARS)
+    }
+
+    /** 思考誘導（3.727.150）: 候補は MAGI の順（必須が集まる日 → 直し方 → 見落とし → 表）、AI は番号で選ぶだけ。 */
+    @Test fun nextStepsFollowMagiOrderAndAiPicksByNumber() {
+        val ui = UiState(
+            hasResult = true, engineRan = true, bestHard = 2, startDate = "2026-12-01",
+            breakdown = emptyBreakdown + mapOf("covU" to 2),
+            staffNames = listOf("佐藤 直美", "山本昌幸", "佐藤 花子"),
+            needViolations = mapOf("1,3" to "vio-covU", "2,3" to "vio-covU"),
+        )
+        val steps = AiInput.nextSteps(ui, st, listOf(com.magi.app.v6.OversightCheck.Finding.LongRun(1, 7, 0, 1)))
+        assertEquals(listOf(
+            AiInput.NextAction.ShowDay(3), AiInput.NextAction.FindFix, AiInput.NextAction.ShowStaff(1, 0), AiInput.NextAction.ViewTable,
+        ), steps.map { it.action })
+        assertEquals(listOf("12/4(金) を勤務表で見る", "直し方を探す", "山本昌幸さんの連勤を見る", "表で全体を見る"), steps.map { it.label })
+        assertEquals("必須違反のうち 2件がこの日に集まっています", steps[0].why)
+        assertEquals(1 to "12/4に集まっています。\n山本さんの連勤に注意", AiInput.parseGuide("番号：２\n理由: 12/4に集まっています。\n助言: 山本さんの連勤に注意", steps.size))
+        assertEquals(null, AiInput.parseGuide("番号: 9\n理由: …", steps.size))
+        assertEquals(null, AiInput.parseGuide("12/4 です", steps.size))
+    }
+
+    @Test fun oversightFindingsReadAsJapanese() {
+        val lines = AiInput.oversightLines(st, listOf(
+            com.magi.app.v6.OversightCheck.Finding.LongRun(1, 7, 0, 1),
+            com.magi.app.v6.OversightCheck.Finding.ThinDay(3, 0, 1),
+            com.magi.app.v6.OversightCheck.Finding.LongRun(9, 7, 0, 1),   // いない職員は出さない
+        ))
+        assertEquals(listOf("最長の連勤: 山本昌幸さん 7日（12/1〜12/7）。全員の中央値は 1日", "勤務の人数が少ない日: 12/4(金) 0人（日ごとの中央値 1人）"), lines)
+    }
+
+    @Test fun summarySentencesWithUnknownNumbersOrPeopleAreDropped() {
+        val facts = "・必須違反: 人員不足 2人\n・違反が多い職員: 山本昌幸さん 2件"
+        val out = "必須違反が2人残りました。12/4に5人足りません。\n佐藤 花子さんを見直してください。山本昌幸さんの勤務を見直してください。"
+        val (text, dropped) = AiInput.groundedSummary(out, facts, listOf("佐藤 花子", "山本昌幸"))!!
+        assertEquals("必須違反が2人残りました。\n山本昌幸さんの勤務を見直してください。", text)
+        assertEquals(2, dropped)
+        assertEquals(null, AiInput.groundedSummary("3件です。", facts, emptyList()))
+    }
+
     @Test fun summarySourceKeepsOnlyResultLinesWithinTheLimit() {
         val log = (listOf("状態: 10名/31日 ・ 必須=3", "[I] V6Port: shifts=10", "[W] UnifiedCheck: 合計=449 | HARD=3") +
             List(500) { "[I] 残存分析: もう直せない c3n 1件 #$it" }).joinToString("\n")

@@ -1040,7 +1040,16 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     if (proMode) V6DashboardCard(ui.v6, ui.breakdown)
                     FixSuggestionCard(ui, onSearch = { vm.findFixSuggestions(null) }, onApply = { vm.previewFixSuggestion(it, globalPolish = true) }, proMode = proMode,
                         onConsult = { vm.addConsult(consultFix(it)) }, onCancelConsult = { vm.cancelConsult(it) })
-                    AiAnalysisCard(enabled = !ui.running && (ui.opLog.isNotEmpty() || ui.logs.isNotEmpty()), summarize = { vm.aiSummarizeLog() })
+                    val guideView = remember(ui.checkRev, ui.hasResult, ui.running) { if (ui.hasResult && !ui.running) vm.guideView() else null }
+                    AiGuideCard(guideView, enabled = !ui.running, ask = { vm.aiGuide(it) }, go = { a ->
+                        when (a) {
+                            AiInput.NextAction.FindFix -> vm.findFixSuggestions(null)
+                            is AiInput.NextAction.OpenSetting -> { editReturn = EditReturn("問題の一覧", EditReturn.ANALYSIS); goEditForIssue(a.kind) }
+                            is AiInput.NextAction.ShowDay -> { focusCell = -1 to a.day; tab = 1 }
+                            is AiInput.NextAction.ShowStaff -> { focusCell = a.staff to a.day; tab = 1 }
+                            AiInput.NextAction.ViewTable -> tab = 1
+                        }
+                    })
                 }
                 else -> {
                     // 作成の時間は設定タブの先頭（再作成の前にいちばん触る設定）。

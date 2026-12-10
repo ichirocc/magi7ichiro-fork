@@ -12,6 +12,7 @@ data class AiRead<T>(val parsed: AiInput.Parsed<T>?, val error: String?)
 internal const val AI_UNAVAILABLE = "この端末では端末内の AI（Gemini Nano）を使えません（対応機種・AICore が必要です）"
 internal const val AI_PREPARING = "AI の準備中です（端末が AI のモデルを取得しています）。しばらくしてからもう一度押してください"
 internal const val AI_FAILED = "AI の読み取りに失敗しました。もう一度押すか、文を短くしてください"
+internal const val AI_UNGROUNDED = "AI の答えが分析の結果と合いませんでした。もう一度押してください"
 
 private fun notReadyMessage(s: OnDeviceAi.State): String? = when (s) {
     OnDeviceAi.State.AVAILABLE -> null
@@ -54,13 +55,40 @@ suspend fun MagiViewModel.aiFindDays(q: AiInput.DayQuery): String {
     return "条件: ${AiInput.describe(st, q)}\n" + AiInput.describeDays(st, q, results)
 }
 
-/** ログの要約（結果と原因の行だけを渡す）。null は失敗、理由は [AiRead.error] と同じ文言で返す。 */
-suspend fun MagiViewModel.aiSummarizeLog(): Pair<String?, String?> {
-    val src = exportLogs()?.let { AiInput.summarySource(it) }?.takeIf { it.isNotBlank() } ?: return null to "要約するログがありません"
+/** 人が見落としやすい点（3.727.149、分析タブ）: 今の勤務表から計算する。AI は使わない。 */
+fun MagiViewModel.oversightFindings(): List<com.magi.app.v6.OversightCheck.Finding> {
+    val st = state ?: return emptyList()
+    val sched = currentSchedule?.map { it.copyOf() }?.toTypedArray() ?: Array(st.schedule.size) { st.schedule[it].toIntArray() }
+    return com.magi.app.v6.OversightCheck.find(st, sched)
+}
+
+/** 分析タブの思考誘導（3.727.150）: 見落としやすい点の文と、次の一手の候補（MAGI の順）。 */
+data class AiGuideView(val oversight: List<String>, val steps: List<AiInput.NextStep>)
+
+fun MagiViewModel.guideView(): AiGuideView {
+    val found = oversightFindings()
+    val st = state
+    return AiGuideView(st?.let { AiInput.oversightLines(it, found) }.orEmpty(), AiInput.nextSteps(_ui.value, st, found))
+}
+
+/** AI が選んだ次の一手（[AiGuideView.steps] の番号）と理由・助言。 */
+data class AiGuide(val pick: Int, val text: String, val dropped: Int)
+
+/**
+ * AI に次の一手を選ばせる（3.727.150）: 分析の結論・見落としやすい点・ログの結果の行を事実として渡し、候補から 1 つ選ばせる。
+ * 理由・助言は事実と候補に無い数・人を含む文を除く（3.727.148 の照合）。番号が読めなければ失敗＝画面は MAGI の順のまま。
+ */
+suspend fun MagiViewModel.aiGuide(view: AiGuideView): Pair<AiGuide?, String?> {
+    val ui = _ui.value
+    val facts = AiInput.analysisFacts(ui, exportLogs().orEmpty(), view.oversight).takeIf { it.isNotBlank() } ?: return null to "分析する内容がありません"
+    if (view.steps.isEmpty()) return null to "分析する内容がありません"
     notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
-    val out = OnDeviceAi.generate(AiInput.summaryPrompt(src), temperature = 0.3f)?.trim()?.takeIf { it.isNotEmpty() } ?: return null to AI_FAILED
-    logOp("I", "AI 要約: ${out.length}文字")
-    return out to null
+    val out = OnDeviceAi.generate(AiInput.guidePrompt(facts, view.steps), temperature = 0.2f)?.trim()?.takeIf { it.isNotEmpty() } ?: return null to AI_FAILED
+    val (pick, said) = AiInput.parseGuide(out, view.steps.size) ?: return null to AI_UNGROUNDED
+    val known = facts + view.steps.joinToString("\n") { "${it.label} ${it.why}" }
+    val (text, dropped) = AiInput.groundedSummary(said, known, ui.staffNames) ?: ("" to 0)
+    logOp("I", "AI 次の一手: ${view.steps[pick].label}" + if (dropped > 0) "（事実に無い数・人を含む ${dropped}文を除いた）" else "")
+    return AiGuide(pick, text, dropped) to null
 }
 
 /** 確認画面で選んだ希望をまとめて入れる（元に戻す 1 回）。拡張希望の指定日は入れない。 */
