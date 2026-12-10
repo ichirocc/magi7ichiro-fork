@@ -1,6 +1,7 @@
 package com.magi.app.ui
 
 import com.magi.app.model.MagiState
+import com.magi.app.v6.MirrorKeys
 import java.text.Normalizer
 
 /**
@@ -73,10 +74,67 @@ object AiInput {
         return out.toString()
     }
 
-    fun summaryPrompt(log: String): String = buildString {
-        append("次は看護師の勤務表を自動で作ったときの記録です。看護師長に向けて、結果と残った問題、次にすべきことを、")
-        append("3〜5行の平易な日本語で要約してください。記録に無いことは書かないでください。\n")
-        append(log.take(MAX_LOG_CHARS))
+    /**
+     * AI による分析に渡す事実（3.727.148）: 分析タブと同じ結論（状態・作成の終わり方・根拠・必須と要調整の内訳と理由・設定の問題・
+     * 必須の原因・人員不足の緩和案・違反が集まる職員と日）を日本語の箇条書きにし、残りの字数にログの結果の行（[log]）を足す。上限 [MAX_LOG_CHARS]。
+     */
+    fun analysisFacts(ui: UiState, log: String = ""): String {
+        val out = ArrayList<String>()
+        out += "状態: " + analysisSummary(ui, null).sentence
+        ui.stopSummary?.let { stopExplanationOf(it, ui.breakdown) }?.let { out += "作成の終わり方: ${it.line}" }
+        boundLineOf(ui.boundSummary, ui.bestHard.toInt())?.let { out += it }
+        val t = analysisTriage(ui)
+        for (r in t.blockers) out += "${if (r.family in MirrorKeys.hard) "必須違反" else "設定を変えないと残る"}: ${r.label} ${r.count}${r.unit}" + r.detail.let { if (it.isBlank()) "" else "（$it）" }
+        for (r in t.issues) out += "設定の問題: ${r.label} ${r.count}件（${r.detail}）"
+        for (r in t.searching.take(6)) out += "要調整: ${r.label} ${r.count}${r.unit}"
+        for (b in ui.hardCauses.take(3)) out += "必須の原因: ${b.title}" + b.lines.take(2).joinToString("") { "／$it" }
+        ui.coverageDiag?.relaxations?.take(3)?.forEach { out += "人員不足の緩和案: $it" }
+        topCounts(ui.violationCells.keys.mapNotNull { VioKey.first(it) } + ui.countViolations.keys.mapNotNull { VioKey.first(it) })
+            .mapNotNull { (i, n) -> ui.staffNames.getOrNull(i)?.let { "${it}さん ${n}件" } }
+            .takeIf { it.isNotEmpty() }?.let { out += "違反が多い職員: " + it.joinToString("、") }
+        topCounts(ui.violationCells.keys.mapNotNull { VioKey.dayOf(it) } + ui.needViolations.keys.mapNotNull { VioKey.dayOf(it) })
+            .map { (j, n) -> "${DayText.full(ui.startDate, j)} ${n}件" }
+            .takeIf { it.isNotEmpty() }?.let { out += "違反が多い日: " + it.joinToString("、") }
+        val sb = StringBuilder()
+        for (l in out) { if (sb.length + l.length + 1 > MAX_LOG_CHARS) break; sb.append("・").append(l).append('\n') }
+        val rest = summarySource(log).lines().filter { it.isNotBlank() }
+        if (rest.isNotEmpty() && sb.length < MAX_LOG_CHARS - 40) {
+            sb.append("記録:\n")
+            for (l in rest) { if (sb.length + l.length + 1 > MAX_LOG_CHARS) break; sb.append(l).append('\n') }
+        }
+        return sb.toString()
+    }
+
+    /** 多い順に 3 つ（同数は番号の小さい順）。 */
+    private fun topCounts(keys: List<Int>, top: Int = 3): List<Pair<Int, Int>> =
+        keys.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }).take(top).map { it.key to it.value }
+
+    fun summaryPrompt(facts: String): String = buildString {
+        append("次は看護師の勤務表を自動で作った結果の事実です。看護師長に向けて、3〜5行の平易な日本語でまとめてください。")
+        append("1行目は結論（使えるか、何が残ったか）、次に残った問題とその理由、最後に次にすべきことを書きます。")
+        append("事実に無い数・人・日は書かないでください。記号や英語は使わないでください。\n")
+        append(facts.take(MAX_LOG_CHARS))
+    }
+
+    /**
+     * AI の要約を事実と照らす（3.727.148）: 文（「。」と改行で区切る）に出る数が [facts] に無い、または [staffNames] のうち事実に無い人が出る文は捨てる。
+     * 残った文と捨てた文の数を返す（全部捨てたら null）。
+     */
+    fun groundedSummary(out: String, facts: String, staffNames: List<String>): Pair<String, Int>? {
+        val num = Regex("\\d+(?:\\.\\d+)?")
+        val known = num.findAll(Normalizer.normalize(facts, Normalizer.Form.NFKC)).map { it.value }.toSet()
+        val absent = staffNames.filter { it.isNotBlank() && !facts.contains(it) }
+        val kept = ArrayList<String>(); var dropped = 0
+        for (line in out.lines()) {
+            val parts = Regex("(?<=。)").split(line).filter { it.isNotBlank() }
+            val ok = parts.filter { s ->
+                val n = Normalizer.normalize(s, Normalizer.Form.NFKC)
+                num.findAll(n).all { it.value in known } && absent.none { s.contains(it) }
+            }
+            dropped += parts.size - ok.size
+            if (ok.isNotEmpty()) kept += ok.joinToString("").trim()
+        }
+        return if (kept.isEmpty()) null else kept.joinToString("\n") to dropped
     }
 
     /** 音声認識へ「優先して聞き取る語」として渡す一覧（`RecognizerIntent.EXTRA_BIASING_STRINGS`、3.727.143）:

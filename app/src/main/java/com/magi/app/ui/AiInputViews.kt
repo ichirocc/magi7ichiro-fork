@@ -279,9 +279,9 @@ internal fun AiAskRow(
 }
 
 internal const val AI_ANALYSIS_TITLE = "AI による分析（端末内）"
-internal const val AI_ANALYSIS_LEAD = "作成の記録から、結果・残った問題・次にすべきことを短くまとめます（勤務表は変えません）"
+internal const val AI_ANALYSIS_LEAD = "分析の結果と作成の記録から、結論・残った問題と理由・次にすべきことを短くまとめます。結果に無い数や人を含む文は出しません（勤務表は変えません）"
 
-/** 分析タブの AI による分析（3.727.147 で設定＞詳細設定＞ログから移した）。記録が無ければ押せない。 */
+/** 分析タブの AI による分析（3.727.147 で設定＞詳細設定＞ログから移した）。勤務表が無ければ押せない。 */
 @Composable
 internal fun AiAnalysisCard(enabled: Boolean, summarize: suspend () -> Pair<String?, String?>) {
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
