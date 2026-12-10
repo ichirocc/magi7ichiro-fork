@@ -55,10 +55,17 @@ suspend fun MagiViewModel.aiFindDays(q: AiInput.DayQuery): String {
     return "条件: ${AiInput.describe(st, q)}\n" + AiInput.describeDays(st, q, results)
 }
 
+/** 人が見落としやすい点（3.727.149、分析タブ）: 今の勤務表から計算する。AI は使わない。 */
+fun MagiViewModel.oversightLines(): List<String> {
+    val st = state ?: return emptyList()
+    val sched = currentSchedule?.map { it.copyOf() }?.toTypedArray() ?: Array(st.schedule.size) { st.schedule[it].toIntArray() }
+    return AiInput.oversightLines(st, com.magi.app.v6.OversightCheck.find(st, sched))
+}
+
 /** AI による分析（分析タブ）: 分析の結論とログの結果の行を事実として渡し、事実に無い数・人を含む文は出さない（3.727.148）。 */
 suspend fun MagiViewModel.aiSummarizeLog(): Pair<String?, String?> {
     val ui = _ui.value
-    val facts = AiInput.analysisFacts(ui, exportLogs().orEmpty()).takeIf { it.isNotBlank() } ?: return null to "分析する内容がありません"
+    val facts = AiInput.analysisFacts(ui, exportLogs().orEmpty(), oversightLines()).takeIf { it.isNotBlank() } ?: return null to "分析する内容がありません"
     notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
     val out = OnDeviceAi.generate(AiInput.summaryPrompt(facts), temperature = 0.3f)?.trim()?.takeIf { it.isNotEmpty() } ?: return null to AI_FAILED
     val (text, dropped) = AiInput.groundedSummary(out, facts, ui.staffNames) ?: return null to AI_UNGROUNDED

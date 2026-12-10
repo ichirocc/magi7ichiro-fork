@@ -189,6 +189,15 @@ class AiInputTest {
         assertTrue(f.length <= AiInput.MAX_LOG_CHARS)
     }
 
+    @Test fun oversightFindingsReadAsJapanese() {
+        val lines = AiInput.oversightLines(st, listOf(
+            com.magi.app.v6.OversightCheck.Finding.LongRun(1, 7, 0, 1),
+            com.magi.app.v6.OversightCheck.Finding.ThinDay(3, 0, 1),
+            com.magi.app.v6.OversightCheck.Finding.LongRun(9, 7, 0, 1),   // いない職員は出さない
+        ))
+        assertEquals(listOf("最長の連勤: 山本昌幸さん 7日（12/1〜12/7）。全員の中央値は 1日", "勤務の人数が少ない日: 12/4(金) 0人（日ごとの中央値 1人）"), lines)
+    }
+
     @Test fun summarySentencesWithUnknownNumbersOrPeopleAreDropped() {
         val facts = "・必須違反: 人員不足 2人\n・違反が多い職員: 山本昌幸さん 2件"
         val out = "必須違反が2人残りました。12/4に5人足りません。\n佐藤 花子さんを見直してください。山本昌幸さんの勤務を見直してください。"

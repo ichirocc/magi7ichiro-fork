@@ -279,14 +279,22 @@ internal fun AiAskRow(
 }
 
 internal const val AI_ANALYSIS_TITLE = "AI による分析（端末内）"
-internal const val AI_ANALYSIS_LEAD = "分析の結果と作成の記録から、結論・残った問題と理由・次にすべきことを短くまとめます。結果に無い数や人を含む文は出しません（勤務表は変えません）"
+internal const val OVERSIGHT_HEADING = "人が見落としやすい点（決まりの外）"
+internal const val OVERSIGHT_NONE = "連勤・回数の差・土日の休み・1日だけの休み・人数の少ない日・スキルグループの不在に、目立つ偏りはありません"
+internal const val AI_ANALYSIS_LEAD = "分析の結果・見落としやすい点・作成の記録から、結論・残った問題と理由・次にすべきこと・助言を短くまとめます。結果に無い数や人を含む文は出しません（勤務表は変えません）"
 
 /** 分析タブの AI による分析（3.727.147 で設定＞詳細設定＞ログから移した）。勤務表が無ければ押せない。 */
 @Composable
-internal fun AiAnalysisCard(enabled: Boolean, summarize: suspend () -> Pair<String?, String?>) {
+internal fun AiAnalysisCard(enabled: Boolean, oversight: List<String>?, summarize: suspend () -> Pair<String?, String?>) {
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TileTitle(AI_ANALYSIS_TITLE)
+            // 見落としやすい点は計算だけで出す（AI が使えない端末でも見える）。null＝勤務表が無い
+            if (oversight != null) {
+                Text(OVERSIGHT_HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
+                if (oversight.isEmpty()) Text(OVERSIGHT_NONE, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                oversight.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
+            }
             Text(AI_ANALYSIS_LEAD, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             AiSummaryRow(enabled, summarize)
         }

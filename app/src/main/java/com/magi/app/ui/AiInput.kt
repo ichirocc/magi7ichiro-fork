@@ -76,9 +76,9 @@ object AiInput {
 
     /**
      * AI による分析に渡す事実（3.727.148）: 分析タブと同じ結論（状態・作成の終わり方・根拠・必須と要調整の内訳と理由・設定の問題・
-     * 必須の原因・人員不足の緩和案・違反が集まる職員と日）を日本語の箇条書きにし、残りの字数にログの結果の行（[log]）を足す。上限 [MAX_LOG_CHARS]。
+     * 必須の原因・人員不足の緩和案・違反が集まる職員と日、3.727.149 で見落としやすい点 [oversight]）を日本語の箇条書きにし、残りの字数にログの結果の行（[log]）を足す。上限 [MAX_LOG_CHARS]。
      */
-    fun analysisFacts(ui: UiState, log: String = ""): String {
+    fun analysisFacts(ui: UiState, log: String = "", oversight: List<String> = emptyList()): String {
         val out = ArrayList<String>()
         out += "状態: " + analysisSummary(ui, null).sentence
         ui.stopSummary?.let { stopExplanationOf(it, ui.breakdown) }?.let { out += "作成の終わり方: ${it.line}" }
@@ -86,6 +86,7 @@ object AiInput {
         val t = analysisTriage(ui)
         for (r in t.blockers) out += "${if (r.family in MirrorKeys.hard) "必須違反" else "設定を変えないと残る"}: ${r.label} ${r.count}${r.unit}" + r.detail.let { if (it.isBlank()) "" else "（$it）" }
         for (r in t.issues) out += "設定の問題: ${r.label} ${r.count}件（${r.detail}）"
+        for (l in oversight) out += "見落としやすい点: $l"
         for (r in t.searching.take(6)) out += "要調整: ${r.label} ${r.count}${r.unit}"
         for (b in ui.hardCauses.take(3)) out += "必須の原因: ${b.title}" + b.lines.take(2).joinToString("") { "／$it" }
         ui.coverageDiag?.relaxations?.take(3)?.forEach { out += "人員不足の緩和案: $it" }
@@ -105,13 +106,39 @@ object AiInput {
         return sb.toString()
     }
 
+    /** 見落としやすい点（[com.magi.app.v6.OversightCheck]）を 1 行ずつの日本語に。 */
+    fun oversightLines(st: MagiState, found: List<com.magi.app.v6.OversightCheck.Finding>): List<String> = found.mapNotNull { f ->
+        val staff = when (f) {
+            is com.magi.app.v6.OversightCheck.Finding.LongRun -> listOf(f.staff)
+            is com.magi.app.v6.OversightCheck.Finding.ShiftSpread -> listOf(f.most, f.least)
+            is com.magi.app.v6.OversightCheck.Finding.FewWeekendsOff -> listOf(f.staff)
+            is com.magi.app.v6.OversightCheck.Finding.ScatteredOff -> listOf(f.staff)
+            else -> emptyList()
+        }
+        if (staff.any { it !in st.staff.indices }) return@mapNotNull null
+        fun who(i: Int) = st.staff[i].name
+        when (f) {
+            is com.magi.app.v6.OversightCheck.Finding.LongRun ->
+                "最長の連勤: ${who(f.staff)}さん ${f.days}日（${DayText.range(st.startDate, f.from, f.from + f.days - 1)}）。全員の中央値は ${f.median}日"
+            is com.magi.app.v6.OversightCheck.Finding.ShiftSpread ->
+                "${st.shifts.getOrNull(f.shift)?.kigou ?: return@mapNotNull null} の回数の差: ${who(f.most)}さん ${f.mostCount}回・${who(f.least)}さん ${f.leastCount}回（担当できる人の中で）"
+            is com.magi.app.v6.OversightCheck.Finding.FewWeekendsOff -> "土日の休みが少ない: ${who(f.staff)}さん ${f.count}日（全員の中央値 ${f.median}日）"
+            is com.magi.app.v6.OversightCheck.Finding.ScatteredOff -> "1日だけの休みが多い: ${who(f.staff)}さん ${f.count}回（全員の中央値 ${f.median}回）"
+            is com.magi.app.v6.OversightCheck.Finding.ThinDay -> "勤務の人数が少ない日: ${DayText.full(st.startDate, f.day)} ${f.working}人（日ごとの中央値 ${f.median}人）"
+            is com.magi.app.v6.OversightCheck.Finding.SkillGap ->
+                "スキルグループ「${st.skillGroups.getOrNull(f.skill)?.name ?: return@mapNotNull null}」が誰も勤務していない日: " +
+                    f.days.take(5).joinToString("・") { DayText.short(st.startDate, it) } + (if (f.days.size > 5) " ほか" else "") + "（${f.days.size}日）"
+        }
+    }
+
     /** 多い順に 3 つ（同数は番号の小さい順）。 */
     private fun topCounts(keys: List<Int>, top: Int = 3): List<Pair<Int, Int>> =
         keys.groupingBy { it }.eachCount().entries.sortedWith(compareByDescending<Map.Entry<Int, Int>> { it.value }.thenBy { it.key }).take(top).map { it.key to it.value }
 
     fun summaryPrompt(facts: String): String = buildString {
         append("次は看護師の勤務表を自動で作った結果の事実です。看護師長に向けて、3〜5行の平易な日本語でまとめてください。")
-        append("1行目は結論（使えるか、何が残ったか）、次に残った問題とその理由、最後に次にすべきことを書きます。")
+        append("1行目は結論（使えるか、何が残ったか）、次に残った問題とその理由、次にすべきことを書きます。")
+        append("見落としやすい点があれば、最後に看護師長への助言を1〜2行添えます。")
         append("事実に無い数・人・日は書かないでください。記号や英語は使わないでください。\n")
         append(facts.take(MAX_LOG_CHARS))
     }
