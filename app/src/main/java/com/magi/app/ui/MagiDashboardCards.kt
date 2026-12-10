@@ -1736,7 +1736,7 @@ private data class ConfirmItem(
     val needShift: Int? = null,
     /**
      * [3.471.0] この項目に重なっている**生の族キー**（`MirrorKeys.all`）。`sub` は複数族を「・」で
-     * 連結した表示ラベルなので突合に使えない（`AnalysisTriageCard` が族ごとに場所を数件だけ出すのに要る）。
+     * 連結した表示ラベルなので突合に使えない（`AnalysisCauseCard` が族ごとに場所を数件だけ出すのに要る）。
      */
     val families: List<String> = emptyList(),
 )
@@ -1845,45 +1845,23 @@ private fun ConfirmRow(
 
 
 
-/**
- * [3.471.0/分析タブ再構築] 分析タブを**スクロール最小の1画面**にまとめたカード。
- *
- * 旧 3枚統合カード（3.459.0）は「一般/プロ」「一覧/日別・人別/内訳」「全部/不足/過剰/窓」「族チップ6種」と
- * **4層の切り替え**を積み、そのうえで 0 件の項目まで並べていたため縦が極端に伸びていた。
- * ここでは切り替えを全部やめ、上から下へ流れる1本にする。
- *
- * ## 分類は族でなく「データを直さない限り消えるか」（根拠は [analysisTriage] に集約）
- * 「連勤・並びは自動で直るので手動修正は不要」と族の名前で断定すると、3.263.0 / 3.322.0 / 3.344.0 で
- * 直してきた楽観バイアスが戻る（c1・c3n はデータ次第で最適化では消せない）。上段へ上げるのは
- * **必須違反**と、**診断（settingIssues / forbiddenDiag / c1Plateau / coverageDiag）が構造的に残ると
- * 判定したもの**だけ。中段は「エンジンが挑戦する項目」であって「直さなくてよい」ではない旨を注記する。
- *
- * ## 同種を畳む
- * 設定の破綻は「古泉・Dﾃ」「山本・Dﾃ」…と1人1行で伸びていたのを種類ごとの1行へ集約する。
- * ただし**必須違反だけは場所を最大3件そのまま出す**（どのセルかが分からないと直しに行けない）。
- *
- * 表示のみ・読み取り専用＝スコアリング/エンジンは完全に不変。
- */
+/** 分析タブの段の見出し（3.727.152）: 「①　何が起きているか」と、その段で答える問い。 */
 @Composable
-internal fun AnalysisTriageCard(
-    ui: UiState,
-    onFocusStaff: (Int) -> Unit,
-    // [UX監査#4] 引数は設定の見直しの種類。呼出側が編集タブの対象節へ変換する。
-    onGoEdit: (com.magi.app.v6.IssueKind?) -> Unit,
-    onShowCell: (Int, Int) -> Unit,
-    onShowDay: (Int) -> Unit,
-    onFixWish: (Int, Int?) -> Unit,   // 職員と、行の日（希望の登録をその日を選んだ状態で開く）
-    onFixNeed: (Int, Int?) -> Unit,   // シフトと、行の日
-    summary: AnalysisSummary,
-) {
+internal fun AnalysisStage(no: Int, title: String, lead: String) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("${"①②③".getOrElse(no - 1) { '・' }}　$title", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Text(lead, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** ①の段: 状態の一文と要点、作成後に残っている項目、守れている／残っている項目の一覧（[analysisSummary]・[analysisTriage]）。 */
+@Composable
+internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
     val cs = MaterialTheme.colorScheme
-    val (warnBg, warnFg) = magiWarnColors()
     val t = remember(ui.breakdown, ui.settingIssues, ui.coverageDiag, ui.forbiddenDiag, ui.c1Plateau, ui.engineRan) { analysisTriage(ui) }
-    val items = remember(ui.violationCells, ui.violationCellFamilies, ui.needViolations, ui.countViolations, ui.schedule, ui.staffNames, ui.shiftSymbols, ui.startDate) { confirmItems(ui) }
     var showSummary by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // 状態の段: 一文・3 点まで・主ボタン 1 つ（[analysisSummary]）。
             Text(summary.sentence, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             summary.points.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
 
@@ -1896,33 +1874,6 @@ internal fun AnalysisTriageCard(
             if (engineBuilding(ui)) {
                 Text(ANALYSIS_BUILDING_NOTE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 return@Column
-            }
-
-            // 必須違反（配る前に直す）と、設定を変えないと消えない項目を分ける。
-            val (hardRows, otherBlockers) = t.blockers.partition { it.family != null && it.family in MirrorKeys.hard }
-            if (hardRows.isNotEmpty()) Text(TRIAGE_HARD_HEADING, style = MaterialTheme.typography.titleSmall, color = cs.error)
-            hardRows.forEach { row ->
-                TriageRowLine(row, cs.errorContainer, cs.onErrorContainer)
-                val fam = row.family!!
-                // 必須違反は「どのセルか」が分からないと直しに行けないので場所を数件だけ出す。
-                val locs = items.filter { fam in it.families }
-                locs.take(3).forEach { ConfirmRow(it, onFocusStaff, onShowCell, onShowDay, onFixWish, onFixNeed) }
-                if (locs.size > 3) Text("ほか ${locs.size - 3}か所", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            }
-            if (otherBlockers.isNotEmpty() || t.issues.isNotEmpty()) {
-                Text(TRIAGE_SETTINGS_HEADING, style = MaterialTheme.typography.titleSmall, color = cs.error)
-                otherBlockers.forEach { row ->
-                    TriageRowLine(row, cs.errorContainer, cs.onErrorContainer)
-                }
-                t.issues.forEach { row ->
-                    Surface(color = warnBg, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(8.dp)) {
-                            Text("${row.label} ${row.count}件", style = MaterialTheme.typography.bodyMedium, color = warnFg, fontWeight = FontWeight.SemiBold)
-                            if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.labelMedium, color = warnFg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            MagiTextButton(onClick = { onGoEdit(row.kind) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(issueSettingsLabel(row.kind)) }
-                        }
-                    }
-                }
             }
 
             if (t.searching.isNotEmpty()) {
@@ -1959,7 +1910,60 @@ internal fun AnalysisTriageCard(
                 if (t.busyFamilies.isNotEmpty()) Text("⚠ 残っている（${t.busyFamilies.size}項目）: " + t.busyFamilies.joinToString(" / "),
                     style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             }
+        }
+    }
+}
 
+/**
+ * ②の段: 配る前に直す必須違反（場所を 3 件まで）と、設定を変えないと消えない項目（[analysisTriage] の blockers・issues）。
+ * 分類は族の名前でなく「データを直さない限り消えるか」＝診断（settingIssues / forbiddenDiag / c1Plateau / coverageDiag）の結論に従う
+ * （族で「手動修正は不要」と断定すると 3.263.0 / 3.322.0 / 3.344.0 で直した楽観バイアスが戻る）。読むだけ・作成中は出さない。
+ */
+@Composable
+internal fun AnalysisCauseCard(
+    ui: UiState,
+    onFocusStaff: (Int) -> Unit,
+    // [UX監査#4] 引数は設定の見直しの種類。呼出側が編集タブの対象節へ変換する。
+    onGoEdit: (com.magi.app.v6.IssueKind?) -> Unit,
+    onShowCell: (Int, Int) -> Unit,
+    onShowDay: (Int) -> Unit,
+    onFixWish: (Int, Int?) -> Unit,   // 職員と、行の日（希望の登録をその日を選んだ状態で開く）
+    onFixNeed: (Int, Int?) -> Unit,   // シフトと、行の日
+) {
+    if (engineBuilding(ui)) return
+    val cs = MaterialTheme.colorScheme
+    val (warnBg, warnFg) = magiWarnColors()
+    val t = remember(ui.breakdown, ui.settingIssues, ui.coverageDiag, ui.forbiddenDiag, ui.c1Plateau, ui.engineRan) { analysisTriage(ui) }
+    val items = remember(ui.violationCells, ui.violationCellFamilies, ui.needViolations, ui.countViolations, ui.schedule, ui.staffNames, ui.shiftSymbols, ui.startDate) { confirmItems(ui) }
+    val (hardRows, otherBlockers) = t.blockers.partition { it.family != null && it.family in MirrorKeys.hard }
+    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (hardRows.isEmpty() && otherBlockers.isEmpty() && t.issues.isEmpty()) {
+                Text(ANALYSIS_NO_CAUSE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                return@Column
+            }
+            if (hardRows.isNotEmpty()) Text(TRIAGE_HARD_HEADING, style = MaterialTheme.typography.titleSmall, color = cs.error)
+            hardRows.forEach { row ->
+                TriageRowLine(row, cs.errorContainer, cs.onErrorContainer)
+                val fam = row.family!!
+                // 必須違反は「どのセルか」が分からないと直しに行けないので場所を数件だけ出す。
+                val locs = items.filter { fam in it.families }
+                locs.take(3).forEach { ConfirmRow(it, onFocusStaff, onShowCell, onShowDay, onFixWish, onFixNeed) }
+                if (locs.size > 3) Text("ほか ${locs.size - 3}か所", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            if (otherBlockers.isNotEmpty() || t.issues.isNotEmpty()) {
+                Text(TRIAGE_SETTINGS_HEADING, style = MaterialTheme.typography.titleSmall, color = cs.error)
+                otherBlockers.forEach { row -> TriageRowLine(row, cs.errorContainer, cs.onErrorContainer) }
+                t.issues.forEach { row ->
+                    Surface(color = warnBg, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(8.dp)) {
+                            Text("${row.label} ${row.count}件", style = MaterialTheme.typography.bodyMedium, color = warnFg, fontWeight = FontWeight.SemiBold)
+                            if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.labelMedium, color = warnFg, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            MagiTextButton(onClick = { onGoEdit(row.kind) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(issueSettingsLabel(row.kind)) }
+                        }
+                    }
+                }
+            }
         }
     }
 }

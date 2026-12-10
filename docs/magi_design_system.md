@@ -338,6 +338,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 `AttentionBody`(日別・人別＋「要確認のみ」トグル)/`BreakdownBody`(**違反内訳=全20種/100%**・fair/weekly含む・
 「重大のみ」トグル)へロジック不変で分割）/ `FixSuggestionCard`(1手提案。3.483.0: 結果あり＆必須>0なら自動で探索＝ホームと同じ挙動)。
 プロ時のみ `V6DashboardCard`。[3.483.0] `AnalysisTriageCard` 末尾の「▶ 勤務表をつくる」は撤去（固定フッターに一本化）。
+[3.727.152] 分析タブは ①何が起きているか（`AnalysisStateCard`）→ ②なぜ起きているか（`AnalysisCauseCard`・`HardCauseCard`・`OversightCard`）→ ③どう直すか（`AiGuideCard`・`FixSuggestionCard`）の 3 段（段の見出し `AnalysisStage`）。`AnalysisTriageCard` は 2 枚に分けて撤去。
 > 旧記述の `OverviewDashboard` / `CheckSummaryView` / `BottleneckCard` は**いずれも撤去済み**
 > （3.83.0・3.286.0・3.103.1。`AttentionCardsSection` と `ConfirmListCard` が上位互換だったが、
 > その2枚と`BreakdownCard`も3.459.0で`ViolationHubCard`へ統合済み）。

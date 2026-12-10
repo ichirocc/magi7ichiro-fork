@@ -304,7 +304,7 @@ internal const val GUIDE_OTHERS = "ほかの候補"
 /**
  * 分析タブの思考誘導（3.727.150。3.727.147 で設定から移した AI による分析を置き換え）: 次の一手 1 つを見出しと理由で示し、
  * その行き先へ飛ぶボタンを 1 つ。候補は MAGI が作る（[AiInput.nextSteps]）。AI は候補から選んで理由を言うだけで、使えない端末では MAGI の順の先頭。
- * 下に見落としやすい点（計算だけ）。[view] が null＝勤務表が無い。
+ * [view] が null＝勤務表が無い。見落としやすい点は②の段の [OversightCard]（3.727.152）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -334,9 +334,6 @@ internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiG
                     others.forEach { o -> OutlinedButton(onClick = { go(o.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(o.label) } }
                 }
             }
-            Text(OVERSIGHT_HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            if (view.oversight.isEmpty()) Text(OVERSIGHT_NONE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            view.oversight.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
             Text(GUIDE_AI_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             OutlinedButton(
                 onClick = { busy = true; error = null; scope.launch { val (g, e) = ask(view); guide = g ?: guide; error = e; busy = false } },
@@ -346,6 +343,20 @@ internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiG
                 Text(if (busy) "AI が考えています…" else GUIDE_AI_BUTTON)
             }
             error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** 人が見落としやすい点（決まりの外の偏り、[com.magi.app.v6.OversightCheck]、計算だけ）。分析タブ②の段（3.727.152）。 */
+@Composable
+internal fun OversightCard(view: AiGuideView?) {
+    if (view == null) return
+    val cs = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileTitle(OVERSIGHT_HEADING)
+            if (view.oversight.isEmpty()) Text(OVERSIGHT_NONE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            view.oversight.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

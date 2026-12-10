@@ -318,6 +318,13 @@ internal fun analysisSummary(ui: UiState, fixResolved: Int?): AnalysisSummary {
 internal fun engineBuilding(ui: UiState): Boolean = ui.running && (ui.keepScreenOn || ui.bgRunning)
 
 internal const val ANALYSIS_BUILDING_NOTE = "作成が終わると、問題の一覧を今の勤務表で調べ直します。"
+internal const val ANALYSIS_NO_CAUSE = "配る前に直す必須違反と、設定を変えないと消えない項目はありません。"
+internal const val STAGE_WHAT = "何が起きているか"
+internal const val STAGE_WHAT_LEAD = "いまの勤務表の状態と、残っている項目"
+internal const val STAGE_WHY = "なぜ起きているか"
+internal const val STAGE_WHY_LEAD = "必須違反の場所と原因、設定の問題、決まりの外の偏り"
+internal const val STAGE_HOW = "どう直すか"
+internal const val STAGE_HOW_LEAD = "次の一手と、直し方の候補"
 
 /** 前回の作成と同じ設定（状態指紋）から同じ盤面（盤面指紋）が出たか。初回は false。 */
 internal fun isSameRunResult(prev: Pair<Long, Long>?, now: Pair<Long, Long>): Boolean = prev != null && prev == now
