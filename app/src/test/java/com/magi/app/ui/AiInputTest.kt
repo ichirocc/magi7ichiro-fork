@@ -273,4 +273,21 @@ class AiInputTest {
         assertTrue(AiInput.numbersIn("十二日と二十四日、2週間、三十日").containsAll(listOf(12, 24, 2, 14, 30)))
         assertEquals(AiInput.fold("福澤俊陽"), AiInput.fold("福沢俊陽"))
     }
+
+    @Test fun spokenDayWordsAndShiftSynonymsAreResolvedBeforeTheAi() {
+        assertTrue(AiInput.resolveDays(st, "福澤さんはクリスマスに休み").contains("25日"))
+        assertEquals("山本さんは13日に夜勤", AiInput.resolveDays(st, "山本さんは12日、いや13日に夜勤"))
+        assertTrue(AiInput.resolveDays(st, "3日から5日まで有給", expandRanges = true).contains("3日、4日、5日"))
+        assertTrue(AiInput.resolveDays(st, "第3週の月曜日に休み").contains("14日"))   // 12/1 は火曜＝第 3 週は 12/14〜
+        assertTrue(AiInput.resolveDays(st, "月末と大晦日").startsWith("31日と31日"))
+        // 言い直す前の日は文に無いものとして扱う
+        assertTrue(12 !in AiInput.Heard(st, "12日、いや13日").numbers)
+        assertEquals(0, AiInput.matchShift(st, "公休"))
+        assertTrue(AiInput.Heard(st, "公休をください").shift(st, 0))
+        assertEquals(null, AiInput.matchShift(st, "有休"))   // 有給のシフトが無い
+        assertTrue(AiInput.resolveDays(st, "2週間に1回は夜勤").startsWith("14日間に1回"))
+        assertTrue(2 !in AiInput.Heard(st, "2週間に1回は夜勤").numbers)
+        assertEquals(AiInput.RuleDraft.Forbidden(listOf("Dﾃ", "Aｱ"), "禁止|Dﾃ（夜勤）|Aｱ（3日の並びなら）"),
+            AiInput.parseRules(st, "禁止|Dﾃ（夜勤）|Aｱ（3日の並びなら）").items.single())
+    }
 }

@@ -48,19 +48,21 @@ object AiInput {
         append("職員: ").append(st.staff.joinToString(", ") { it.name }).append('\n')
         append("シフト記号（名前）: ").append(st.shifts.joinToString(", ") { if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou }).append('\n')
         append("期間: ").append(st.startDate).append("〜").append(st.endDate).append('\n')
-        append("文: ").append(text.take(MAX_INPUT_CHARS)).append('\n')
+        append("文: ").append(resolveDays(st, text, expandRanges = true).take(MAX_INPUT_CHARS)).append('\n')
     }
 
     fun rulePrompt(st: MagiState, text: String): String = buildString {
         append("あなたは看護師の勤務表のルールを読み取る係です。次の文に書かれたルールを、1行に1件、次の4つの形のどれかだけで出力してください。文に無い欄は ? と書きます。説明や前置きは書かないでください。\n")
-        append("・並びの禁止（この順に続けて入れない）: 禁止|シフト記号|シフト記号（3日の並びなら記号を3つ）\n")
-        append("・期間の最低回数（何日の中に何回以上）: 期間|日数|シフト記号|最低回数\n")
-        append("・個人の回数（1か月の下限と上限。決めない側は空欄）: 回数|職員名|シフト記号|下限|上限\n")
-        append("・グループの各職員を期間ごとに指定シフト以外にする日数: 以外|グループ名|期間（毎週・第3週・12/14〜12/20）|シフト記号（、区切り）|最低日数\n")
+        // 欄の名前だけを見本にすると小さいモデルは「禁止|シフト記号|シフト記号」と書き写す（3.727.151 の音声検証）＝言い方と書き方の対で示す
+        append("・並びの禁止（この順に続けて入れない）。例: 「夜勤の次の日に日勤は入れない」→ 禁止|夜勤|日勤（3日の並びならシフトを3つ）\n")
+        append("・期間の最低回数（何日の中に何回以上）。例: 「7日の中に休みを2回以上」→ 期間|7|休み|2\n")
+        append("・個人の回数（1か月の下限と上限。決めない側は空欄）。例: 「Aさんの夜勤は月に3回まで」→ 回数|A|夜勤||3\n")
+        append("・グループの各職員を期間ごとに指定シフト以外にする日数（期間は 毎週・第3週・12/14〜12/20）。例: 「新人は毎週、夜勤以外を2日以上」→ 以外|新人|毎週|夜勤|2\n")
+        append("シフトは下のシフト記号か名前で書きます。例の職員・シフト・数は書き写さず、文に書かれたものだけを使います。\n")
         append("職員: ").append(st.staff.joinToString(", ") { it.name }).append('\n')
         append("グループ: ").append(st.groups.joinToString(", ") { if (it.kigou.isNotBlank() && it.kigou != it.name) "${it.name}（${it.kigou}）" else it.name }).append('\n')
         append("シフト記号（名前）: ").append(st.shifts.joinToString(", ") { if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou }).append('\n')
-        append("文: ").append(text.take(MAX_INPUT_CHARS)).append('\n')
+        append("文: ").append(resolveDays(st, text).take(MAX_INPUT_CHARS)).append('\n')
     }
 
     /** 期間の書き方を規則の形へ（漢数字の「第三週」→「第3週」、「〜」の前後の空白を詰める）。 */
@@ -290,8 +292,21 @@ object AiInput {
         val q = norm(raw)
         if (q.isEmpty()) return null
         st.shifts.indexOfFirst { norm(it.kigou) == q }.takeIf { it >= 0 }?.let { return it }
-        return st.shifts.indexOfFirst { it.name.isNotBlank() && norm(it.name) == q }.takeIf { it >= 0 }
+        st.shifts.indexOfFirst { it.name.isNotBlank() && norm(it.name) == q }.takeIf { it >= 0 }?.let { return it }
+        return synonymShift(st, q)
     }
+
+    /** 休みと有給の言い換え（3.727.153）。夜・朝・遅いほうのように複数のシフトに当たり得る語は入れない＝聞き返す。 */
+    private val REST_WORDS = listOf("休み", "お休み", "おやすみ", "やすみ", "公休", "休日")
+    private val PAID_WORDS = listOf("有給", "有休", "有給休暇", "年休", "年次休暇")
+    internal val SHIFT_SYNONYMS = REST_WORDS + PAID_WORDS
+
+    /** 言い換え [q]（[norm] 済み）→ 休みの役割のシフト、または記号「有」か名前に「有給」を含むシフト。 */
+    internal fun synonymShift(st: MagiState, q: String): Int? = when (q) {
+        in REST_WORDS.map(::norm) -> st.shifts.indexOfFirst { it.role == com.magi.app.model.ShiftRole.Rest }
+        in PAID_WORDS.map(::norm) -> st.shifts.indexOfFirst { norm(it.kigou) == norm("有") || it.name.contains("有給") }
+        else -> -1
+    }.takeIf { it >= 0 }
 
     /** 日: 「3」「3日」「12/3」「12月3日」（月は期間の月と合うときだけ）→ 0 始まり。 */
     internal fun matchDay(st: MagiState, raw: String): Int? {
@@ -335,14 +350,17 @@ object AiInput {
      * [check]=false は聞き返しの答えを読み直すとき（答えは文に無くてよい）＝札を文に近い順に並べるのにだけ使う。
      */
     class Heard(st: MagiState, val text: String, val check: Boolean = true) {
-        private val t = fold(text + " " + resolveWeeks(st, text))
+        private val resolved = resolveDays(st, text, expandRanges = true)
+        private val t = fold(text + " " + resolved)
         private val periodText = normalizePeriod(text)
-        val numbers: Set<Int> = numbersIn(text + " " + resolveWeeks(st, text))
+        /** 言い直す前の日（「12日、いや13日」の 12）は数えない＝[resolveDays] の後の文だけから拾う。 */
+        val numbers: Set<Int> = numbersIn(resolved)
         fun has(word: String): Boolean = fold(word).let { it.isNotEmpty() && t.contains(it) }
         /** 名前は 2 文字の連なりが 1 つでも出てくれば言及とみなす（姓だけ・名だけ・異体字・敬称つき）。 */
         fun near(name: String): Int { val n = fold(name); return if (n.length < 2) (if (n.isNotEmpty() && t.contains(n)) 1 else 0) else (0..n.length - 2).count { t.contains(n.substring(it, it + 2)) } }
         fun staff(st: MagiState, i: Int) = near(st.staff[i].name) > 0
-        fun shift(st: MagiState, k: Int) = has(st.shifts[k].kigou) || (st.shifts[k].name.isNotBlank() && has(st.shifts[k].name))
+        fun shift(st: MagiState, k: Int) = has(st.shifts[k].kigou) || (st.shifts[k].name.isNotBlank() && has(st.shifts[k].name)) ||
+            SHIFT_SYNONYMS.any { w -> has(w) && synonymShift(st, norm(w)) == k }
         fun group(st: MagiState, g: Int) = has(st.groups[g].name) || (st.groups[g].kigou.length >= 2 && has(st.groups[g].kigou))
         fun number(n: Int) = n in numbers
         fun day(st: MagiState, j: Int) = runCatching { java.time.LocalDate.parse(st.startDate).plusDays(j.toLong()).dayOfMonth }.getOrNull()?.let { it in numbers } == true
@@ -383,7 +401,8 @@ object AiInput {
     private fun cells(line: String): List<String>? {
         val l = Normalizer.normalize(line, Normalizer.Form.NFKC).trim().trimStart('-', '*', '・', ' ')
         if (!l.contains('|')) return null
-        return l.split('|').map { it.trim() }
+        // AI が見本の注記や記号の名前（「夜勤（3日の並びなら…）」「Dﾃ（夜勤）」）を欄に書き写すことがある＝括弧書きを外す
+        return l.split('|').map { it.replace(Regex("\\([^)]*\\)"), "").trim() }
     }
 
     fun parseWishes(st: MagiState, aiOutput: String, heard: Heard? = null): Parsed<WishDraft> {
@@ -526,6 +545,39 @@ object AiInput {
     /** 「日を探す」の条件（3.727.145）: [staff] を [days] の中で [exclude] 以外にできる日を探す。 */
     data class DayQuery(val label: String, val staff: List<Int>, val days: IntRange, val exclude: Set<Int>)
 
+    /**
+     * 日の言い方を AI に渡す前に日付へ（3.727.153、音声の検証で AI が日付にできなかった言い方）: 言い直し（「12日、いや13日」「6日じゃなくて7日」→ 後の日）、
+     * 呼び名（クリスマスイブ・クリスマス・大晦日・元日・月末・月初め）、「第N週のX曜日」→ その日、[expandRanges] なら「3日から5日まで」→「3日、4日、5日」。
+     * 最後に [resolveWeeks]。期間に無い日は置き換えない。
+     */
+    fun resolveDays(st: MagiState, text: String, expandRanges: Boolean = false): String {
+        val start = runCatching { java.time.LocalDate.parse(st.startDate) }.getOrNull() ?: return text
+        val days = (0 until st.dayCount).map { start.plusDays(it.toLong()) }
+        val oneMonth = days.all { it.monthValue == start.monthValue }
+        fun label(j: Int) = if (oneMonth) "${days[j].dayOfMonth}日" else DayText.short(st.startDate, j).substringBefore('(')
+        fun at(month: Int?, day: Int) = days.indexOfFirst { it.dayOfMonth == day && (month == null || it.monthValue == month) }.takeIf { it >= 0 }
+        val kan = mapOf('一' to 1, '二' to 2, '三' to 3, '四' to 4, '五' to 5, '六' to 6)
+        var s = text.map { if (it in '０'..'９') '0' + (it - '０') else it }.joinToString("")
+        s = s.replace(Regex("(\\d{1,2})日?\\s*[、,]?\\s*(?:いや|いえ|じゃなくて|ではなくて?|でなくて)\\s*(\\d{1,2})日"), "$2日")
+        val named = listOf("クリスマスイブ" to (12 to 24), "クリスマス・イブ" to (12 to 24), "クリスマス" to (12 to 25), "大晦日" to (12 to 31), "大みそか" to (12 to 31),
+            "おおみそか" to (12 to 31), "元日" to (1 to 1), "元旦" to (1 to 1))
+        for ((w, md) in named) at(md.first, md.second)?.let { j -> s = s.replace(w, label(j)) }
+        val lastOfMonth = days.indices.last { days[it].monthValue == start.monthValue }
+        s = s.replace(Regex("月末"), label(lastOfMonth)).replace(Regex("月初め|月はじめ|月初"), label(0))
+        val dow = mapOf('月' to 1, '火' to 2, '水' to 3, '木' to 4, '金' to 5, '土' to 6, '日' to 7)
+        s = Regex("第\\s*([1-6一二三四五六])\\s*週目?の?\\s*([月火水木金土日])曜日?").replace(s) { m ->
+            val n = kan[m.groupValues[1][0]] ?: m.groupValues[1].toInt()
+            days.indices.firstOrNull { weekOf(start, it) == n && days[it].dayOfWeek.value == dow[m.groupValues[2][0]] }?.let(::label) ?: m.value
+        }
+        // 「2週間に1回」の 2 は日数でない＝先に 14 日間へ（AI が 2 日と読み、文に 2 があるので照合も通っていた）
+        s = Regex("(?<!第)(\\d{1,2}|[一二三四五六])\\s*週間").replace(s) { m -> "${(kan[m.groupValues[1][0]] ?: m.groupValues[1].toInt()) * 7}日間" }
+        if (expandRanges) s = Regex("(\\d{1,2})日?\\s*(?:から|〜|~|～)\\s*(\\d{1,2})日(?:まで)?").replace(s) { m ->
+            val a = at(null, m.groupValues[1].toInt()); val b = at(null, m.groupValues[2].toInt())
+            if (a == null || b == null || b < a) m.value else (a..b).joinToString("、") { label(it) }
+        }
+        return resolveWeeks(st, s)
+    }
+
     /** 週の言い方は AI に数えさせず先に日付へ: 月曜始まり・1 日を含む週を第 1 週（「第三週」「第3週」→「12/15〜12/21」）。 */
     fun resolveWeeks(st: MagiState, text: String): String {
         val start = runCatching { java.time.LocalDate.parse(st.startDate) }.getOrNull() ?: return text
@@ -552,7 +604,7 @@ object AiInput {
         append("職員: ").append(st.staff.joinToString(", ") { it.name }).append('\n')
         append("シフト記号（名前）: ").append(st.shifts.joinToString(", ") { if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou }).append('\n')
         append("期間: ").append(st.startDate).append("〜").append(st.endDate).append('\n')
-        append("質問: ").append(resolveWeeks(st, text).take(MAX_INPUT_CHARS)).append('\n')
+        append("質問: ").append(resolveDays(st, text).take(MAX_INPUT_CHARS)).append('\n')
     }
 
     /** グループの照合: 名前 → 記号（全角・半角を寄せて）。 */
