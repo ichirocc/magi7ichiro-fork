@@ -938,11 +938,11 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 initialStaff = deepLinkWishStaff.takeIf { it >= 0 }, initialDay = deepLinkDay.takeIf { it >= 0 && deepLinkWishStaff >= 0 },
                                 onInitialConsumed = { deepLinkWishStaff = -1; deepLinkDay = -1 })
                             AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadWishes(it) }, reparse = { l -> vm.state?.let { AiInput.parseWishes(it, l) } },
+                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseWishes(it, l, AiInput.Heard(it, h, check = false)) } },
                                 describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
                                 apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                             AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadQuery(it) }, reparse = { l -> vm.state?.let { AiInput.parseQuery(it, l) } },
+                                read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseQuery(it, l, AiInput.Heard(it, h, check = false)) } },
                                 find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                             ws1View?.let { NeedCalendarCard(ui, it, conditionsView, onEditEvent, scrollKey = needScrollKey,
                                 shiftSel = needNow.index, onShiftSel = { s -> needPick = pickAt(needPick, ui.shiftSymbols, period, s) },
@@ -1009,7 +1009,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     ConstraintsCard(ui, constraintsView, onEvent, title = "",
                                         keys = setOf("cons1", "consGap", "cons2", "cons3", "cons3n", "cons3m", "cons3mn", "cons3w"))
                                     AiTextInputRow(AI_RULE_BUTTON, AI_RULE_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                        read = { vm.aiReadRules(it) }, reparse = { l -> vm.state?.let { AiInput.parseRules(it, l) } },
+                                        read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseRules(it, l, AiInput.Heard(it, h, check = false)) } },
                                         describe = { r -> vm.state?.let { st -> AiInput.describe(st, r) } ?: r.line },
                                         apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                                 }
@@ -1018,14 +1018,15 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     }
                 }
                 3 -> {
-                    // [3.471.0/分析タブ再構築] 旧構成は「一般/プロ」「一覧/日別・人別/内訳」「全部/不足/過剰/窓」
-                    //   「族チップ6種」の**4層の切り替え**を積んだうえで 0 件の項目まで並べており、縦が極端に
-                    //   伸びていた。切り替えを全部やめて上から下へ流れる1画面（AnalysisTriageCard）に統一する。
-                    //   分類は族の名前でなく「データを直さない限り消えるか」＝既存の診断（settingIssues /
-                    //   forbiddenDiag / c1Plateau / coverageDiag）の結論に従う（族で「手動修正は不要」と
-                    //   断定すると 3.263.0 / 3.322.0 / 3.344.0 で直した楽観バイアスが戻る）。
-                    //   一般/プロ トグルは設定タブ→外観に、族フィルタは勤務表タブに残す＝他タブの機能は壊さない。
-                    AnalysisTriageCard(
+                    // [3.727.152] ①何が起きているか → ②なぜ起きているか → ③どう直すか の 3 段（利用者「段階の流れに作り直す」）。
+                    //   分類は族の名前でなく診断の結論（[analysisTriage]）。一般/プロ トグルは設定タブ→外観に、族フィルタは勤務表タブに残す。
+                    val guideView = remember(ui.checkRev, ui.hasResult, ui.running) { if (ui.hasResult && !ui.running) vm.guideView() else null }
+                    AnalysisStage(1, STAGE_WHAT, STAGE_WHAT_LEAD)
+                    AnalysisStateCard(ui, summary = analysis)
+                    // [プロ編集] プロ表示（設定タブ→外観で切替）のときだけ数値診断（V6 1ヶ月俯瞰・生指標）を出す。
+                    if (proMode) V6DashboardCard(ui.v6, ui.breakdown)
+                    AnalysisStage(2, STAGE_WHY, STAGE_WHY_LEAD)
+                    AnalysisCauseCard(
                         ui,
                         onFocusStaff = { vm.findFixSuggestions(it) },
                         onGoEdit = { kind -> editReturn = EditReturn("問題の一覧", EditReturn.ANALYSIS); goEditForIssue(kind) },
@@ -1033,14 +1034,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         onShowDay = { j -> focusCell = -1 to j; tab = 1 },
                         onFixWish = { s, d -> openEditLandingFrom(EditLanding(0, null, wishStaff = s, day = d), EditReturn("問題の一覧", EditReturn.ANALYSIS)) },
                         onFixNeed = { k, d -> openEditLandingFrom(EditLanding(0, null, needShift = k, day = d), EditReturn("問題の一覧", EditReturn.ANALYSIS)) },
-                        summary = analysis,
                     )
                     HardCauseCard(ui)
-                    // [プロ編集] プロ表示（設定タブ→外観で切替）のときだけ数値診断（V6 1ヶ月俯瞰・生指標）を出す。
-                    if (proMode) V6DashboardCard(ui.v6, ui.breakdown)
-                    FixSuggestionCard(ui, onSearch = { vm.findFixSuggestions(null) }, onApply = { vm.previewFixSuggestion(it, globalPolish = true) }, proMode = proMode,
-                        onConsult = { vm.addConsult(consultFix(it)) }, onCancelConsult = { vm.cancelConsult(it) })
-                    val guideView = remember(ui.checkRev, ui.hasResult, ui.running) { if (ui.hasResult && !ui.running) vm.guideView() else null }
+                    OversightCard(guideView)
+                    AnalysisStage(3, STAGE_HOW, STAGE_HOW_LEAD)
                     AiGuideCard(guideView, enabled = !ui.running, ask = { vm.aiGuide(it) }, go = { a ->
                         when (a) {
                             AiInput.NextAction.FindFix -> vm.findFixSuggestions(null)
@@ -1050,6 +1047,8 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                             AiInput.NextAction.ViewTable -> tab = 1
                         }
                     })
+                    FixSuggestionCard(ui, onSearch = { vm.findFixSuggestions(null) }, onApply = { vm.previewFixSuggestion(it, globalPolish = true) }, proMode = proMode,
+                        onConsult = { vm.addConsult(consultFix(it)) }, onCancelConsult = { vm.cancelConsult(it) })
                 }
                 else -> {
                     // 作成の時間は設定タブの先頭（再作成の前にいちばん触る設定）。

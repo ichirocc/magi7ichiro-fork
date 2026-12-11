@@ -90,7 +90,7 @@ class AiInputTest {
     @Test fun missingFieldsAreAskedOneByOneUntilTheLineParses() {
         // 日が ? → 日にちの数（12 月の中なので 1〜31）→ シフトが欠けた行 → シフトの札
         var r = AiInput.parseWishes(st, "山本|?|休").rejected.single()
-        assertEquals(AiInput.Ask(1, "何日ですか？", AiInput.AskType.NUMBER, min = 1, max = 31), r.ask)
+        assertEquals(AiInput.Ask(1, "何日ですか？", AiInput.AskType.NUMBER, min = 1, max = 31, unit = "日"), r.ask)
         assertEquals(listOf(2), AiInput.parseWishes(st, AiInput.fill(r, "3")).items.map { it.day })
         r = AiInput.parseWishes(st, "佐藤|5").rejected.single()   // 佐藤は 2 人＝職員を聞く。佐藤の 2 人が先に並ぶ
         assertEquals(0 to AiInput.AskType.CHOICE, r.ask!!.slot to r.ask!!.type)
@@ -110,7 +110,7 @@ class AiInputTest {
         val (kind, seq, period, range, free) = p.rejected
         assertEquals(listOf("禁止", "期間", "回数", "以外"), kind.ask!!.options.map { it.value })
         assertEquals(2 to AiInput.AskType.CHOICE, seq.ask!!.slot to seq.ask!!.type)
-        assertEquals(AiInput.Ask(3, "7 日の中に 休 を何回以上？", AiInput.AskType.NUMBER, min = 1, max = 7), period.ask)
+        assertEquals(AiInput.Ask(3, "7 日の中に 休 を何回以上？", AiInput.AskType.NUMBER, min = 1, max = 7, unit = "回"), period.ask)
         assertEquals(4 to 31, range.ask!!.slot to range.ask!!.max)
         assertEquals(listOf("毎週", "第1週", "第2週", "第3週", "第4週", "第5週"), free.ask!!.options.map { it.value })
         assertEquals(AiInput.RuleDraft.Forbidden(listOf("Dﾃ", "Aｱ"), "禁止|Dテ|Aｱ"), AiInput.parseRules(st, AiInput.fill(seq, "Aｱ")).items.single())
@@ -233,5 +233,44 @@ class AiInputTest {
         assertTrue(s.startsWith("状態: 10名"))
         assertTrue(!s.contains("V6Port"))
         assertTrue(s.length <= AiInput.MAX_LOG_CHARS)
+    }
+
+    @Test fun valuesNotInTheSpokenTextAreAskedBackNotTrusted() {
+        // 職員の抜けを AI が全員ぶん並べた: 1 問にまとめて職員を聞く（文に名前が無いので札は名簿の順）
+        val all = "佐藤 直美|12|休\n山本昌幸|12|休\n佐藤 花子|12|休"
+        var p = AiInput.parseWishes(st, all, AiInput.Heard(st, "12日は休みでお願いします"))
+        assertTrue(p.items.isEmpty())
+        val r = p.rejected.single()
+        assertEquals(0, r.ask!!.slot); assertEquals("職員が文にありません", r.reason)
+        // 名前のある人の行だけ通し、同じ日・シフトに並べた他の人は聞かずに捨てる
+        p = AiInput.parseWishes(st, all, AiInput.Heard(st, "山本さんは12日に休み"))
+        assertEquals(listOf(1), p.items.map { it.staff })
+        assertTrue(p.rejected.all { it.ask == null } && p.rejected.size == 2)
+        // 日を作った: 日を聞く。文に出た数（漢数字も）を札に
+        val day = AiInput.parseWishes(st, "山本|12|休", AiInput.Heard(st, "山本さんは三日か4日に休み")).rejected.single().ask!!
+        assertEquals(1, day.slot); assertEquals(listOf("3日", "4日"), day.options.map { it.label })
+        // 答えを入れた行は文と照らさない（答えは文に無くてよい）
+        val filled = AiInput.parseWishes(st, AiInput.fill(r, "佐藤 花子"), AiInput.Heard(st, "12日は休みでお願いします", check = false))
+        assertEquals(listOf(Triple(2, 11, 0)), filled.items.map { Triple(it.staff, it.day, it.shift) })
+    }
+
+    @Test fun ruleAndQueryFieldsAreCheckedAgainstTheText() {
+        // 回数を作った: 空欄に戻して上限を聞く
+        val range = AiInput.parseRules(st, "回数|山本|Dﾃ|2|5", AiInput.Heard(st, "山本さんの夜勤は多くても")).rejected.single()
+        assertEquals(4, range.ask!!.slot)
+        // シフトを作った: 聞き返し、文に出たシフト（夜勤）を札の先頭に
+        val seq = AiInput.parseRules(st, "禁止|Dﾃ|Aｱ", AiInput.Heard(st, "夜勤のあとはだめ")).rejected.single()
+        assertEquals(2, seq.ask!!.slot); assertEquals("シフトが文にありません", seq.reason)
+        assertEquals("Dﾃ", seq.ask!!.options.first().value); assertEquals(1, seq.ask!!.lead)
+        // 文にある値はそのまま通る（2週間＝14日、異体字・敬称つきの名前）
+        assertEquals(1, AiInput.parseRules(st, "期間|14|休|4", AiInput.Heard(st, "2週間の中に休みを4回以上")).items.size)
+        // 対象を作った: 対象を聞く
+        val q = AiInput.parseQuery(st, "探す|全員|12/14|12/20|", AiInput.Heard(st, "14日から20日に空いている日")).rejected.single()
+        assertEquals(1, q.ask!!.slot)
+    }
+
+    @Test fun spokenNumbersAndVariantKanjiAreRecognised() {
+        assertTrue(AiInput.numbersIn("十二日と二十四日、2週間、三十日").containsAll(listOf(12, 24, 2, 14, 30)))
+        assertEquals(AiInput.fold("福澤俊陽"), AiInput.fold("福沢俊陽"))
     }
 }

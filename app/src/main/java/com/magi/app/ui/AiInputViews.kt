@@ -51,6 +51,9 @@ internal const val AI_RULE_BUTTON = "言葉でルールを入れる（端末内 
 internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない。7日の中に休みを2回以上。古泉さんの Dﾃ は月2〜4回。第3週は柳グループの全員に有・休・Dﾃ以外を1日以上"
 internal const val AI_VOICE_BUTTON = "声で入れる"
 internal const val AI_VOICE_UNAVAILABLE = "この端末では音声入力を使えません"
+internal const val AI_HEARD = "聞き取った文"
+internal const val AI_NEAR = "文に出てきた候補"
+internal const val AI_OTHERS = "ほか"
 internal const val AI_ASK_BUTTON = "言葉で日を探す（端末内 AI）"
 internal const val AI_ASK_HINT = "例: 第三週で柳グループの職員が 有・休・Dﾃ 以外にできる日"
 internal const val AI_ASK_NOTE = "端末内の AI が質問を条件に直し、MAGI が勤務表を調べて答えます（勤務表は変えません）。週は月曜始まりで、1 日を含む週が第 1 週です"
@@ -65,7 +68,7 @@ internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取りま
 @Composable
 internal fun <T> AiTextInputRow(
     button: String, hint: String, enabled: Boolean,
-    read: suspend (String) -> AiRead<T>, reparse: (String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
+    read: suspend (String) -> AiRead<T>, reparse: (String, String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
     vocabulary: () -> List<String> = { emptyList() },
 ) {
     var open by remember { mutableStateOf(false) }
@@ -76,6 +79,7 @@ internal fun <T> AiTextInputRow(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var read0 by remember { mutableStateOf(false) }
+    var heard by remember { mutableStateOf("") }   // 読み取りに渡した文（聞き返しの間に欄を書き換えても、照らすのはこの文）
     val items = remember { mutableStateListOf<T>() }
     val picked = remember { mutableStateListOf<Boolean>() }
     val pending = remember { mutableStateListOf<AiInput.Rejected>() }
@@ -99,7 +103,7 @@ internal fun <T> AiTextInputRow(
                 OutlinedButton(onClick = listen, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AI_VOICE_BUTTON) }
                 OutlinedButton(
                     onClick = {
-                        busy = true; error = null; read0 = false
+                        busy = true; error = null; read0 = false; heard = text
                         items.clear(); picked.clear(); pending.clear(); dropped.clear()
                         scope.launch {
                             val r = read(text)
@@ -116,8 +120,8 @@ internal fun <T> AiTextInputRow(
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending.firstOrNull()?.let { r ->
-                    AiFollowUp(r, left = pending.size,
-                        onAnswer = { v -> pending.removeAt(0); reparse(AiInput.fill(r, v))?.let { take(it, front = true) } },
+                    AiFollowUp(r, left = pending.size, heard = heard,
+                        onAnswer = { v -> pending.removeAt(0); reparse(AiInput.fill(r, v), heard)?.let { take(it, front = true) } },
                         onDrop = { pending.removeAt(0); dropped += r })
                 }
                 if (read0) {
@@ -146,43 +150,53 @@ internal fun <T> AiTextInputRow(
     )
 }
 
-/** 聞き返しの 1 問（3.727.147）: 読めなかった理由と問い、札（1 つ／複数）か数の欄、［この行は捨てる］。AI は呼び直さない。 */
+/**
+ * 聞き返しの 1 問（3.727.147）: 読めなかった理由と問い、札（1 つ／複数）か数の欄、［この行は捨てる］。AI は呼び直さない。
+ * 思考誘導（3.727.151）: 聞き取った文をそのまま見せ、文に近い札を「文に出てきた候補」として先に、残りを「ほか」に分ける。数の問いは文に出た数を札に。
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiFollowUp(r: AiInput.Rejected, left: Int, onAnswer: (String) -> Unit, onDrop: () -> Unit) {
+internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, onAnswer: (String) -> Unit, onDrop: () -> Unit) {
     val ask = r.ask ?: return
     val cs = MaterialTheme.colorScheme
+    @Composable fun chips(options: List<AiInput.Option>, selected: (AiInput.Option) -> Boolean, onClick: (AiInput.Option) -> Unit) =
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { o -> FilterChip(shape = MagiCorners.capsule, selected = selected(o), onClick = { onClick(o) }, label = { Text(o.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
+        }
     Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (left > 1) "確かめたいことがあります（あと $left 件）" else "確かめたいことがあります",
                 style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            Text("読み取り: ${r.line.replace("|", "｜")}　${r.reason}", style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+            if (heard.isNotBlank()) Text("$AI_HEARD「${heard.trim().take(80)}${if (heard.trim().length > 80) "…" else ""}」", style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
+            Text("${r.reason}（読み取り: ${r.line.replace("|", "｜")}）", style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer)
             Text(ask.question, style = MaterialTheme.typography.bodyMedium)
             // 問いが変わったら入力を空に戻す（同じ欄でも別の行なら別の問い）
             var number by remember(r) { mutableStateOf("") }
             val multi = remember(r) { mutableStateListOf<String>() }
-            when (ask.type) {
-                AiInput.AskType.CHOICE -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ask.options.forEach { o ->
-                        FilterChip(shape = MagiCorners.capsule, selected = false, onClick = { onAnswer(o.value) },
-                            label = { Text(o.label) }, modifier = Modifier.heightIn(min = 48.dp))
-                    }
+            val near = ask.options.take(ask.lead); val rest = ask.options.drop(ask.lead)
+            @Composable fun split(selected: (AiInput.Option) -> Boolean, onClick: (AiInput.Option) -> Unit) {
+                if (near.isNotEmpty()) {
+                    Text(AI_NEAR, style = MaterialTheme.typography.labelMedium, color = cs.onSecondaryContainer)
+                    chips(near, selected, onClick)
+                    if (rest.isNotEmpty()) Text(AI_OTHERS, style = MaterialTheme.typography.labelMedium, color = cs.onSecondaryContainer)
                 }
+                if (rest.isNotEmpty()) chips(rest, selected, onClick)
+            }
+            when (ask.type) {
+                AiInput.AskType.CHOICE -> split({ false }) { onAnswer(it.value) }
                 AiInput.AskType.MULTI -> {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ask.options.forEach { o ->
-                            val on = o.value in multi
-                            FilterChip(shape = MagiCorners.capsule, selected = on, onClick = { if (on) multi.remove(o.value) else multi.add(o.value) },
-                                label = { Text(o.label) }, modifier = Modifier.heightIn(min = 48.dp))
-                        }
-                    }
+                    split({ it.value in multi }) { o -> if (o.value in multi) multi.remove(o.value) else multi.add(o.value) }
                     OutlinedButton(onClick = { onAnswer(multi.joinToString("、")) }, enabled = multi.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (multi.isEmpty()) "選んでください" else "${multi.size}つで決める") }
                 }
                 AiInput.AskType.NUMBER -> {
+                    if (ask.options.isNotEmpty()) {
+                        Text(AI_NEAR, style = MaterialTheme.typography.labelMedium, color = cs.onSecondaryContainer)
+                        chips(ask.options, { false }) { onAnswer(it.value) }
+                    }
                     val n = number.toIntOrNull()?.takeIf { it in ask.min..ask.max }
                     OutlinedTextField(value = number, onValueChange = { v -> number = v.filter { it.isDigit() }.take(3) }, singleLine = true,
-                        placeholder = { Text("${ask.min}〜${ask.max}") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        placeholder = { Text("${ask.min}〜${ask.max}${ask.unit}") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = number.isNotEmpty() && n == null, modifier = Modifier.fillMaxWidth())
                     OutlinedButton(onClick = { n?.let { onAnswer(it.toString()) } }, enabled = n != null,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("次へ") }
@@ -226,7 +240,7 @@ internal fun rememberVoiceInput(vocabulary: () -> List<String>, onText: (String)
 @Composable
 internal fun AiAskRow(
     button: String, hint: String, enabled: Boolean,
-    read: suspend (String) -> AiRead<AiInput.DayQuery>, reparse: (String) -> AiInput.Parsed<AiInput.DayQuery>?,
+    read: suspend (String) -> AiRead<AiInput.DayQuery>, reparse: (String, String) -> AiInput.Parsed<AiInput.DayQuery>?,
     find: suspend (AiInput.DayQuery) -> String, vocabulary: () -> List<String>,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -238,6 +252,7 @@ internal fun AiAskRow(
     var error by remember { mutableStateOf<String?>(null) }
     var answer by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<AiInput.Rejected?>(null) }
+    var heard by remember { mutableStateOf("") }
     fun take(p: AiInput.Parsed<AiInput.DayQuery>?) {
         val q = p?.items?.firstOrNull()
         val r = p?.rejected?.firstOrNull()
@@ -258,7 +273,7 @@ internal fun AiAskRow(
                 OutlinedButton(onClick = listen, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AI_VOICE_BUTTON) }
                 OutlinedButton(
                     onClick = {
-                        busy = true; error = null; answer = null; pending = null
+                        busy = true; error = null; answer = null; pending = null; heard = text
                         scope.launch { val r = read(text); error = r.error; busy = false; take(r.parsed) }
                     },
                     enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -268,8 +283,8 @@ internal fun AiAskRow(
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending?.let { r ->
-                    AiFollowUp(r, left = 1,
-                        onAnswer = { v -> pending = null; take(reparse(AiInput.fill(r, v))) },
+                    AiFollowUp(r, left = 1, heard = heard,
+                        onAnswer = { v -> pending = null; take(reparse(AiInput.fill(r, v), heard)) },
                         onDrop = { pending = null })
                 }
                 answer?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -289,7 +304,7 @@ internal const val GUIDE_OTHERS = "ほかの候補"
 /**
  * 分析タブの思考誘導（3.727.150。3.727.147 で設定から移した AI による分析を置き換え）: 次の一手 1 つを見出しと理由で示し、
  * その行き先へ飛ぶボタンを 1 つ。候補は MAGI が作る（[AiInput.nextSteps]）。AI は候補から選んで理由を言うだけで、使えない端末では MAGI の順の先頭。
- * 下に見落としやすい点（計算だけ）。[view] が null＝勤務表が無い。
+ * [view] が null＝勤務表が無い。見落としやすい点は②の段の [OversightCard]（3.727.152）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -319,9 +334,6 @@ internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiG
                     others.forEach { o -> OutlinedButton(onClick = { go(o.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(o.label) } }
                 }
             }
-            Text(OVERSIGHT_HEADING, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
-            if (view.oversight.isEmpty()) Text(OVERSIGHT_NONE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            view.oversight.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
             Text(GUIDE_AI_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             OutlinedButton(
                 onClick = { busy = true; error = null; scope.launch { val (g, e) = ask(view); guide = g ?: guide; error = e; busy = false } },
@@ -331,6 +343,20 @@ internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiG
                 Text(if (busy) "AI が考えています…" else GUIDE_AI_BUTTON)
             }
             error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+/** 人が見落としやすい点（決まりの外の偏り、[com.magi.app.v6.OversightCheck]、計算だけ）。分析タブ②の段（3.727.152）。 */
+@Composable
+internal fun OversightCard(view: AiGuideView?) {
+    if (view == null) return
+    val cs = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileTitle(OVERSIGHT_HEADING)
+            if (view.oversight.isEmpty()) Text(OVERSIGHT_NONE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            view.oversight.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

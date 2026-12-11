@@ -30,20 +30,20 @@ private suspend fun MagiViewModel.aiRun(prompt: String): Pair<String?, String?> 
 suspend fun MagiViewModel.aiReadWishes(text: String): AiRead<AiInput.WishDraft> {
     val st = state ?: return AiRead(null, AI_FAILED)
     val (out, err) = aiRun(AiInput.wishPrompt(st, text))
-    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseWishes(st, out), null)
+    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseWishes(st, out, AiInput.Heard(st, text)), null)
 }
 
 suspend fun MagiViewModel.aiReadRules(text: String): AiRead<AiInput.RuleDraft> {
     val st = state ?: return AiRead(null, AI_FAILED)
     val (out, err) = aiRun(AiInput.rulePrompt(st, text))
-    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseRules(st, out), null)
+    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseRules(st, out, AiInput.Heard(st, text)), null)
 }
 
 /** 言葉の質問を「日を探す」の条件に読む（3.727.145）。読めない欄は [AiInput.Rejected.ask] で聞き返す（3.727.147）。 */
 suspend fun MagiViewModel.aiReadQuery(text: String): AiRead<AiInput.DayQuery> {
     val st = state ?: return AiRead(null, AI_FAILED)
     val (out, err) = aiRun(AiInput.queryPrompt(st, text))
-    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseQuery(st, out), null)
+    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseQuery(st, out, AiInput.Heard(st, text)), null)
 }
 
 /** 条件 [q] で、指定の人たちを指定シフト以外にできる日を探して文で返す（読むだけ）。探すのは [com.magi.app.v6.DayFinder]。 */
