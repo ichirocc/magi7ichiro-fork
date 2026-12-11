@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +53,8 @@ internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない�
 internal const val AI_VOICE_BUTTON = "声で入れる"
 internal const val AI_VOICE_UNAVAILABLE = "この端末では音声入力を使えません"
 internal const val AI_HEARD = "聞き取った文"
+internal const val AI_EDIT = "直す"
+internal const val AI_EDIT_WHICH = "どこを直しますか？"
 internal const val AI_NEAR = "文に出てきた候補"
 internal const val AI_OTHERS = "ほか"
 internal const val AI_ASK_BUTTON = "言葉で日を探す（端末内 AI）"
@@ -64,12 +67,15 @@ internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取りま
  * 文を端末内の AI で読み取り、確認してから登録する共通の画面（3.727.141）。[read] が返した候補を選んで [apply] する。
  * 読み取れなかった行のうち聞き返せるものは 1 問ずつ聞き、答えを入れた行を [reparse] へ通し直す（3.727.147）。
  * 聞き返せない行・捨てた行は理由つきで下に出す（AI の出力は信用しない＝登録されるのは照合を通った行だけ）。
+ * 読み取った行は［直す］で欄を選び、聞き返しと同じ札・数で手で直せる（[edits]、3.727.154）。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> AiTextInputRow(
     button: String, hint: String, enabled: Boolean,
     read: suspend (String) -> AiRead<T>, reparse: (String, String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
     vocabulary: () -> List<String> = { emptyList() },
+    edits: (T) -> List<AiInput.Edit> = { emptyList() },
 ) {
     var open by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(button) }
@@ -84,6 +90,9 @@ internal fun <T> AiTextInputRow(
     val picked = remember { mutableStateListOf<Boolean>() }
     val pending = remember { mutableStateListOf<AiInput.Rejected>() }
     val dropped = remember { mutableStateListOf<AiInput.Rejected>() }
+    // 手で直している行（3.727.154）: 問い → 元の行。答えが通ったら元の行と置き換え、捨てたら元の行を残す
+    val replacing = remember { mutableStateMapOf<AiInput.Rejected, T>() }
+    var editing by remember { mutableStateOf(-1) }
     fun take(p: AiInput.Parsed<T>, front: Boolean) {
         p.items.forEach { items += it; picked += true }
         val (ask, no) = p.rejected.partition { it.ask != null }
@@ -121,8 +130,17 @@ internal fun <T> AiTextInputRow(
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending.firstOrNull()?.let { r ->
                     AiFollowUp(r, left = pending.size, heard = heard,
-                        onAnswer = { v -> pending.removeAt(0); reparse(AiInput.fill(r, v), heard)?.let { take(it, front = true) } },
-                        onDrop = { pending.removeAt(0); dropped += r })
+                        onAnswer = { v ->
+                            pending.removeAt(0)
+                            val p = reparse(AiInput.fill(r, v), heard)
+                            replacing.remove(r)?.let { old ->
+                                // 通れば元の行と置き換え、まだ問いが続くなら次の問いへ引き継ぐ
+                                if (p != null && p.items.isNotEmpty()) items.indexOf(old).takeIf { it >= 0 }?.let { items.removeAt(it); picked.removeAt(it) }
+                                else p?.rejected?.firstOrNull { it.ask != null }?.let { replacing[it] = old }
+                            }
+                            p?.let { take(it, front = true) }
+                        },
+                        onDrop = { pending.removeAt(0); if (replacing.remove(r) == null) dropped += r })
                 }
                 if (read0) {
                     items.forEachIndexed { n, item ->
@@ -132,7 +150,18 @@ internal fun <T> AiTextInputRow(
                                 .toggleable(value = picked.getOrElse(n) { false }, role = Role.Checkbox, onValueChange = { picked[n] = it }),
                         ) {
                             Checkbox(checked = picked.getOrElse(n) { false }, onCheckedChange = null)
-                            Text(describe(item), style = MaterialTheme.typography.bodyMedium)
+                            Text(describe(item), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            val fields = edits(item)
+                            if (fields.isNotEmpty()) TextButton(onClick = { editing = if (editing == n) -1 else n }, modifier = Modifier.heightIn(min = 48.dp)) { Text(AI_EDIT) }
+                        }
+                        if (editing == n) {
+                            Text(AI_EDIT_WHICH, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                edits(item).forEach { e ->
+                                    FilterChip(shape = MagiCorners.capsule, selected = false, modifier = Modifier.heightIn(min = 48.dp), label = { Text(e.label) },
+                                        onClick = { editing = -1; replacing[e.r] = item; pending.add(0, e.r) })
+                                }
+                            }
                         }
                     }
                     if (dropped.isNotEmpty()) {

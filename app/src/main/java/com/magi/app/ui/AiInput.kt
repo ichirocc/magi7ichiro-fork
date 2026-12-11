@@ -353,6 +353,9 @@ object AiInput {
         private val resolved = resolveDays(st, text, expandRanges = true)
         private val t = fold(text + " " + resolved)
         private val periodText = normalizePeriod(text)
+        /** 「12日と13日」「3日、4日、5日」のように並べた日の組（[resolveDays] の後の文から）。 */
+        val dayLists: List<List<Int>> = Regex("\\d{1,2}日(?:\\s*(?:と|、|,|・|や)\\s*\\d{1,2}日)+").findAll(resolved)
+            .map { m -> Regex("(\\d{1,2})日").findAll(m.value).map { it.groupValues[1].toInt() }.toList() }.toList()
         /** 言い直す前の日（「12日、いや13日」の 12）は数えない＝[resolveDays] の後の文だけから拾う。 */
         val numbers: Set<Int> = numbersIn(resolved)
         fun has(word: String): Boolean = fold(word).let { it.isNotEmpty() && t.contains(it) }
@@ -429,7 +432,54 @@ object AiInput {
             if (!seen.add(i to j)) { bad += Rejected(line, "同じ人・同じ日の希望が重なっています"); continue }
             ok += WishDraft(i, j, k, line)
         }
+        if (heard != null && heard.check) ok += siblingDays(st, ok, heard)
         return Parsed(ok, bad.map { guide(it, heard) })
+    }
+
+    /**
+     * 「12日と13日に休み」のように日を並べた文で、AI が最初の日だけを書いたとき（3.727.154、音声検証の複数件の取りこぼし）:
+     * 並びの中の日を 1 つでも読めた人・シフトで、残りの日も足す（文に並んだ日だけ。足した行も確認の一覧でチェックつきで見せる）。
+     */
+    private fun siblingDays(st: MagiState, ok: List<WishDraft>, heard: Heard): List<WishDraft> {
+        val have = ok.map { it.staff to it.day }.toHashSet()
+        val out = ArrayList<WishDraft>()
+        for (group in heard.dayLists) {
+            val js = group.mapNotNull { d -> matchDay(st, "$d") }
+            for (w in ok.filter { it.day in js }.distinctBy { it.staff to it.shift }) {
+                for (j in js) if (have.add(w.staff to j)) out += WishDraft(w.staff, j, w.shift, "${st.staff[w.staff].name}|${j + 1}|${st.shifts[w.shift].kigou}（文から補った日）")
+            }
+        }
+        return out
+    }
+
+    /**
+     * AI がルールの種類や欄の位置を取り違えた行を、欄の中身から直す（3.727.154、音声検証で見つかった形）。
+     * 「期間」なのに: 「以外」の欄かグループ名がある→以外／日数の欄がシフト→日数を「?」にして右へずらす／日数の欄が数でもシフトでもない→回数（職員名）。
+     * 「以外」の欄が 4 つでシフトの欄が数だけ→最低日数とみなしシフトを「?」に。直せなければそのまま（従来の聞き返しへ）。
+     */
+    internal fun repairRule(st: MagiState, c: List<String>): List<String> {
+        when (c.getOrNull(0)) {
+            "期間" -> {
+                val c1 = c.getOrElse(1) { "" }
+                if (c.any { it == "以外" } || matchGroup(st, c1) != null) {
+                    val rest = c.drop(1).filter { it.isNotEmpty() && it != "以外" }
+                    val min = rest.lastOrNull { v -> v.all { it.isDigit() } } ?: "?"
+                    val g = rest.firstOrNull { matchGroup(st, it) != null } ?: "?"
+                    val period = rest.firstOrNull { it != g && matchShift(st, it) == null && it != min } ?: "?"
+                    val shifts = rest.filter { matchShift(st, it) != null }
+                    return listOf("以外", g, period, shifts.joinToString("、").ifEmpty { "?" }, min)
+                }
+                if (c1.isNotEmpty() && !c1.any { it.isDigit() }) {
+                    if (matchShift(st, c1) != null) return listOf("期間", "?") + c.drop(1)
+                    // 職員の回数を「期間」で書いた: 「2から5」は下限と上限、数 1 つはどちらか分からない＝空欄で聞く
+                    val range = c.drop(3).joinToString("|")
+                    val m = Regex("(\\d+)\\s*(?:から|〜|~|-)\\s*(\\d+)").find(range)
+                    return listOf("回数", c1, c.getOrElse(2) { "?" }, m?.groupValues?.get(1).orEmpty(), m?.groupValues?.get(2).orEmpty())
+                }
+            }
+            "以外" -> if (c.size == 4 && c[3].all { it.isDigit() } && c[3].isNotEmpty()) return listOf("以外", c[1], c[2], "?", c[3])
+        }
+        return c
     }
 
     /** ルールの各欄を文と照らす（種類の欄は形なので照らさない）。 */
@@ -460,7 +510,7 @@ object AiInput {
         val ok = ArrayList<RuleDraft>(); val bad = ArrayList<Rejected>()
         val asked = HashSet<String>()
         for (line0 in aiOutput.lines().map { it.trim() }.filter { it.isNotEmpty() }) {
-            val raw = cells(line0) ?: continue
+            val raw = cells(line0)?.let { repairRule(st, it) } ?: continue
             val c0 = groundRule(st, raw, heard)
             val line = if (c0 == raw) line0 else c0.joinToString("|")
             if (c0 != raw && !asked.add(line)) continue
@@ -645,6 +695,35 @@ object AiInput {
         if (to < from) return no("終了日が開始日より前です", dayAsk(st, 3, "いつまで探しますか？（${DayText.short(st.startDate, from)} 以降）"))
         val exIdx = splitShifts(c[4]).map { matchShift(st, it) ?: return no(missing("除くシフト", it), shiftsAsk(st, 4, "どのシフト以外にしたいですか？（複数可）")) }.toSet()
         return Parsed(listOf(DayQuery(label, staff, from..to, exIdx)), emptyList())
+    }
+
+    /** 読み取った行の 1 欄を手で直す入口（3.727.154）: [label] は札の文言（「職員」「日」…）、[r] はその欄の問いを持つ行。 */
+    data class Edit(val label: String, val r: Rejected)
+
+    private fun edit(label: String, cells: List<String>, ask: Ask) = Edit(label, Rejected(cells.joinToString("|"), "「$label」を直します", cells, ask))
+    private fun md(st: MagiState, j: Int) = DayText.short(st.startDate, j).substringBefore('(')
+
+    /** 希望 1 行の直せる欄（職員・日・シフト）。答えると同じ読み取りに通し直して、元の行と置き換える。 */
+    fun wishEdits(st: MagiState, w: WishDraft): List<Edit> {
+        val c = listOf(st.staff[w.staff].name, md(st, w.day), st.shifts[w.shift].kigou)
+        return listOf(edit("職員", c, staffAsk(st, 0, c[0])), edit("日", c, dayAsk(st, 1, "何日ですか？")), edit("シフト", c, shiftAsk(st, 2, "どのシフトですか？")))
+    }
+
+    /** ルール 1 行の直せる欄。 */
+    fun ruleEdits(st: MagiState, r: RuleDraft): List<Edit> = when (r) {
+        is RuleDraft.Forbidden -> { val c = listOf("禁止") + r.kigou; r.kigou.indices.map { i -> edit("${i + 1}日目", c, shiftAsk(st, i + 1, "並びの ${i + 1} 日目のシフトは？")) } }
+        is RuleDraft.Period -> { val c = listOf("期間", "${r.days}", r.kigou, "${r.min}"); listOf(
+            edit("日数", c, Ask(1, "何日の中で数えますか？", AskType.NUMBER, min = 1, max = st.dayCount, unit = "日")),
+            edit("シフト", c, shiftAsk(st, 2, "どのシフトを数えますか？")),
+            edit("最低回数", c, Ask(3, "${r.days} 日の中に何回以上？", AskType.NUMBER, min = 1, max = r.days, unit = "回"))) }
+        is RuleDraft.StaffRange -> { val c = listOf("回数", st.staff[r.staff].name, st.shifts[r.shift].kigou, r.lo, r.hi); listOf(
+            edit("職員", c, staffAsk(st, 1, c[1])), edit("シフト", c, shiftAsk(st, 2, "どのシフトの回数ですか？")),
+            edit("下限", c, Ask(3, "月に何回以上ですか？（下限）", AskType.NUMBER, min = 0, max = st.dayCount, unit = "回")),
+            edit("上限", c, Ask(4, "月に何回までですか？（上限）", AskType.NUMBER, min = 0, max = st.dayCount, unit = "回"))) }
+        is RuleDraft.FreeDay -> { val c = listOf("以外", st.groups[r.group].name, r.period, r.kigou.joinToString("、"), "${r.min}"); listOf(
+            edit("グループ", c, Ask(1, "どのグループですか？", AskType.CHOICE, st.groups.map { Option(it.name, it.name) })),
+            edit("期間", c, periodAsk(st, 2)), edit("シフト", c, shiftsAsk(st, 3, "どのシフト以外にしますか？（複数可）")),
+            edit("最低日数", c, Ask(4, "${r.period} ごとに何日以上？", AskType.NUMBER, min = 1, max = 31, unit = "日"))) }
     }
 
     /** 聞き返しの答え [value] を欄に入れた行（同じ読み取りへ通し直す）。 */

@@ -290,4 +290,31 @@ class AiInputTest {
         assertEquals(AiInput.RuleDraft.Forbidden(listOf("Dﾃ", "Aｱ"), "禁止|Dﾃ（夜勤）|Aｱ（3日の並びなら）"),
             AiInput.parseRules(st, "禁止|Dﾃ（夜勤）|Aｱ（3日の並びなら）").items.single())
     }
+
+    @Test fun listedDaysAndMisplacedRuleCellsAreRecovered() {
+        // AI が「12日と13日」の 12 日だけを書いた: 文に並んだ 13 日も同じ人・シフトで足す
+        val p = AiInput.parseWishes(st, "山本|12|休", AiInput.Heard(st, "山本さんは12日と13日に休み"))
+        assertEquals(listOf(11, 12), p.items.map { it.day })
+        // 回数の文を「期間」で書いた: 回数として読み直す（「2から5」は下限と上限）
+        assertEquals(AiInput.RuleDraft.StaffRange(1, 1, "2", "5", "期間|山本|夜勤|2から5"), AiInput.parseRules(st, "期間|山本|夜勤|2から5").items.single())
+        // 日数の欄にシフト: 日数を聞く
+        assertEquals(1, AiInput.parseRules(st, "期間|休み|2").rejected.single().ask!!.slot)
+        // 「以外」の行を「期間」で、シフトを 2 つの欄に分けて書いた
+        assertEquals(AiInput.RuleDraft.FreeDay(0, "第2週", listOf("Dﾃ", "Aｱ"), 3, "期間|G|第2週|夜勤|Aｱ|以外|3"),
+            AiInput.parseRules(st, "期間|G|第2週|夜勤|Aｱ|以外|3").items.single())
+        // 以外のシフトの欄に数: 最低日数とみなしシフトを聞く
+        assertEquals(3, AiInput.parseRules(st, "以外|G|毎週|2").rejected.single().ask!!.slot)
+    }
+
+    @Test fun readItemsCanBeEditedFieldByField() {
+        val w = AiInput.parseWishes(st, "山本|12|休").items.single()
+        val e = AiInput.wishEdits(st, w)
+        assertEquals(listOf("職員", "日", "シフト"), e.map { it.label })
+        val fixed = AiInput.parseWishes(st, AiInput.fill(e[1].r, "15")).items.single()
+        assertEquals(Triple(1, 14, 0), Triple(fixed.staff, fixed.day, fixed.shift))
+        val r = AiInput.parseRules(st, "期間|7|休|2").items.single()
+        val re = AiInput.ruleEdits(st, r)
+        assertEquals(listOf("日数", "シフト", "最低回数"), re.map { it.label })
+        assertEquals(AiInput.RuleDraft.Period(14, "休", 2, "期間|14|休|2"), AiInput.parseRules(st, AiInput.fill(re[0].r, "14")).items.single())
+    }
 }
