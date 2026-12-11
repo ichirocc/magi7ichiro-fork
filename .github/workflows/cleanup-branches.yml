@@ -6,6 +6,7 @@ name: Cleanup Branches
 #   (b) マージ済み PR の head と今の先頭が同じ（squash マージ後に何も足していない）
 # main・保護ブランチ・マージされずに閉じた PR しか無いブランチ・PR の無い未マージのコミットを持つブランチは残す。
 # 手動実行の dry_run=true は消さずに一覧だけ出す。
+# 手動実行の branches（カンマ区切り）を渡すと、その名前のブランチだけを未マージでも消す（main・保護・開いている PR は残す）。
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +14,10 @@ on:
         description: "消さずに一覧だけ出す"
         type: boolean
         default: false
+      branches:
+        description: "名前で消すブランチ（カンマ区切り、未マージでも消す）"
+        type: string
+        default: ""
   schedule:
     - cron: "30 3 * * 1"
 
@@ -35,6 +40,7 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const dryRun = context.payload.inputs?.dry_run === true || context.payload.inputs?.dry_run === 'true';
+            const named = new Set(String(context.payload.inputs?.branches || '').split(',').map(x => x.trim()).filter(Boolean));
             const { data: repoInfo } = await github.rest.repos.get({ owner, repo });
             const base = repoInfo.default_branch;
 
@@ -51,12 +57,14 @@ jobs:
             const deleted = [], kept = [];
             for (const b of branches) {
               const name = b.name;
+              if (named.size > 0 && !named.has(name)) continue;
               if (name === base || b.protected) { kept.push(`${name}（既定・保護）`); continue; }
               const prs = byHead.get(name) || [];
               if (prs.some(p => p.state === 'open')) { kept.push(`${name}（開いている PR）`); continue; }
               const sha = b.commit.sha;
               let reason = null;
-              if (prs.some(p => p.merged_at && p.head.sha === sha)) reason = 'マージ済み PR の先頭のまま';
+              if (named.has(name)) reason = '名前で指定';
+              else if (prs.some(p => p.merged_at && p.head.sha === sha)) reason = 'マージ済み PR の先頭のまま';
               else {
                 const { data: cmp } = await github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${base}...${sha}` });
                 if (cmp.ahead_by === 0) reason = `${base} に含まれる`;
@@ -74,6 +82,7 @@ jobs:
               deleted.push(`${name}（${reason}）`);
             }
 
+            for (const n of named) if (!branches.some(b => b.name === n)) kept.push(`${n}（見つからない）`);
             const verb = dryRun ? '消す予定' : '消した';
             core.notice(`${verb}: ${deleted.length} 本／残す: ${kept.length} 本`);
             await core.summary

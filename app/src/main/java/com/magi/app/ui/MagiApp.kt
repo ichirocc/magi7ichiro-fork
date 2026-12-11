@@ -938,7 +938,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 initialStaff = deepLinkWishStaff.takeIf { it >= 0 }, initialDay = deepLinkDay.takeIf { it >= 0 && deepLinkWishStaff >= 0 },
                                 onInitialConsumed = { deepLinkWishStaff = -1; deepLinkDay = -1 })
                             AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseWishes(it, l, AiInput.Heard(it, h, check = false)) } },
+                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseWishes(it, l, AiInput.Heard(it, h, check = false)) } }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
                                 describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
                                 apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                             AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
@@ -1009,7 +1009,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     ConstraintsCard(ui, constraintsView, onEvent, title = "",
                                         keys = setOf("cons1", "consGap", "cons2", "cons3", "cons3n", "cons3m", "cons3mn", "cons3w"))
                                     AiTextInputRow(AI_RULE_BUTTON, AI_RULE_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                        read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseRules(it, l, AiInput.Heard(it, h, check = false)) } },
+                                        read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseRules(it, l, AiInput.Heard(it, h, check = false)) } }, edits = { x -> vm.state?.let { AiInput.ruleEdits(it, x) }.orEmpty() },
                                         describe = { r -> vm.state?.let { st -> AiInput.describe(st, r) } ?: r.line },
                                         apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                                 }
