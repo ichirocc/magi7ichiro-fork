@@ -4,6 +4,12 @@ import com.magi.app.model.MagiState
 import com.magi.app.v6.MirrorKeys
 import java.text.Normalizer
 
+internal const val AI_UNAVAILABLE = "この端末では端末内の AI（Gemini Nano）を使えません（対応機種・AICore が必要です）"
+internal const val AI_PREPARING = "AI の準備中です（端末が AI のモデルを取得しています）。しばらくしてからもう一度押してください"
+internal const val AI_FAILED = "AI の読み取りに失敗しました。もう一度押すか、文を短くしてください"
+internal const val AI_UNGROUNDED = "AI の答えが分析の結果と合いませんでした。もう一度押してください"
+internal const val AI_NO_ANSWER = "AI が答えを返しませんでした。言い方を変えてもう一度押してください"
+
 /**
  * 端末内の生成 AI（AICore の Gemini Nano）で、利用者が書いた文を希望・ルールに直す（3.727.141）。
  * AI には「1 行 1 件・縦棒区切り」の単純な形だけを書かせ、名前・記号・日付の照合と検査はここで決まった手順どおりに行う
@@ -15,6 +21,37 @@ object AiInput {
     const val MAX_INPUT_CHARS = 1_200
     /** 要約に渡すログの上限（日本語は 1 文字 1 トークン以上になり得る＝指示と出力を足して窓に収まる量）。 */
     const val MAX_LOG_CHARS = 1_500
+
+    /** ML Kit の GenAiException.ErrorCode（1.0.0-beta5）のうち言い方を分けるもの。ここは Android に依存しないので値を写す。 */
+    internal object GenAiCode {
+        const val NOT_AVAILABLE = 8
+        const val BUSY = 9
+        const val REQUEST_TOO_LARGE = 12
+        const val NOT_SUPPORTED = 16
+        const val BATTERY_QUOTA = 27
+        const val BACKGROUND_BLOCKED = 30
+        const val NO_DISK_SPACE = 501
+        const val NEEDS_SYSTEM_UPDATE = 604
+        const val AICORE_INCOMPATIBLE = -101
+    }
+
+    /** 生成の失敗 [code]（[GenAiCode]）を、何が起きて次に何をすればよいかの文に。[retryAfterMs] は端末が示した待ち時間。 */
+    fun failMessage(code: Int, retryAfterMs: Long? = null): String = when (code) {
+        GenAiCode.BUSY -> "AI が混み合っていて答えを返せませんでした。数秒おいてからもう一度押してください"
+        GenAiCode.BATTERY_QUOTA -> "このアプリが AI に使える電池の割り当てが上限に達しました。${waitText(retryAfterMs)}もう一度押してください"
+        GenAiCode.BACKGROUND_BLOCKED -> "アプリが前面に無かったため AI を使えませんでした。画面を開いたままもう一度押してください"
+        GenAiCode.REQUEST_TOO_LARGE -> "AI に渡す内容（職員・シフトの一覧を含む）が端末の上限を超えました。文を短くしてください"
+        GenAiCode.NO_DISK_SPACE -> "端末の空き容量が足りず、AI を使えません"
+        GenAiCode.NEEDS_SYSTEM_UPDATE, GenAiCode.AICORE_INCOMPATIBLE -> "AI を使うには端末のシステム（AICore）の更新が必要です"
+        GenAiCode.NOT_AVAILABLE, GenAiCode.NOT_SUPPORTED -> AI_UNAVAILABLE
+        else -> "AI の読み取りに失敗しました（コード $code）。もう一度押すか、文を短くしてください"
+    }
+
+    private fun waitText(ms: Long?): String = when {
+        ms == null || ms <= 0 -> "しばらくおいてから"
+        ms < 60_000 -> "約 ${(ms + 999) / 1_000} 秒おいてから"
+        else -> "約 ${(ms + 59_999) / 60_000} 分おいてから"
+    }
 
     data class WishDraft(val staff: Int, val day: Int, val shift: Int, val line: String)
     sealed interface RuleDraft {
