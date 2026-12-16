@@ -38,7 +38,7 @@ object AiInput {
     /** 生成の失敗 [code]（[GenAiCode]）を、何が起きて次に何をすればよいかの文に。[retryAfterMs] は端末が示した待ち時間。 */
     fun failMessage(code: Int, retryAfterMs: Long? = null): String = when (code) {
         GenAiCode.BUSY -> "AI が混み合っていて答えを返せませんでした。数秒おいてからもう一度押してください"
-        GenAiCode.BATTERY_QUOTA -> "このアプリが AI に使える電池の割り当てが上限に達しました。${waitText(retryAfterMs)}もう一度押してください"
+        GenAiCode.BATTERY_QUOTA -> "このアプリが AI を使える量（電池の割り当て。1 日あたりなど長い期間で決まる）が上限に達しました。${waitText(retryAfterMs)}もう一度押してください"
         GenAiCode.BACKGROUND_BLOCKED -> "アプリが前面に無かったため AI を使えませんでした。画面を開いたままもう一度押してください"
         GenAiCode.REQUEST_TOO_LARGE -> "AI に渡す内容（職員・シフトの一覧を含む）が端末の上限を超えました。文を短くしてください"
         GenAiCode.NO_DISK_SPACE -> "端末の空き容量が足りず、AI を使えません"
