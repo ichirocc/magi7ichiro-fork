@@ -300,6 +300,7 @@ classDiagram
   MagiState "1" *-- "0..*" C3wRow : cons3w（希望の前日に禁止・HARD）
   MagiState "1" *-- "0..*" GapRow : consGap（シフトの間隔・SOFT）
   MagiState "1" *-- "0..*" FreeDayRow : consFreeDay（指定シフト以外の日・SOFT）
+  MagiState "1" *-- "0..*" AllHandsRow : consAllHands（全員がそろう日・SOFT）
   MagiState "1" *-- "0..*" C41Row : cons41 / cons41s
   MagiState "1" *-- "0..*" C42Row : cons42 / cons42s
   Staff ..> Group : groupIdx → groups[g]

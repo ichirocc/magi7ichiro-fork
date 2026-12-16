@@ -25,6 +25,7 @@ internal val vioBuckets: List<VioBucket> = listOf(
     VioBucket("window", "期間の制約", setOf("c1")),
     VioBucket("gap", "シフトの間隔", setOf("gap")),
     VioBucket("freeDay", "指定シフト以外の日", setOf("freeDay")),
+    VioBucket("allHands", "全員がそろう日", setOf("allHands")),
 )
 
 /**

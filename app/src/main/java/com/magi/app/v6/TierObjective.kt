@@ -14,7 +14,7 @@ object TierObjective {
     /** 段と族（§4.1。c1 は T1＝2026-11-04 の決定）。 */
     val tiers: List<List<String>> = listOf(
         listOf("groupViol", "covU", "c3n", "c3w", "pref", "extWish"),
-        listOf("low", "c1", "high", "c3mn", "freeDay"),
+        listOf("low", "c1", "high", "c3mn", "freeDay", "allHands"),
         listOf("c3", "c3m", "c41", "c42", "c41s", "c42s", "gap"),
         listOf("apt", "c2", "covO", "weekly", "fair"),
     )
@@ -58,6 +58,7 @@ object TierObjective {
         }
         val freeDay = IntArray(p.S)
         for (c in p.consFreeDay) for (i in p.groupMembers[c.groupIdx]) freeDay[i] += FreeDayRule.deficit(schedule[i], c)
+        // 全員がそろう日（allHands）はグループで決まる＝職員に割り振らない。
         return linkedMapOf("low" to low, "c1" to c1, "high" to high, "c3mn" to c3mn, "freeDay" to freeDay)
     }
 

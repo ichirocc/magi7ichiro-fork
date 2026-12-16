@@ -195,6 +195,8 @@ internal fun constraintsViewOf(st: MagiState?): ConstraintsView {
                 st.cons42.map { "${it.g1Kigou}の${it.s1Kigou} ✕ ${it.g2Kigou}の${it.s2Kigou}" }),
             ConstraintFamilyView("consFreeDay", "指定シフト以外の日（期間ごとに各職員○日以上）",
                 st.consFreeDay.map { "${it.groupKigou}：${it.period}に ${it.shifts.joinToString("・")} 以外を${it.min}日以上" }),
+            ConstraintFamilyView("consAllHands", "全員がそろう日（期間ごとにグループ全員が出勤する日を○日以上）",
+                st.consAllHands.map { "${it.groupKigou}：${it.period}に全員が ${it.shifts.joinToString("・")} 以外の日を${it.days}日以上" }),
         ),
         skillFamilies = listOf(
             ConstraintFamilyView("cons41s", "スキルグループのレンジ（1日の人数の下限〜上限）",
@@ -215,6 +217,7 @@ internal fun constraintsViewOf(st: MagiState?): ConstraintsView {
             "cons3w" to st.cons3w.map { listOf(it.wishKigou, it.prevKigou) },
             "consGap" to st.consGap.map { listOf(it.shiftKigou, it.days) },
             "consFreeDay" to st.consFreeDay.map { listOf(it.groupKigou, it.shifts.joinToString("・"), it.period, it.min) },
+            "consAllHands" to st.consAllHands.map { listOf(it.groupKigou, it.shifts.joinToString("・"), it.period, it.days) },
             "cons41" to st.cons41.map { listOf(it.groupKigou, it.shiftKigou, it.l, it.u) },
             "cons41s" to st.cons41s.map { listOf(it.groupKigou, it.shiftKigou, it.l, it.u) },
             "cons42" to st.cons42.map { listOf(it.g1Kigou, it.s1Kigou, it.g2Kigou, it.s2Kigou) },

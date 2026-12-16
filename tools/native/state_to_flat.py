@@ -375,6 +375,24 @@ def main():
     cons.append(len(fd))
     for r in fd:
         cons.extend(r)
+    # [3.727.156] consAllHands: 形は consFreeDay と同じ（日数の欄は "days"）
+    ah = []
+    for c in st.get("consAllHands", []):
+        g = group_idx(c.get("groupKigou", ""))
+        xs = [shift_idx(k) for k in c.get("shifts", [])]
+        try:
+            n = int(str(c.get("days", "")).strip())
+        except ValueError:
+            n = 0
+        wins = free_day_windows(c.get("period", ""), st["startDate"], T)
+        if g >= 0 and xs and all(x >= 0 for x in xs) and n > 0 and wins:
+            row = [g, len(set(xs))] + sorted(set(xs)) + [len(wins)]
+            for a, b in wins:
+                row += [a, b, min(n, b - a + 1)]
+            ah.append(row)
+    cons.append(len(ah))
+    for r in ah:
+        cons.extend(r)
 
     # c3 blob: 各族 count, (len, seq...)*
     def resolve_c3(rows):

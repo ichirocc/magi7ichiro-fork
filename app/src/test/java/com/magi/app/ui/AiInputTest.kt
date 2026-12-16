@@ -170,6 +170,25 @@ class AiInputTest {
         assertEquals(4, p.rejected.size)
     }
 
+    /** 全員がそろう日（3.727.156）: 「全員」の行を読み、日数が無ければ「何日以上？」と聞き返す。 */
+    @Test fun allHandsRulesAreValidated() {
+        val out = """
+            全員|Gグループ|第三週|休み|1
+            全員|G|12/14 〜 12/20|休、Dﾃ|?
+            全員|G|第3週|1
+            全員|G|来週|休|1
+        """.trimIndent()
+        val p = AiInput.parseRules(st, out)
+        assertEquals(listOf(AiInput.RuleDraft.AllHands(0, "第3週", listOf("休"), 1, "全員|Gグループ|第三週|休み|1")), p.items)
+        assertEquals(3, p.rejected.size)
+        val ask = p.rejected[0].ask!!
+        assertEquals(AiInput.AskType.NUMBER, ask.type)
+        assertEquals(4, ask.slot)
+        assertEquals(7, ask.max)
+        assertTrue(AiInput.rulePrompt(st, "第3週は全員出勤します").contains("全員|"))
+        assertEquals("全員がそろう日: G の全員が 第3週 に 休 以外の日を 1 日以上", AiInput.describe(st, p.items[0]))
+    }
+
     /** AI による分析の事実（3.727.148）: 分析タブの結論と、違反が集まる職員・日。ログの行は残りの字数に足す。 */
     @Test fun analysisFactsUseTheAnalysisResults() {
         val ui = UiState(

@@ -25,7 +25,7 @@ internal object CheckerReferenceV0 {
         "low" to "vio-low", "high" to "vio-high", "groupViol" to "vio-groupViol",
         // 適切回数(双方向目標): 不足=赤 / 超過=橙（range と同色だが家族は別。TallyCard/内訳で個別解決可能にする）。
         "aptLow" to "vio-aptLow", "aptHigh" to "vio-aptHigh",
-        "extWish" to "vio-extWish", "gap" to "vio-gap", "freeDay" to "vio-freeDay",
+        "extWish" to "vio-extWish", "gap" to "vio-gap", "freeDay" to "vio-freeDay", "allHands" to "vio-allHands",
     )
 
     fun check(
@@ -228,6 +228,12 @@ internal object CheckerReferenceV0 {
         for (c in p.consFreeDay) for (i in p.groupMembers[c.groupIdx]) {
             val d = FreeDayRule.deficit(s[i], c)
             if (d > 0) { inc("freeDay", d); FreeDayRule.violatingCells(s[i], c) { j -> mark(i, j, "freeDay") } }
+        }
+        // [3.727.156] 全員がそろう日も同じ位置で新旧の両方へ。
+        for (c in p.consAllHands) {
+            val m = p.groupMembers[c.groupIdx]
+            val d = AllHandsRule.deficit(s, m, c)
+            if (d > 0) { inc("allHands", d); AllHandsRule.violatingCells(s, m, c) { i, j -> mark(i, j, "allHands") } }
         }
 
         for (i in 0 until p.S) for (j in 0 until p.T) {

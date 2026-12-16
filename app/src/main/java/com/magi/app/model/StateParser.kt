@@ -106,6 +106,10 @@ object StateParser {
             val xs = arrayOf(it, "shifts", "consFreeDay[$n].shifts")?.let { a -> (0 until a.length()).map { k -> a.optString(k) } } ?: emptyList()
             FreeDayRow(it.optString("groupKigou"), xs, it.optString("period"), asStr(it.opt("min")))
         }
+        val consAllHands = arrayOf(o, "consAllHands").mapIndexedObjects("consAllHands") { n, it ->
+            val xs = arrayOf(it, "shifts", "consAllHands[$n].shifts")?.let { a -> (0 until a.length()).map { k -> a.optString(k) } } ?: emptyList()
+            AllHandsRow(it.optString("groupKigou"), xs, it.optString("period"), asStr(it.opt("days")))
+        }
         // [#41] 無いキー＝手動固定なし（古いデータはそのまま開く）。同じセルが重なれば後の行を採る。
         val manualPins = arrayOf(o, "manualPins").mapIndexedObjects("manualPins") { i, it ->
             ManualPin(intOf(it.opt("staff"), -1, "manualPins[$i].staff"), intOf(it.opt("day"), -1, "manualPins[$i].day"),
@@ -122,7 +126,7 @@ object StateParser {
             "shifts", "groups", "staff", "groupShift", "groupShiftApt", "schedule", "wishes", "staffRange",
             "needDay1", "needDay2", "cons1", "cons2", "cons3", "cons3n", "cons3m", "cons3mn",
             "cons41", "cons42", "shiftColors", "startDate", "endDate", "use2Patterns",
-            "skillGroups", "cons41s", "cons42s", "cons3w", "consGap", "consFreeDay", "manualPins", "extWishes"
+            "skillGroups", "cons41s", "cons42s", "cons3w", "consGap", "consFreeDay", "consAllHands", "manualPins", "extWishes"
         )
         val extras = HashMap<String, Any?>()
         o.keys().forEach { key -> if (key !in modelled) extras[key] = o.get(key) }
@@ -139,7 +143,7 @@ object StateParser {
             cons1 = cons1, cons2 = cons2,
             cons3 = cons3, cons3n = cons3n, cons3m = cons3m, cons3mn = cons3mn,
             cons41 = cons41, cons42 = cons42,
-            skillGroups = skillGroups, cons41s = cons41s, cons42s = cons42s, cons3w = cons3w, consGap = consGap, consFreeDay = consFreeDay,
+            skillGroups = skillGroups, cons41s = cons41s, cons42s = cons42s, cons3w = cons3w, consGap = consGap, consFreeDay = consFreeDay, consAllHands = consAllHands,
             manualPins = manualPins,
             extWishes = extWishes,
             extras = extras,
@@ -207,6 +211,7 @@ object StateParser {
         o.put("cons3w", consArr(state.cons3w) { obj("wishKigou" to it.wishKigou, "prevKigou" to it.prevKigou) })
         if (state.consGap.isNotEmpty() || o.has("consGap")) o.put("consGap", consArr(state.consGap) { obj("shiftKigou" to it.shiftKigou, "days" to it.days) })
         if (state.consFreeDay.isNotEmpty() || o.has("consFreeDay")) o.put("consFreeDay", consArr(state.consFreeDay) { JSONObject().put("groupKigou", it.groupKigou).put("shifts", JSONArray(it.shifts)).put("period", it.period).put("min", it.min) })
+        if (state.consAllHands.isNotEmpty() || o.has("consAllHands")) o.put("consAllHands", consArr(state.consAllHands) { JSONObject().put("groupKigou", it.groupKigou).put("shifts", JSONArray(it.shifts)).put("period", it.period).put("days", it.days) })
         o.put("manualPins", consArr(state.manualPins) { JSONObject().put("staff", it.staff).put("day", it.day).put("shift", it.shift) })
         if (state.extWishes.isNotEmpty() || o.has("extWishes")) o.put("extWishes", consArr(state.extWishes) { JSONObject().put("staff", it.staff).put("days", JSONArray(it.days)).put("shifts", JSONArray(it.shifts)) })
         return o.toString(2)
@@ -279,6 +284,7 @@ object StateParser {
         o.put("cons3w", consArr(state.cons3w) { obj("wishKigou" to it.wishKigou, "prevKigou" to it.prevKigou) })
         if (state.consGap.isNotEmpty() || o.has("consGap")) o.put("consGap", consArr(state.consGap) { obj("shiftKigou" to it.shiftKigou, "days" to it.days) })
         if (state.consFreeDay.isNotEmpty() || o.has("consFreeDay")) o.put("consFreeDay", consArr(state.consFreeDay) { JSONObject().put("groupKigou", it.groupKigou).put("shifts", JSONArray(it.shifts)).put("period", it.period).put("min", it.min) })
+        if (state.consAllHands.isNotEmpty() || o.has("consAllHands")) o.put("consAllHands", consArr(state.consAllHands) { JSONObject().put("groupKigou", it.groupKigou).put("shifts", JSONArray(it.shifts)).put("period", it.period).put("days", it.days) })
         o.put("manualPins", consArr(state.manualPins) { JSONObject().put("staff", it.staff).put("day", it.day).put("shift", it.shift) })
         if (state.extWishes.isNotEmpty() || o.has("extWishes")) o.put("extWishes", consArr(state.extWishes) { JSONObject().put("staff", it.staff).put("days", JSONArray(it.days)).put("shifts", JSONArray(it.shifts)) })
         // 古い評価情報（違反の印・前回の結果）は勤務表と食い違うので、全体保存でも書き戻さない（他の保存経路と同じ）。

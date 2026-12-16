@@ -152,6 +152,7 @@
 |---|---|---|
 | v6 エンジン・model | **できる** | ホスト JVM で実コンパイル＋JUnit 実行（`tools/host/hosttest.sh`。`kotlin-compiler-embeddable` は初回に Maven Central から取得＝コンテナが作り直されても再現できる。3.497.1）。実データ3件で最終盤面の不変も確認。**バグ注入で検証するときはハーネスの第1引数にそのツリーを渡す**（既定は本体を見るため空振りする） |
 | C++ / JNI | **できる** | `tools/native/host_parity_bench.cpp` を g++ で実ビルド・実行（mismatch=0）。CI にも配線済み |
+| CP-SAT のモデル（`magi_cpsat.h`） | **できる（手元で）** | CI の Android ビルドと Native Parity は OR-Tools を渡さない＝`magi_cpsat.h` を**コンパイルしない**。族を足す・モデルを変えたら、OR-Tools C++ v9.12 の配布物を展開して `tools/native/cpsat_bench.cpp` を組み、盤面固定の「モデル＝エンジン」を回す（`docs/cpsat_formal.md`「再実行」、3.727.156） |
 | UI（Compose）・ViewModel・WorkManager | **できない** | 括弧均衡・シンボルのスコープ逆引き・呼び出し側シグネチャの静的確認まで。**最終判定は CI**。実行の所有権・kill 復元のような並行性はエミュレータ/実機でしか確かめられない |
 
 **穴はここ**：UI 層は静的チェックが通ってもコンパイルが通る保証がない（#1・#17 がその実例）。

@@ -7,7 +7,7 @@ enum class ObjectiveMethod { WEIGHTS, PRIORITY }
  * 採点に使う重み（評価器・差分評価・チェッカーの weightedScore・修復の見積り・C++）。方式で切り替わる。
  * 違反の色・重なりの優先（表示）は方式に関わらず [MirrorKeys.weights] のまま（2026-11-06 ユーザー決定「色は今のまま」）。
  *
- * PRIORITY の重み（2026-11-06 ユーザー確定、HF77）: 必須（T0）は今のまま、T1（low・c1・high・c3mn・freeDay）＝200、
+ * PRIORITY の重み（2026-11-06 ユーザー確定、HF77）: 必須（T0）は今のまま、T1（low・c1・high・c3mn・freeDay・allHands）＝200、
  * T2（c3・c3m・c41・c42・c41s・c42s・gap）＝20、T3（weekly）＝1、fair＝50（3.727.80、旧 20）、c2・apt＝20（3.727.87、旧 1）、covO＝50（3.727.97、段は T3 のまま）。根拠は §7.5 の 2 腕比較。
  */
 object ObjectiveWeights {
@@ -46,8 +46,9 @@ object ObjectiveWeights {
         @JvmField val covO = w("covO"); @JvmField val low = w("low"); @JvmField val high = w("high")
         @JvmField val apt = w("apt"); @JvmField val fair = w("fair"); @JvmField val weekly = w("weekly")
         @JvmField val covU = w("covU"); @JvmField val gap = w("gap"); @JvmField val freeDay = w("freeDay")
+        @JvmField val allHands = w("allHands")
         /** C++ へ渡す並び（`magi_native.cpp` の `SoftW` と同じ順）。 */
-        fun toLongArray(): LongArray = longArrayOf(c1, c2, c3, c3m, c3mn, c41, c42, c41s, c42s, covO, low, high, apt, fair, weekly, covU, gap, freeDay)
+        fun toLongArray(): LongArray = longArrayOf(c1, c2, c3, c3m, c3mn, c41, c42, c41s, c42s, covO, low, high, apt, fair, weekly, covU, gap, freeDay, allHands)
     }
 
     private val softWeights = Soft(MirrorKeys.weights)

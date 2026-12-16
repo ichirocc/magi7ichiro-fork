@@ -49,7 +49,7 @@ struct Options {
     int linearizationLevel = 2;
     // 使う探索役（空なら CP-SAT の既定の並び）。少ないワーカーでも下限を担う役（max_lp など）を必ず入れるため。
     std::vector<std::string> subsolvers;
-    // 族ごとの組み立てを切る（検証用。bit: 0 c1,1 c2,2 c41,3 c42,4 c3,5 cells,6 counts,7 weekly,8 coverage,9 fair,10 gap）。
+    // 族ごとの組み立てを切る（検証用。bit: 0 c1,1 c2,2 c41,3 c42,4 c3,5 cells,6 counts,7 weekly,8 coverage,9 fair,10 gap,11 freeDay,12 allHands）。
     unsigned families = ~0u;
     // 第 1 段の持ち時間の上限（秒）。
     double phase1MaxSeconds = 6.0;
@@ -88,6 +88,7 @@ public:
         if (f & 512u) addFair(hint, opt);
         if (f & 1024u) addGap();
         if (f & 2048u) addFreeDay();
+        if (f & 4096u) addAllHands();
     }
 
     const sat::LinearExpr& hardCount() const { return hardCount_; }
@@ -288,6 +289,43 @@ private:
                 auto d = cp_.NewIntVar({0, req});
                 cp_.AddGreaterOrEqual(d - nb, need);
                 addSoft(d, p_.w.freeDay);
+            }
+        }
+    }
+
+    // 全員がそろう日（AllHandsRule）: 日 j がそろう y_j は各メンバーの出勤（banned 以外の X の和）以下、不足 d ≥ 必要日数 − Σy_j、d ≥ 0。
+    //   決まっているマスは畳む（欠ける人が決まっている日は数えず、全員が決まって出勤の日は定数 1）。
+    void addAllHands() {
+        for (const auto& c : p_.consAllHands) {
+            const auto& m = p_.members[(size_t)c.g];
+            if (m.empty()) continue;
+            for (size_t t = 0; t + 2 < c.wins.size(); t += 3) {
+                const int a = c.wins[t], b = c.wins[t + 1], req = c.wins[t + 2];
+                long long fixedOk = 0;
+                sat::LinearExpr ys;
+                bool anyVar = false;
+                for (int j = a; j <= b; j++) {
+                    std::vector<sat::LinearExpr> pres;
+                    bool dead = false;
+                    for (int i : m) {
+                        sat::LinearExpr e;
+                        for (int k = 0; k < K; k++) if (!c.banned[(size_t)k]) e += X(i, j, k);
+                        long long cv;
+                        if (isConst(e, cv)) { if (cv <= 0) { dead = true; break; } continue; }
+                        pres.push_back(e);
+                    }
+                    if (dead) continue;
+                    if (pres.empty()) { fixedOk++; continue; }
+                    auto y = cp_.NewBoolVar();
+                    for (const auto& e : pres) cp_.AddLessOrEqual(y, e);
+                    ys += y; anyVar = true;
+                }
+                const long long need = (long long)req - fixedOk;
+                if (need <= 0) continue;
+                if (!anyVar) { addSoft(sat::LinearExpr(need), p_.w.allHands); continue; }
+                auto d = cp_.NewIntVar({0, need});
+                cp_.AddGreaterOrEqual(d + ys, need);
+                addSoft(d, p_.w.allHands);
             }
         }
     }

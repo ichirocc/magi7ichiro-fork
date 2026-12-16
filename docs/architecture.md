@@ -116,6 +116,7 @@ MagiRoot（唯一の合成ルート）
 | `OversightCheck` | Engine（読むだけ） | 人が見落としやすい点（決まりの外の偏り: 連勤・回数の差・土日の休み・1日だけの休み・人数の少ない日・スキルグループの不在）を中央値と比べて数える。採点に入れない（3.727.149） |
 | `DayFinder` | Engine-Edit | 指定の人たちを指定シフト以外にできる日を探す（すでに／同じ日の入れ替えで必須を増やさずに／できない）。画面の［言葉で日を探す］が読むだけで使う（3.727.145） |
 | `FreeDayRule` | Engine-Eval | 指定シフト以外の日（族 freeDay）の不足日数・違反セル・期間の文字列を窓へ（3.727.146） |
+| `AllHandsRule` | Engine-Eval | 全員がそろう日（族 allHands）の不足日数と違反セル（いちばんそろいに近い日の出勤していない人）。期間は `FreeDayRule.windows`（3.727.156） |
 | `GroupCountEqualizer` | Engine-Edit | 画面の［グループ内の回数をそろえる］。同じ日の入れ替え（別のグループの人も相手にする）で、グループ×シフトの偏り（採点の fair と同じ値、3.727.125）を減らす。必須・範囲は元以下（3.727.115〜123）。［そろえて組み直す］は選んだシフトの各人の回数を固定して CP-SAT で解き直す `resolveKeepingCounts`（3.727.124） |
 | `V6SanityPort` / `V6FinalPort` / `V6PortAnalyzer` | Engine-Facade | 事前診断・UI 向けファサード・分析層 |
 | `ShiftAppearance` | UI-Support | シフト記号→表示色 と 違反キー→重大度 の唯一の解決元（3.393.0 に `V6WebCompat` から切り出し） |

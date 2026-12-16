@@ -59,6 +59,14 @@ class DeltaEvaluator(private val p: Problem) {
     private val fdCur = IntArray(p.consFreeDay.size * S)
     private val fdPendR = IntArray(p.consFreeDay.size); private val fdPendV = IntArray(p.consFreeDay.size)
     private var fdPendN = 0; private var dFree = 0L
+    // 全員がそろう日(allHands)。ahAbs[r*T+j]＝規則 r のグループで日 j に出勤していない人数、ahOk[ahWin[r]+w]＝窓 w のそろった日数。
+    //   出勤かどうかが変わる手だけ、その日を含む窓の不足を数え直す。
+    private var sAll = 0L
+    private val ahAbs = IntArray(p.consAllHands.size * T)
+    private val ahWin = IntArray(p.consAllHands.size + 1).also { o -> for (r in p.consAllHands.indices) o[r + 1] = o[r] + p.consAllHands[r].wins.size / 3 }
+    private val ahOk = IntArray(ahWin[p.consAllHands.size])
+    private val ahPendR = IntArray(p.consAllHands.size); private val ahPendA = IntArray(p.consAllHands.size)
+    private var ahPendN = 0; private var dAll = 0L
     private var covUTot = 0L   // [監査#4b] per-cell covU の総和（セル局所Δで維持）
 
     // stashed deltas from the last preview (applied by commit())
@@ -155,7 +163,7 @@ class DeltaEvaluator(private val p: Problem) {
         "c1" to sc1, "c2" to sc2, "c41" to sc41, "c42" to sc42, "c41s" to sc41s, "c42s" to sc42s,
         "c3" to sc3, "c3n" to hc3n, "c3m" to sc3m, "c3mn" to sc3mn,
         "pref" to hpref, "groupViol" to hGrpV, "c3w" to hc3w, "apt" to sApt, "fair" to sFair, "weekly" to sWeekly,
-        "covO" to scovO, "covU" to covUTot, "extWish" to hExt, "gap" to sGap, "freeDay" to sFree,
+        "covO" to scovO, "covU" to covUTot, "extWish" to hExt, "gap" to sGap, "freeDay" to sFree, "allHands" to sAll,
     )
 
     /**
@@ -200,7 +208,7 @@ class DeltaEvaluator(private val p: Problem) {
             hpref * ObjectiveWeights.of("pref") + hc3w * ObjectiveWeights.of("c3w") + hExt * ObjectiveWeights.of("extWish")
         val (lo, hi) = rangeRaw()
         val rawSum = sc1 + sc2 + sc41 + sc42 + sc41s + sc42s + sc3 + hc3n + sc3m + sc3mn + hpref + hGrpV + hc3w + sApt + sFair + sWeekly +
-            scovO + covUTot + hExt + sGap + sFree
+            scovO + covUTot + hExt + sGap + sFree + sAll
         return longArrayOf(hard, (s - hard * SCORE_HARD_UNIT) + hardW.toLong(), rawSum + lo + hi)
     }
 
@@ -218,7 +226,7 @@ class DeltaEvaluator(private val p: Problem) {
         // [統一a/b] range(hct, 重み付き) と covO(scovO) を SOFT に含める（旧: hct は h2=表示HARD）。
         // [統一c/c1/apt/fair/weekly] sc1/sc3/sc3m/sc3mn/sApt/sFair/sWeekly に checker 重みを適用
         //   （各カウンタ自体は #fire/run-deficit/L1偏差の生カウント）。[3.522.0/全面見直し、docs/history/3.4xx.md]。
-        val soft = weightedSoft(sc1, sc2, sc41, sc42, sc41s, sc42s, sc3, sc3m, sc3mn, hct, sApt, sFair, sWeekly, scovO, sGap, sFree)
+        val soft = weightedSoft(sc1, sc2, sc41, sc42, sc41s, sc42s, sc3, sc3m, sc3mn, hct, sApt, sFair, sWeekly, scovO, sGap, sFree, sAll)
         // `Evaluator.fullEval` と同じ契約: soft が桁を超えると HARD へ繰り上がり、必須の数を取り違える（黙って誤った値を返さない）。
         check(soft in 0 until SCORE_HARD_UNIT) { "soft=$soft が辞書式パックの桁(${SCORE_HARD_UNIT})を超えました。回数の設定か重みを見直してください" }
         return h1 * SCORE_HARD_UNIT + soft
@@ -227,8 +235,8 @@ class DeltaEvaluator(private val p: Problem) {
     /** SOFT の重み付き和。線形なので合計にも差分にも同じ式を使う（scoreFrom と previewMove の単一ソース）。 */
     private fun weightedSoft(
         c1: Long, c2: Long, c41: Long, c42: Long, c41s: Long, c42s: Long, c3: Long, c3m: Long, c3mn: Long,
-        ct: Long, apt: Long, fair: Long, weekly: Long, covO: Long, gap: Long, freeDay: Long,
-    ): Long = c1 * w.c1 + c2 * w.c2 + c41 * w.c41 + c42 * w.c42 + c41s * w.c41s + c42s * w.c42s + c3 * w.c3 + c3m * w.c3m + c3mn * w.c3mn + ct + apt * w.apt + fair * w.fair + weekly * w.weekly + covO * w.covO + gap * w.gap + freeDay * w.freeDay
+        ct: Long, apt: Long, fair: Long, weekly: Long, covO: Long, gap: Long, freeDay: Long, allHands: Long,
+    ): Long = c1 * w.c1 + c2 * w.c2 + c41 * w.c41 + c42 * w.c42 + c41s * w.c41s + c42s * w.c42s + c3 * w.c3 + c3m * w.c3m + c3mn * w.c3mn + ct + apt * w.apt + fair * w.fair + weekly * w.weekly + covO * w.covO + gap * w.gap + freeDay * w.freeDay + allHands * w.allHands
 
     /** Preview the score after moving (i,j) -> nw, stashing deltas for commit(). No mutation of totals. */
     internal fun previewMove(i: Int, j: Int, nw: Int): Long {
@@ -242,7 +250,7 @@ class DeltaEvaluator(private val p: Problem) {
         if (nw == old) {
             dC1 = 0; dC2 = 0; dC41 = 0; dC42 = 0; dC41s = 0; dC42s = 0; dC3 = 0; dC3n = 0; dC3m = 0; dC3mn = 0
             dPref = 0; dGrpV = 0; dCt = 0; dApt = 0; dFair = 0; dWeekly = 0; dCovO = 0; nCovU = covUTot
-            dGap = 0; gapPendN = 0; c1PendN = 0; dFree = 0; fdPendN = 0
+            dGap = 0; gapPendN = 0; c1PendN = 0; dFree = 0; fdPendN = 0; dAll = 0; ahPendN = 0
             return score()
         }
 
@@ -257,7 +265,7 @@ class DeltaEvaluator(private val p: Problem) {
         //   構造的に防ぐため try/finally で復元を保証する。プリミティブ var のみ＝ボクシング無し。
         setCell(i, j, nw)
         var aC1 = 0L; var aC3 = 0L; var aC3n = 0L; var aC3m = 0L; var aC3mn = 0L
-        dGap = 0L; gapPendN = 0; dFree = 0L; fdPendN = 0
+        dGap = 0L; gapPendN = 0; dFree = 0L; fdPendN = 0; dAll = 0L; ahPendN = 0
         try {
             aC1 = c1After(i, old, nw); aC3 = c3After(i, j, 0, old, nw)
             aC3n = c3After(i, j, 1, old, nw); aC3m = c3After(i, j, 2, old, nw)
@@ -275,6 +283,15 @@ class DeltaEvaluator(private val p: Problem) {
                 val v = FreeDayRule.deficit(a[i], c)
                 dFree += v - fdCur[r * S + i]
                 fdPendR[fdPendN] = r; fdPendV[fdPendN] = v; fdPendN++
+            }
+            for (r in p.consAllHands.indices) {
+                val c = p.consAllHands[r]
+                if (p.sgrp[i] != c.groupIdx) continue
+                val now = AllHandsRule.present(nw, c)
+                if (AllHandsRule.present(old, c) == now) continue
+                val ab = ahAbs[r * T + j]; val nb = if (now) ab - 1 else ab + 1
+                if ((ab == 0) != (nb == 0)) dAll += allHandsWinDelta(r, j, if (nb == 0) 1 else -1)
+                ahPendR[ahPendN] = r; ahPendA[ahPendN] = nb; ahPendN++
             }
         } finally {
             setCell(i, j, old)
@@ -427,7 +444,7 @@ class DeltaEvaluator(private val p: Problem) {
 
         // [統一b] dCt(range) は SOFT へ移動（hard から除外）。
         val dHard = dC3n + (nCovU - covUTot) + dPref + dGrpV + dC3w + dExt
-        val dSoft = weightedSoft(dC1, dC2, dC41, dC42, dC41s, dC42s, dC3, dC3m, dC3mn, dCt, dApt, dFair, dWeekly, dCovO, dGap, dFree)
+        val dSoft = weightedSoft(dC1, dC2, dC41, dC42, dC41s, dC42s, dC3, dC3m, dC3mn, dCt, dApt, dFair, dWeekly, dCovO, dGap, dFree, dAll)
         return score() + dHard * SCORE_HARD_UNIT + dSoft
     }
 
@@ -459,6 +476,12 @@ class DeltaEvaluator(private val p: Problem) {
             sGap += dGap
             for (t in 0 until fdPendN) fdCur[fdPendR[t] * S + i] = fdPendV[t]
             sFree += dFree
+            for (t in 0 until ahPendN) {
+                val r = ahPendR[t]; val nb = ahPendA[t]; val ab = ahAbs[r * T + j]
+                ahAbs[r * T + j] = nb
+                if ((ab == 0) != (nb == 0)) allHandsShift(r, j, if (nb == 0) 1 else -1)
+            }
+            sAll += dAll
             covUTot = nCovU
         } finally {
             // invalidate the stash so a stray double-commit cannot corrupt aggregates
@@ -523,9 +546,39 @@ class DeltaEvaluator(private val p: Problem) {
                 fdCur[r * S + i] = v; sFree += v
             }
         }
+        sAll = 0L
+        for (r in p.consAllHands.indices) { val c = p.consAllHands[r]; val m = p.groupMembers[c.groupIdx]
+            for (j in 0 until T) { var n = 0; for (i in m) if (!AllHandsRule.present(a[i][j], c)) n++; ahAbs[r * T + j] = n }
+            val w = c.wins; var t = 0; var wi = ahWin[r]
+            while (t < w.size) {
+                var ok = 0
+                for (j in w[t]..w[t + 1]) if (ahAbs[r * T + j] == 0) ok++
+                ahOk[wi] = ok
+                if (ok < w[t + 2]) sAll += w[t + 2] - ok
+                t += 3; wi++
+            }
+        }
     }
 
     private fun freeBanned(c: FreeDay, x: Int): Boolean = x >= 0 && x < c.banned.size && c.banned[x]
+
+    /** 規則 [r] の日 [j] がそろった／崩れた（[s]＝+1／-1）ときの不足日数の変化（読むだけ）。 */
+    private fun allHandsWinDelta(r: Int, j: Int, s: Int): Long {
+        val w = p.consAllHands[r].wins; var t = 0; var wi = ahWin[r]; var d = 0L
+        while (t < w.size) {
+            if (j >= w[t] && j <= w[t + 1]) {
+                val need = w[t + 2]; val ok = ahOk[wi]
+                d += maxOf(0, need - (ok + s)) - maxOf(0, need - ok)
+            }
+            t += 3; wi++
+        }
+        return d
+    }
+
+    private fun allHandsShift(r: Int, j: Int, s: Int) {
+        val w = p.consAllHands[r].wins; var t = 0; var wi = ahWin[r]
+        while (t < w.size) { if (j >= w[t] && j <= w[t + 1]) ahOk[wi] += s; t += 3; wi++ }
+    }
 
     // ---- helpers ---------------------------------------------------------------
 

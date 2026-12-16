@@ -89,6 +89,7 @@ class StateFingerprintTest {
         "手動固定" to b.copy(manualPins = listOf(com.magi.app.model.ManualPin(0, 0, 0))),
         "シフトの間隔" to b.copy(consGap = listOf(com.magi.app.model.GapRow("A", "5"))),
         "指定シフト以外の日" to b.copy(consFreeDay = listOf(com.magi.app.model.FreeDayRow("G", listOf("A"), "毎週", "1"))),
+        "全員がそろう日" to b.copy(consAllHands = listOf(com.magi.app.model.AllHandsRow("G", listOf("A"), "毎週", "1"))),
         "拡張希望" to b.copy(extWishes = listOf(com.magi.app.model.ExtWish(0, listOf("0"), listOf("A")))),
     )
 
@@ -104,7 +105,7 @@ class StateFingerprintTest {
         )
         val covered = setOf("startDate", "endDate", "shifts", "groups", "staff", "use2Patterns", "groupShift", "groupShiftApt", "wishes",
             "staffRange", "needDay1", "needDay2", "cons1", "cons2", "cons3", "cons3n", "cons3m", "cons3mn", "cons41", "cons42", "skillGroups",
-            "cons41s", "cons42s", "cons3w", "consGap", "consFreeDay", "manualPins", "extWishes")
+            "cons41s", "cons42s", "cons3w", "consGap", "consFreeDay", "consAllHands", "manualPins", "extWishes")
         val fields = com.magi.app.model.MagiState::class.java.declaredFields
             .filter { !java.lang.reflect.Modifier.isStatic(it.modifiers) }.map { it.name }.toSet()
         assertEquals(emptySet<String>(), fields - covered - notInFingerprint)
