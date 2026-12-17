@@ -58,6 +58,14 @@ object NativeEval {
             cons.add(xs.size); cons.addAll(xs)
             cons.add(c.wins.size / 3); c.wins.forEach { cons.add(it) }
         }
+        // 全員がそろう日 [nAh,(g, nx, x*, nw, (a,b,req)*)*]（ABI 15、形は指定シフト以外の日と同じ）。
+        cons.add(p.consAllHands.size)
+        for (c in p.consAllHands) {
+            cons.add(c.groupIdx)
+            val xs = (0 until k).filter { c.banned[it] }
+            cons.add(xs.size); cons.addAll(xs)
+            cons.add(c.wins.size / 3); c.wins.forEach { cons.add(it) }
+        }
         val c3 = ArrayList<Int>(64)
         for (fam in listOf(p.cons3, p.cons3n, p.cons3m, p.cons3mn)) {
             c3.add(fam.size)

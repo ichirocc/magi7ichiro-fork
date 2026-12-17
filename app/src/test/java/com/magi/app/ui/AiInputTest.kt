@@ -108,7 +108,7 @@ class AiInputTest {
         val p = AiInput.parseRules(st, "ほか|1|2\n禁止|Dﾃ\n期間|7|休|?\n回数|山本|Dﾃ||\n以外|G|来週|休|1")
         assertEquals(5, p.rejected.size)
         val (kind, seq, period, range, free) = p.rejected
-        assertEquals(listOf("禁止", "期間", "回数", "以外"), kind.ask!!.options.map { it.value })
+        assertEquals(listOf("禁止", "期間", "回数", "以外", "全員"), kind.ask!!.options.map { it.value })
         assertEquals(2 to AiInput.AskType.CHOICE, seq.ask!!.slot to seq.ask!!.type)
         assertEquals(AiInput.Ask(3, "7 日の中に 休 を何回以上？", AiInput.AskType.NUMBER, min = 1, max = 7, unit = "回"), period.ask)
         assertEquals(4 to 31, range.ask!!.slot to range.ask!!.max)
@@ -168,6 +168,25 @@ class AiInputTest {
             AiInput.RuleDraft.FreeDay(0, "12/14〜12/20", listOf("Dﾃ"), 2, "以外|G|12/14 〜 12/20|夜勤|2"),
         ), p.items)
         assertEquals(4, p.rejected.size)
+    }
+
+    /** 全員がそろう日（3.727.156）: 「全員」の行を読み、日数が無ければ「何日以上？」と聞き返す。 */
+    @Test fun allHandsRulesAreValidated() {
+        val out = """
+            全員|Gグループ|第三週|休み|1
+            全員|G|12/14 〜 12/20|休、Dﾃ|?
+            全員|G|第3週|1
+            全員|G|来週|休|1
+        """.trimIndent()
+        val p = AiInput.parseRules(st, out)
+        assertEquals(listOf(AiInput.RuleDraft.AllHands(0, "第3週", listOf("休"), 1, "全員|Gグループ|第三週|休み|1")), p.items)
+        assertEquals(3, p.rejected.size)
+        val ask = p.rejected[0].ask!!
+        assertEquals(AiInput.AskType.NUMBER, ask.type)
+        assertEquals(4, ask.slot)
+        assertEquals(7, ask.max)
+        assertTrue(AiInput.rulePrompt(st, "第3週は全員出勤します").contains("全員|"))
+        assertEquals("全員がそろう日: G の全員が 第3週 に 休 以外の日を 1 日以上", AiInput.describe(st, p.items[0]))
     }
 
     /** AI による分析の事実（3.727.148）: 分析タブの結論と、違反が集まる職員・日。ログの行は残りの字数に足す。 */
@@ -316,5 +335,17 @@ class AiInputTest {
         val re = AiInput.ruleEdits(st, r)
         assertEquals(listOf("日数", "シフト", "最低回数"), re.map { it.label })
         assertEquals(AiInput.RuleDraft.Period(14, "休", 2, "期間|14|休|2"), AiInput.parseRules(st, AiInput.fill(re[0].r, "14")).items.single())
+    }
+
+    /** 生成の失敗は理由ごとに次の行動が分かる文にする（理由の分からない一律の文にしない）。 */
+    @Test fun generationFailuresNameTheCause() {
+        assertTrue(AiInput.failMessage(AiInput.GenAiCode.BUSY).contains("混み合って"))
+        assertTrue(AiInput.failMessage(AiInput.GenAiCode.BATTERY_QUOTA, 90_000).contains("約 2 分"))
+        assertTrue(AiInput.failMessage(AiInput.GenAiCode.BATTERY_QUOTA, 1_500).contains("約 2 秒"))
+        assertTrue(AiInput.failMessage(AiInput.GenAiCode.BATTERY_QUOTA).contains("しばらく"))
+        assertTrue(AiInput.failMessage(AiInput.GenAiCode.BACKGROUND_BLOCKED).contains("前面"))
+        assertTrue(AiInput.failMessage(AiInput.GenAiCode.REQUEST_TOO_LARGE).contains("上限"))
+        assertEquals(AI_UNAVAILABLE, AiInput.failMessage(AiInput.GenAiCode.NOT_AVAILABLE))
+        assertTrue(AiInput.failMessage(15).contains("コード 15"))
     }
 }

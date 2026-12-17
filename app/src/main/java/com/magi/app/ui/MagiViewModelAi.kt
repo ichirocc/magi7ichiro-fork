@@ -9,20 +9,26 @@ import kotlinx.coroutines.flow.update
  */
 data class AiRead<T>(val parsed: AiInput.Parsed<T>?, val error: String?)
 
-internal const val AI_UNAVAILABLE = "この端末では端末内の AI（Gemini Nano）を使えません（対応機種・AICore が必要です）"
-internal const val AI_PREPARING = "AI の準備中です（端末が AI のモデルを取得しています）。しばらくしてからもう一度押してください"
-internal const val AI_FAILED = "AI の読み取りに失敗しました。もう一度押すか、文を短くしてください"
-internal const val AI_UNGROUNDED = "AI の答えが分析の結果と合いませんでした。もう一度押してください"
-
 private fun notReadyMessage(s: OnDeviceAi.State): String? = when (s) {
     OnDeviceAi.State.AVAILABLE -> null
     OnDeviceAi.State.UNAVAILABLE -> AI_UNAVAILABLE
     else -> AI_PREPARING
 }
 
+/** 生成の失敗をログに残して画面の文を返す（どの失敗かが端末のログで分かるように）。 */
+private fun MagiViewModel.aiFailure(r: OnDeviceAi.Result): String = when (r) {
+    is OnDeviceAi.Result.Failed -> {
+        logOp("W", "AI の生成に失敗: コード ${r.code}・待ち ${r.retryAfterMs ?: "-"}ms・${r.detail}")
+        AiInput.failMessage(r.code, r.retryAfterMs)
+    }
+    is OnDeviceAi.Result.NoAnswer -> { logOp("W", "AI の答えが無い（終わり方 ${r.finishReason}）"); AI_NO_ANSWER }
+    is OnDeviceAi.Result.Ok -> AI_FAILED
+}
+
 private suspend fun MagiViewModel.aiRun(prompt: String): Pair<String?, String?> {
     notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
-    val out = OnDeviceAi.generate(prompt) ?: return null to AI_FAILED
+    val r = OnDeviceAi.generate(prompt)
+    val out = (r as? OnDeviceAi.Result.Ok)?.text ?: return null to aiFailure(r)
     logOp("I", "AI 読み取り: ${out.lines().count { it.isNotBlank() }}行")
     return out to null
 }
@@ -83,7 +89,9 @@ suspend fun MagiViewModel.aiGuide(view: AiGuideView): Pair<AiGuide?, String?> {
     val facts = AiInput.analysisFacts(ui, exportLogs().orEmpty(), view.oversight).takeIf { it.isNotBlank() } ?: return null to "分析する内容がありません"
     if (view.steps.isEmpty()) return null to "分析する内容がありません"
     notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
-    val out = OnDeviceAi.generate(AiInput.guidePrompt(facts, view.steps), temperature = 0.2f)?.trim()?.takeIf { it.isNotEmpty() } ?: return null to AI_FAILED
+    val r = OnDeviceAi.generate(AiInput.guidePrompt(facts, view.steps), temperature = 0.2f)
+    if (r !is OnDeviceAi.Result.Ok) return null to aiFailure(r)
+    val out = r.text.trim().takeIf { it.isNotEmpty() } ?: return null to AI_FAILED
     val (pick, said) = AiInput.parseGuide(out, view.steps.size) ?: return null to AI_UNGROUNDED
     val known = facts + view.steps.joinToString("\n") { "${it.label} ${it.why}" }
     val (text, dropped) = AiInput.groundedSummary(said, known, ui.staffNames) ?: ("" to 0)
@@ -116,5 +124,6 @@ fun MagiViewModel.applyAiRules(items: List<AiInput.RuleDraft>) {
         is AiInput.RuleDraft.Period -> addCons1(r.days.toString(), r.kigou, r.min.toString())
         is AiInput.RuleDraft.StaffRange -> setStaffRange(r.staff, r.shift, r.lo, r.hi)   // 書かなかった側は読み取りのときに今の値で埋めてある
         is AiInput.RuleDraft.FreeDay -> state?.groups?.getOrNull(r.group)?.let { addConsFreeDay(it.kigou, r.kigou, r.period, r.min.toString()) }
+        is AiInput.RuleDraft.AllHands -> state?.groups?.getOrNull(r.group)?.let { addConsAllHands(it.kigou, r.kigou, r.period, r.days.toString()) }
     }
 }

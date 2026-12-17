@@ -315,6 +315,32 @@ private fun ConstraintDialog(
                 InputHint(err ?: DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
+        "consAllHands" -> {
+            var gk by remember { mutableStateOf(init?.getOrNull(0) ?: groups.firstOrNull() ?: "") }
+            var xs by remember { mutableStateOf(init?.getOrNull(1)?.split("・")?.filter { it.isNotBlank() }?.toSet() ?: emptySet()) }
+            var per by remember { mutableStateOf(init?.getOrNull(2) ?: "毎週") }
+            var n by remember { mutableStateOf(init?.getOrNull(3) ?: "1") }
+            val joined = shifts.filter { it in xs }.joinToString("・")
+            val err = consFreeDayInputError(per, n, cv.startDate, cv.dayCount)
+            val isDup = dup(listOf(gk, joined, per.trim(), n))
+            Shell("全員がそろう日$mode", okLabel, onClose,
+                { commit(listOf(gk, joined, per.trim(), n)) { onEvent(MagiEvent.Constraint.AddConsAllHands(gk, joined.split("・"), per, n)) } },
+                gk.isNotBlank() && xs.isNotEmpty() && per.isNotBlank() && n.isNotBlank() && err == null && !isDup,
+                dirty = listOf(gk, joined, per, n) != remember { listOf(gk, joined, per, n) }) {
+                Picker("グループ", groups, gk) { gk = it }
+                Text("出勤に数えないシフト", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    shifts.forEach { k ->
+                        FilterChip(shape = MagiCorners.capsule, selected = k in xs, onClick = { xs = if (k in xs) xs - k else xs + k },
+                            label = { Text(k) }, modifier = Modifier.heightIn(min = 48.dp))
+                    }
+                }
+                OutlinedTextField(value = per, onValueChange = { per = it }, singleLine = true, isError = err != null,
+                    label = { Text("期間（毎週・第3週・14-20）", style = MaterialTheme.typography.labelSmall) }, modifier = Modifier.fillMaxWidth())
+                NumField("全員がそろう日数(以上)", n, isError = err != null) { n = it }
+                InputHint(err ?: DUPLICATE_ROW_HINT.takeIf { isDup })
+            }
+        }
         "cons2" -> {
             var sk by remember { mutableStateOf(init?.getOrNull(0) ?: shifts.firstOrNull() ?: "") }
             var c by remember { mutableStateOf(init?.getOrNull(1) ?: "") }

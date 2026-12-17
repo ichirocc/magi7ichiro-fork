@@ -8,6 +8,7 @@ import com.magi.app.model.C42Row
 import com.magi.app.model.C3wRow
 import com.magi.app.model.GapRow
 import com.magi.app.model.FreeDayRow
+import com.magi.app.model.AllHandsRow
 import kotlinx.coroutines.flow.update
 
 /**
@@ -106,6 +107,14 @@ fun MagiViewModel.addConsFreeDay(groupKigou: String, shifts: List<String>, perio
     mutateConstraints(st.copy(consFreeDay = st.consFreeDay + FreeDayRow(groupKigou, xs, period.trim(), min.trim())))
 }
 
+fun MagiViewModel.addConsAllHands(groupKigou: String, shifts: List<String>, period: String, days: String) {
+    val st = state ?: return
+    val xs = shifts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    if (xs.isEmpty() || rowAlreadyExists("consAllHands", listOf(groupKigou, xs.joinToString("・"), period.trim(), days.trim()))) return
+    logOp("I", "制約追加(全員がそろう日): $groupKigou の全員が ${period.trim()} に ${xs.joinToString("・")} 以外の日を${days.trim()}日以上")
+    mutateConstraints(st.copy(consAllHands = st.consAllHands + AllHandsRow(groupKigou, xs, period.trim(), days.trim())))
+}
+
 /**
  * [3.482.0 入口ガード] 同じ並びが既に登録されていれば、その族の日本語名を返す（無ければ null）。
  * 旧: 追加/変更のどちらにも重複検出が無く、見本データの `Dﾃ→A4` が禁止の並びに2行入ったまま
@@ -160,7 +169,7 @@ private fun seqDuplicateMessage(family: String, pat: List<String>, dupFam: Strin
 }
 
 /** 変更時に値の重複を止める族（追加は各 addConsX が止める・並び4族は [seqDuplicateOf]）。 */
-private val DUP_GUARDED = setOf("cons1", "cons2", "cons41", "cons41s", "cons42", "cons42s", "cons3w", "consGap", "consFreeDay")
+private val DUP_GUARDED = setOf("cons1", "cons2", "cons41", "cons41s", "cons42", "cons42s", "cons3w", "consGap", "consFreeDay", "consAllHands")
 
 fun MagiViewModel.removeConstraint(family: String, index: Int) {
     val st = state ?: return
@@ -182,6 +191,7 @@ fun MagiViewModel.removeConstraint(family: String, index: Int) {
         "cons3w" -> st.cons3w.size
         "consGap" -> st.consGap.size
         "consFreeDay" -> st.consFreeDay.size
+        "consAllHands" -> st.consAllHands.size
         else -> return
     }
     if (index !in 0 until size) {
@@ -208,6 +218,7 @@ fun MagiViewModel.removeConstraint(family: String, index: Int) {
             "cons3w" -> st.copy(cons3w = st.cons3w.without(index))
             "consGap" -> st.copy(consGap = st.consGap.without(index))
             "consFreeDay" -> st.copy(consFreeDay = st.consFreeDay.without(index))
+            "consAllHands" -> st.copy(consAllHands = st.consAllHands.without(index))
             else -> return
         },
         notice,
@@ -238,6 +249,10 @@ fun MagiViewModel.updateConstraint(family: String, index: Int, values: List<Stri
         "consFreeDay" -> {
             if (index !in st.consFreeDay.indices) return
             st.copy(consFreeDay = st.consFreeDay.replaced(index, FreeDayRow(g(0), g(1).split("・").map { it.trim() }.filter { it.isNotEmpty() }, g(2), g(3))))
+        }
+        "consAllHands" -> {
+            if (index !in st.consAllHands.indices) return
+            st.copy(consAllHands = st.consAllHands.replaced(index, AllHandsRow(g(0), g(1).split("・").map { it.trim() }.filter { it.isNotEmpty() }, g(2), g(3))))
         }
         "cons3", "cons3n", "cons3m", "cons3mn" -> {
             if (seqGapRejected(family, v, update = true)) return

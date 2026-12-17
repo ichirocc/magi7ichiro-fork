@@ -4,6 +4,12 @@ import com.magi.app.model.MagiState
 import com.magi.app.v6.MirrorKeys
 import java.text.Normalizer
 
+internal const val AI_UNAVAILABLE = "この端末では端末内の AI（Gemini Nano）を使えません（対応機種・AICore が必要です）"
+internal const val AI_PREPARING = "AI の準備中です（端末が AI のモデルを取得しています）。しばらくしてからもう一度押してください"
+internal const val AI_FAILED = "AI の読み取りに失敗しました。もう一度押すか、文を短くしてください"
+internal const val AI_UNGROUNDED = "AI の答えが分析の結果と合いませんでした。もう一度押してください"
+internal const val AI_NO_ANSWER = "AI が答えを返しませんでした。言い方を変えてもう一度押してください"
+
 /**
  * 端末内の生成 AI（AICore の Gemini Nano）で、利用者が書いた文を希望・ルールに直す（3.727.141）。
  * AI には「1 行 1 件・縦棒区切り」の単純な形だけを書かせ、名前・記号・日付の照合と検査はここで決まった手順どおりに行う
@@ -16,6 +22,37 @@ object AiInput {
     /** 要約に渡すログの上限（日本語は 1 文字 1 トークン以上になり得る＝指示と出力を足して窓に収まる量）。 */
     const val MAX_LOG_CHARS = 1_500
 
+    /** ML Kit の GenAiException.ErrorCode（1.0.0-beta5）のうち言い方を分けるもの。ここは Android に依存しないので値を写す。 */
+    internal object GenAiCode {
+        const val NOT_AVAILABLE = 8
+        const val BUSY = 9
+        const val REQUEST_TOO_LARGE = 12
+        const val NOT_SUPPORTED = 16
+        const val BATTERY_QUOTA = 27
+        const val BACKGROUND_BLOCKED = 30
+        const val NO_DISK_SPACE = 501
+        const val NEEDS_SYSTEM_UPDATE = 604
+        const val AICORE_INCOMPATIBLE = -101
+    }
+
+    /** 生成の失敗 [code]（[GenAiCode]）を、何が起きて次に何をすればよいかの文に。[retryAfterMs] は端末が示した待ち時間。 */
+    fun failMessage(code: Int, retryAfterMs: Long? = null): String = when (code) {
+        GenAiCode.BUSY -> "AI が混み合っていて答えを返せませんでした。数秒おいてからもう一度押してください"
+        GenAiCode.BATTERY_QUOTA -> "このアプリが AI を使える量（電池の割り当て。1 日あたりなど長い期間で決まる）が上限に達しました。${waitText(retryAfterMs)}もう一度押してください"
+        GenAiCode.BACKGROUND_BLOCKED -> "アプリが前面に無かったため AI を使えませんでした。画面を開いたままもう一度押してください"
+        GenAiCode.REQUEST_TOO_LARGE -> "AI に渡す内容（職員・シフトの一覧を含む）が端末の上限を超えました。文を短くしてください"
+        GenAiCode.NO_DISK_SPACE -> "端末の空き容量が足りず、AI を使えません"
+        GenAiCode.NEEDS_SYSTEM_UPDATE, GenAiCode.AICORE_INCOMPATIBLE -> "AI を使うには端末のシステム（AICore）の更新が必要です"
+        GenAiCode.NOT_AVAILABLE, GenAiCode.NOT_SUPPORTED -> AI_UNAVAILABLE
+        else -> "AI の読み取りに失敗しました（コード $code）。もう一度押すか、文を短くしてください"
+    }
+
+    private fun waitText(ms: Long?): String = when {
+        ms == null || ms <= 0 -> "しばらくおいてから"
+        ms < 60_000 -> "約 ${(ms + 999) / 1_000} 秒おいてから"
+        else -> "約 ${(ms + 59_999) / 60_000} 分おいてから"
+    }
+
     data class WishDraft(val staff: Int, val day: Int, val shift: Int, val line: String)
     sealed interface RuleDraft {
         val line: String
@@ -27,6 +64,8 @@ object AiInput {
         data class StaffRange(val staff: Int, val shift: Int, val lo: String, val hi: String, override val line: String) : RuleDraft
         /** 指定シフト以外の日（consFreeDay）: [period] ごとにグループ [group] の各職員を [kigou] 以外に [min] 日以上。 */
         data class FreeDay(val group: Int, val period: String, val kigou: List<String>, val min: Int, override val line: String) : RuleDraft
+        /** 全員がそろう日（consAllHands）: [period] ごとにグループ [group] の全員が同じ日に [kigou] 以外へ就く日を [days] 日以上。 */
+        data class AllHands(val group: Int, val period: String, val kigou: List<String>, val days: Int, override val line: String) : RuleDraft
     }
     /** 読めなかった行。[ask] があれば 1 問で聞き返せる（答えを [cells] の欄へ入れて同じ読み取りへ通し直す＝[fill]、3.727.147）。 */
     data class Rejected(val line: String, val reason: String, val cells: List<String>? = null, val ask: Ask? = null)
@@ -52,12 +91,13 @@ object AiInput {
     }
 
     fun rulePrompt(st: MagiState, text: String): String = buildString {
-        append("あなたは看護師の勤務表のルールを読み取る係です。次の文に書かれたルールを、1行に1件、次の4つの形のどれかだけで出力してください。文に無い欄は ? と書きます。説明や前置きは書かないでください。\n")
+        append("あなたは看護師の勤務表のルールを読み取る係です。次の文に書かれたルールを、1行に1件、次の5つの形のどれかだけで出力してください。文に無い欄は ? と書きます。説明や前置きは書かないでください。\n")
         // 欄の名前だけを見本にすると小さいモデルは「禁止|シフト記号|シフト記号」と書き写す（3.727.151 の音声検証）＝言い方と書き方の対で示す
         append("・並びの禁止（この順に続けて入れない）。例: 「夜勤の次の日に日勤は入れない」→ 禁止|夜勤|日勤（3日の並びならシフトを3つ）\n")
         append("・期間の最低回数（何日の中に何回以上）。例: 「7日の中に休みを2回以上」→ 期間|7|休み|2\n")
         append("・個人の回数（1か月の下限と上限。決めない側は空欄）。例: 「Aさんの夜勤は月に3回まで」→ 回数|A|夜勤||3\n")
         append("・グループの各職員を期間ごとに指定シフト以外にする日数（期間は 毎週・第3週・12/14〜12/20）。例: 「新人は毎週、夜勤以外を2日以上」→ 以外|新人|毎週|夜勤|2\n")
+        append("・グループの全員が同じ日にそろって出勤する日数（期間の書き方は上と同じ。出勤に数えないシフトを書く）。各職員ばらばらの日でよいなら上の「以外」。例: 「新人は毎週、全員そろって出勤する日を1日作る」→ 全員|新人|毎週|休|1\n")
         append("シフトは下のシフト記号か名前で書きます。例の職員・シフト・数は書き写さず、文に書かれたものだけを使います。\n")
         append("職員: ").append(st.staff.joinToString(", ") { it.name }).append('\n')
         append("グループ: ").append(st.groups.joinToString(", ") { if (it.kigou.isNotBlank() && it.kigou != it.name) "${it.name}（${it.kigou}）" else it.name }).append('\n')
@@ -477,7 +517,7 @@ object AiInput {
                     return listOf("回数", c1, c.getOrElse(2) { "?" }, m?.groupValues?.get(1).orEmpty(), m?.groupValues?.get(2).orEmpty())
                 }
             }
-            "以外" -> if (c.size == 4 && c[3].all { it.isDigit() } && c[3].isNotEmpty()) return listOf("以外", c[1], c[2], "?", c[3])
+            "以外", "全員" -> if (c.size == 4 && c[3].all { it.isDigit() } && c[3].isNotEmpty()) return listOf(c[0], c[1], c[2], "?", c[3])
         }
         return c
     }
@@ -496,7 +536,7 @@ object AiInput {
                 // 下限・上限は文に無ければ空欄（＝その側は決めない）。両方空なら上限を聞く
                 for (k in 3..4) if (k < c.size && num(c[k]) == false) c[k] = ""
             }
-            "以外" -> {
+            "以外", "全員" -> {
                 unground(c, 1, h) { v -> matchGroup(st, v)?.let { h.group(st, it) } }
                 unground(c, 2, h) { v -> h.period(normalizePeriod(v)) }
                 unground(c, 3, h) { v -> splitShifts(v).map { matchShift(st, it) }.takeIf { l -> l.isNotEmpty() && l.none { it == null } }?.all { h.shift(st, it!!) } }
@@ -585,8 +625,28 @@ object AiInput {
                         else -> ok += RuleDraft.FreeDay(g, period, idx.map { st.shifts[it!!].kigou }.distinct(), min, line)
                     }
                 }
+                "全員" -> {
+                    val c = pad(c0, 5)
+                    val g = matchGroup(st, c[1])
+                    val period = normalizePeriod(c[2])
+                    val wins = com.magi.app.v6.FreeDayRule.windows(period, st.startDate, st.dayCount)
+                    val ks = splitShifts(c[3])
+                    val idx = ks.map { matchShift(st, it) }
+                    val days = c[4].filter { it.isDigit() }.toIntOrNull()
+                    val longest = wins?.maxOf { it[1] - it[0] + 1 } ?: 0
+                    when {
+                        g == null -> bad += Rejected(line, missing("グループ", c[1]), c,
+                            Ask(1, "どのグループですか？", AskType.CHOICE, st.groups.map { Option(it.name, it.name) }))
+                        wins.isNullOrEmpty() -> bad += Rejected(line, if (c[2] == "?") missing("期間", c[2]) else "期間「${c[2]}」が読めません（毎週・第3週・12/14〜12/20）", c, periodAsk(st, 2))
+                        ks.isEmpty() || idx.any { it == null } -> bad += Rejected(line, missing("シフト", ks.getOrNull(idx.indexOf(null)) ?: c[3]), c,
+                            shiftsAsk(st, 3, "出勤に数えないシフトは？（複数可）"))
+                        days == null || days !in 1..longest -> bad += Rejected(line, "日数「${c[4]}」は 1〜$longest で書きます", c,
+                            Ask(4, "$period に全員がそろう日を何日以上？", AskType.NUMBER, min = 1, max = longest, unit = "日"))
+                        else -> ok += RuleDraft.AllHands(g, period, idx.map { st.shifts[it!!].kigou }.distinct(), days, line)
+                    }
+                }
                 else -> bad += Rejected(line, "ルールの種類が分かりません", c0, Ask(0, "どの種類のルールですか？", AskType.CHOICE, listOf(
-                    Option("並びの禁止", "禁止"), Option("期間の最低回数", "期間"), Option("個人の回数", "回数"), Option("指定シフト以外の日", "以外"))))
+                    Option("並びの禁止", "禁止"), Option("期間の最低回数", "期間"), Option("個人の回数", "回数"), Option("指定シフト以外の日", "以外"), Option("全員がそろう日", "全員"))))
             }
         }
         return Parsed(ok, bad.map { guide(it, heard) })
@@ -724,6 +784,10 @@ object AiInput {
             edit("グループ", c, Ask(1, "どのグループですか？", AskType.CHOICE, st.groups.map { Option(it.name, it.name) })),
             edit("期間", c, periodAsk(st, 2)), edit("シフト", c, shiftsAsk(st, 3, "どのシフト以外にしますか？（複数可）")),
             edit("最低日数", c, Ask(4, "${r.period} ごとに何日以上？", AskType.NUMBER, min = 1, max = 31, unit = "日"))) }
+        is RuleDraft.AllHands -> { val c = listOf("全員", st.groups[r.group].name, r.period, r.kigou.joinToString("、"), "${r.days}"); listOf(
+            edit("グループ", c, Ask(1, "どのグループですか？", AskType.CHOICE, st.groups.map { Option(it.name, it.name) })),
+            edit("期間", c, periodAsk(st, 2)), edit("シフト", c, shiftsAsk(st, 3, "出勤に数えないシフトは？（複数可）")),
+            edit("日数", c, Ask(4, "${r.period} に全員がそろう日を何日以上？", AskType.NUMBER, min = 1, max = 31, unit = "日"))) }
     }
 
     /** 聞き返しの答え [value] を欄に入れた行（同じ読み取りへ通し直す）。 */
@@ -806,5 +870,6 @@ object AiInput {
         is RuleDraft.Period -> "期間の制約: ${r.days} 日の中に ${r.kigou} を ${r.min} 回以上"
         is RuleDraft.StaffRange -> "個人の回数: ${st.staff[r.staff].name} の ${st.shifts[r.shift].kigou} を ${r.lo.ifEmpty { "－" }}〜${r.hi.ifEmpty { "－" }} 回"
         is RuleDraft.FreeDay -> "指定シフト以外の日: ${st.groups[r.group].name} の各職員を ${r.period} に ${r.kigou.joinToString("・")} 以外 ${r.min} 日以上"
+        is RuleDraft.AllHands -> "全員がそろう日: ${st.groups[r.group].name} の全員が ${r.period} に ${r.kigou.joinToString("・")} 以外の日を ${r.days} 日以上"
     }
 }

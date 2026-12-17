@@ -76,6 +76,9 @@ object StateFingerprint {
         if (st.consFreeDay.isNotEmpty()) {
             mix(18); for (c in st.consFreeDay) { txt(c.groupKigou); for (k in c.shifts) txt(k); mix(ROW); txt(c.period); txt(c.min) }
         }
+        if (st.consAllHands.isNotEmpty()) {
+            mix(19); for (c in st.consAllHands) { txt(c.groupKigou); for (k in c.shifts) txt(k); mix(ROW); txt(c.period); txt(c.days) }
+        }
         // 拡張希望（最適化器の候補を変える）。無いときは混ぜない。
         if (st.extWishes.isNotEmpty()) {
             mix(11); for (e in st.extWishes) { mix(e.staff.toLong()); for (d in e.days) txt(d); mix(ROW); for (k in e.shifts) txt(k); mix(ROW) }

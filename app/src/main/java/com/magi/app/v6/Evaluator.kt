@@ -205,6 +205,12 @@ class Evaluator(private val p: Problem) {
             for (c in p.consFreeDay) for (i in p.groupMembers[c.groupIdx]) raw += FreeDayRule.deficit(a[i], c)
             soft += raw * w.freeDay; record("freeDay", raw)
         }
+        // 全員がそろう日（SOFT）。グループの全員を日ごとに見る。
+        if (p.consAllHands.isNotEmpty()) {
+            var raw = 0L
+            for (c in p.consAllHands) raw += AllHandsRule.deficit(a, p.groupMembers[c.groupIdx], c)
+            soft += raw * w.allHands; record("allHands", raw)
+        }
 
         // [統一a/b] range (LimMin/LimMax) は SOFT。UnifiedViolationChecker と同じ amount×重み(low/high)・
         // 同じガード(lo!=0, low は canDo 必須)。旧実装は hard2(=表示HARD) として +1 計上していた。

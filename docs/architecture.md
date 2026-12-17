@@ -112,10 +112,11 @@ MagiRoot（唯一の合成ルート）
 | `mapParallel`（`MirrorCore.kt`） | Util | 純関数を並列に適用し**入力順**で返す。後処理の共同 LNS 2 本が候補の評価だけをこれへ配る（生成・採否は逐次＝決定論モードの結果は不変、3.569.0） |
 | `V6SearchOperators` / `V6LateOperators` / `V6SwapSuggester` | Engine-Operators | 近傍・交換・修復などの探索手 |
 | `SmartInitialScheduler` / `GreedyMirrorScheduler` | Engine-Seed | 初期解の生成（後者はテスト専用の旧生成器） |
-| `AiInput` / `OnDeviceAi` / `MagiViewModelAi` | UI-Logic / Platform | 端末内の生成 AI（AICore の Gemini Nano）で言葉から希望・ルールを読み取る／分析タブの思考誘導（次の一手の候補から選ぶ、3.727.150）。AI が書いた値は利用者の文（`AiInput.Heard`）と照らし、文に無ければ聞き返す（3.727.151）。AI の出力は `AiInput` が照合・検査し、確認画面で選んだ行だけを既存の経路で入れる（3.727.141、最適化の計算には使わない） |
+| `AiInput` / `OnDeviceAi` / `MagiViewModelAi` | UI-Logic / Platform | 端末内の生成 AI（AICore の Gemini Nano）で言葉から希望・ルールを読み取る／分析タブの思考誘導（次の一手の候補から選ぶ、3.727.150）。AI が書いた値は利用者の文（`AiInput.Heard`）と照らし、文に無ければ聞き返す（3.727.151）。AI の出力は `AiInput` が照合・検査し、確認画面で選んだ行だけを既存の経路で入れる（3.727.141、最適化の計算には使わない）。生成の失敗は `OnDeviceAi.Result` に ML Kit のエラーコードと待ち時間を載せ、混雑（BUSY）は待って 3 回まで試し、理由をログ（「AI の生成に失敗: コード N」）と画面の文（`AiInput.failMessage`）に出す（3.727.155） |
 | `OversightCheck` | Engine（読むだけ） | 人が見落としやすい点（決まりの外の偏り: 連勤・回数の差・土日の休み・1日だけの休み・人数の少ない日・スキルグループの不在）を中央値と比べて数える。採点に入れない（3.727.149） |
 | `DayFinder` | Engine-Edit | 指定の人たちを指定シフト以外にできる日を探す（すでに／同じ日の入れ替えで必須を増やさずに／できない）。画面の［言葉で日を探す］が読むだけで使う（3.727.145） |
 | `FreeDayRule` | Engine-Eval | 指定シフト以外の日（族 freeDay）の不足日数・違反セル・期間の文字列を窓へ（3.727.146） |
+| `AllHandsRule` | Engine-Eval | 全員がそろう日（族 allHands）の不足日数と違反セル（いちばんそろいに近い日の出勤していない人）。期間は `FreeDayRule.windows`（3.727.156） |
 | `GroupCountEqualizer` | Engine-Edit | 画面の［グループ内の回数をそろえる］。同じ日の入れ替え（別のグループの人も相手にする）で、グループ×シフトの偏り（採点の fair と同じ値、3.727.125）を減らす。必須・範囲は元以下（3.727.115〜123）。［そろえて組み直す］は選んだシフトの各人の回数を固定して CP-SAT で解き直す `resolveKeepingCounts`（3.727.124） |
 | `V6SanityPort` / `V6FinalPort` / `V6PortAnalyzer` | Engine-Facade | 事前診断・UI 向けファサード・分析層 |
 | `ShiftAppearance` | UI-Support | シフト記号→表示色 と 違反キー→重大度 の唯一の解決元（3.393.0 に `V6WebCompat` から切り出し） |
