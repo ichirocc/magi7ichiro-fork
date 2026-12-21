@@ -941,6 +941,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseWishes(it, l, AiInput.Heard(it, h, check = false)) } }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
                                 describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
                                 apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
+                            AiImageImportRow(enabled = !ui.running && ui.staffNames.isNotEmpty(),
+                                read = { image, onProgress -> vm.aiReadImage(image, onProgress) },
+                                summary = { r -> vm.state?.let { AiImage.summary(it, r) }.orEmpty() },
+                                apply = { r, withWishes -> vm.applyAiImage(r, withWishes) })
                             AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                 read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseQuery(it, l, AiInput.Heard(it, h, check = false)) } },
                                 find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })

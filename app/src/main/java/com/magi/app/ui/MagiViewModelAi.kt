@@ -45,6 +45,38 @@ suspend fun MagiViewModel.aiReadRules(text: String): AiRead<AiInput.RuleDraft> {
     return if (out == null) AiRead(null, err) else AiRead(AiInput.parseRules(st, out, AiInput.Heard(st, text)), null)
 }
 
+/**
+ * 勤務表の画像を職員 1 名ずつ読む（3.727.157）。1 回の答えを 1 行に収めて、端末の上限（入力＋出力で約 4,000 トークン）で切れないようにする。
+ * 生成が失敗したら、そこまでに読めた行と理由を返す。
+ */
+suspend fun MagiViewModel.aiReadImage(image: android.graphics.Bitmap, onProgress: (Int, Int) -> Unit): Pair<AiImage.Read?, String?> {
+    val st = state ?: return null to AI_FAILED
+    notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
+    val rows = ArrayList<AiImage.Row>(); val bad = ArrayList<Pair<Int, String>>()
+    var absent = 0; var error: String? = null
+    val month = (OnDeviceAi.generate(AiImage.monthPrompt(), image = image) as? OnDeviceAi.Result.Ok)?.let { AiImage.parseMonth(st, it.text) }
+    for (i in st.staff.indices) {
+        onProgress(i, st.staff.size)
+        val r = OnDeviceAi.generate(AiImage.rowPrompt(st, i), image = image)
+        if (r !is OnDeviceAi.Result.Ok) { error = aiFailure(r); break }
+        when (val row = AiImage.parseRow(st, i, r.text)) {
+            is AiImage.RowRead.Ok -> rows += row.row
+            AiImage.RowRead.Absent -> absent++
+            is AiImage.RowRead.Bad -> { bad += i to row.reason; logOp("W", "AI 画像: ${st.staff[i].name} は取り込まない（${row.reason}）: ${r.text.trim().take(120)}") }
+        }
+    }
+    logOp("I", "AI 画像の読み取り: ${rows.size}/${st.staff.size}名・行なし ${absent}名・取り込まない ${bad.size}名・年月 ${month ?: "不明"}")
+    return (if (rows.isEmpty() && bad.isEmpty() && error != null) null else AiImage.Read(rows, bad, absent, month)) to error
+}
+
+/** 画像から読んだ行を入れる: 希望（[withWishes]）は言葉の希望と同じ経路、勤務表は CSV（重ね合わせ）と同じ経路＝同じ確認を通る。 */
+fun MagiViewModel.applyAiImage(read: AiImage.Read, withWishes: Boolean) {
+    val st = state ?: return
+    if (read.rows.isEmpty() || runBlockedByInFlight("画像の取込")) return
+    if (withWishes) AiImage.wishes(read.rows).takeIf { it.isNotEmpty() }?.let { applyAiWishes(it) }
+    importCsv(AiImage.csv(st, read.rows))
+}
+
 /** 言葉の質問を「日を探す」の条件に読む（3.727.145）。読めない欄は [AiInput.Rejected.ask] で聞き返す（3.727.147）。 */
 suspend fun MagiViewModel.aiReadQuery(text: String): AiRead<AiInput.DayQuery> {
     val st = state ?: return AiRead(null, AI_FAILED)
