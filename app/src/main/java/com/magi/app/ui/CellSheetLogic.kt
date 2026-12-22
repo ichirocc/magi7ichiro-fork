@@ -2247,8 +2247,6 @@ internal const val GROUP_EQUALIZE_STALE = "計算中に勤務表が変わった�
 internal fun groupEqualizeDoneText(swaps: Int): String = "グループ内の回数をそろえました: 入れ替え ${swaps}件"
 internal const val GROUP_EQUALIZE_PICK_NOTE = "回数をそろえるシフトを選びます（複数選べます）。選んでいないシフトの回数は入れ替えで動くことがありますが、個人の下限・上限は守ります"
 internal const val GROUP_EQUALIZE_ALL_PICK = "すべて選ぶ"
-/** そろえる探索を長くする指定（今回だけ。3.727.160）。 */
-internal const val GROUP_EQUALIZE_BOOST = "ブースト（今回だけ、選んだシフトを長く探してよりそろえる。数秒長くなり、休みの並びは崩れやすくなります）"
 internal const val GROUP_EQUALIZE_NONE_PICK = "すべて外す"
 /** そろえるボタンの文言（全部選んでいれば「すべてのシフトをそろえる」）。 */
 internal fun groupEqualizeConfirmText(picked: Int, total: Int): String =
