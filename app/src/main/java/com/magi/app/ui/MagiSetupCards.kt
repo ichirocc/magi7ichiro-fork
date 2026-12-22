@@ -25,13 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -122,17 +120,17 @@ internal fun MonthPickerCard(ui: UiState, onEvent: (MagiEvent) -> Unit, bare: Bo
     }
     MagiCardOrPlain(bare) { pad ->
         Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("対象の月", style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader("対象の月")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(-1)) }, enabled = !ui.running,
+                MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(-1)) }, enabled = !ui.running,
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("前の月") }
                 Text(label ?: "未設定", style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(1)) }, enabled = !ui.running,
+                MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(1)) }, enabled = !ui.running,
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("次の月") }
             }
             // [実機指摘] 月末に「来月」の表を作る業務フローに合わせ、ワンタップは来月へ。
-            OutlinedButton(onClick = { onEvent(MagiEvent.Structure.SetNextMonth) }, enabled = !ui.running,
+            MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.SetNextMonth) }, enabled = !ui.running,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("来月にする") }
         }
     }
@@ -179,14 +177,14 @@ internal fun SettingsCard(ui: UiState, onEvent: (MagiEvent) -> Unit, onBgOptimiz
             var picking by rememberSaveable { mutableStateOf(false) }
             val m = Modifier.fillMaxWidth().heightIn(min = 48.dp)
             // 保存失敗の間は上の「もう一度保存する」が主操作（INV-09）。
-            if (ui.saveState == SaveState.Failed) OutlinedButton(onClick = { picking = true }, enabled = !ui.running, modifier = m) { Text(BUDGET_CHANGE_BUTTON) }
-            else Button(onClick = { picking = true }, enabled = !ui.running, modifier = m) { Text(BUDGET_CHANGE_BUTTON) }
+            if (ui.saveState == SaveState.Failed) MagiOutlinedButton(onClick = { picking = true }, enabled = !ui.running, modifier = m) { Text(BUDGET_CHANGE_BUTTON) }
+            else MagiPrimaryButton(onClick = { picking = true }, enabled = !ui.running, modifier = m) { Text(BUDGET_CHANGE_BUTTON) }
             if (picking) BudgetPickerSheet(ui.budgetSec, onPick = { onEvent(MagiEvent.Settings.SetBudget(it)); picking = false }, onDismiss = { picking = false })
             Spacer(Modifier.height(8.dp))
             Spacer(Modifier.height(8.dp))
             // [移設] ホームの「ほかの作り方」カード撤去（ユーザー赤囲い指示）に伴い、固有機能の
             //   バックグラウンド実行だけをここ（実行条件＝予算の設定と同じ場所）へ移設。
-            OutlinedButton(onClick = onBgOptimize, enabled = ui.loaded && !ui.running,
+            MagiOutlinedButton(onClick = onBgOptimize, enabled = ui.loaded && !ui.running,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) { Text("閉じてもつくり続ける") }
             Text("できたら通知します。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -209,11 +207,11 @@ private fun BudgetPickerSheet(currentSec: Int, onPick: (Int) -> Unit, onDismiss:
                 BudgetTile(BUDGET_CUSTOM_LABEL, custom) { if (!custom) chosen = budgetCustomStep(chosen, 0); custom = true }
             }
             if (custom) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { chosen = budgetCustomStep(chosen, -1) }, enabled = chosen > MIN_BUDGET_SEC, modifier = Modifier.heightIn(min = 48.dp)) { Text("− 1分") }
+                MagiOutlinedButton(onClick = { chosen = budgetCustomStep(chosen, -1) }, enabled = chosen > MIN_BUDGET_SEC, modifier = Modifier.heightIn(min = 48.dp)) { Text("− 1分") }
                 Text(budgetText(chosen), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = { chosen = budgetCustomStep(chosen, 1) }, enabled = chosen < MAX_BUDGET_SEC, modifier = Modifier.heightIn(min = 48.dp)) { Text("＋ 1分") }
+                MagiOutlinedButton(onClick = { chosen = budgetCustomStep(chosen, 1) }, enabled = chosen < MAX_BUDGET_SEC, modifier = Modifier.heightIn(min = 48.dp)) { Text("＋ 1分") }
             }
-            Button(onClick = { onPick(chosen) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("この時間にする") }
+            MagiPrimaryButton(onClick = { onPick(chosen) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("この時間にする") }
         }
     }
 }
@@ -239,7 +237,7 @@ internal fun SettingsSaveFailedBanner(onRetry: () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(HOME_SAVE_FAILED_LINE, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-            Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(SAVE_RETRY_BUTTON) }
+            MagiPrimaryButton(onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(SAVE_RETRY_BUTTON) }
         }
     }
 }
@@ -272,11 +270,11 @@ private fun OptimizationTuningSection(ui: UiState, onEvent: (MagiEvent) -> Unit)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("同時に計算する数: ${ui.workers}", style = MaterialTheme.typography.bodyMedium)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { onEvent(MagiEvent.Settings.SetWorkers((ui.workers - 1).coerceAtLeast(1))) },
+            MagiPrimaryButton(onClick = { onEvent(MagiEvent.Settings.SetWorkers((ui.workers - 1).coerceAtLeast(1))) },
                 enabled = !ui.running && ui.workers > 1, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "同時に計算する数を減らす" }) { Text("−", style = MaterialTheme.typography.titleLarge) }
             Text("${ui.workers}", style = MaterialTheme.typography.titleMedium,
                 textAlign = TextAlign.Center, modifier = Modifier.width(56.dp))
-            Button(onClick = { onEvent(MagiEvent.Settings.SetWorkers((ui.workers + 1).coerceAtMost(16))) },
+            MagiPrimaryButton(onClick = { onEvent(MagiEvent.Settings.SetWorkers((ui.workers + 1).coerceAtMost(16))) },
                 enabled = !ui.running && ui.workers < 16, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "同時に計算する数を増やす" }) { Text("＋", style = MaterialTheme.typography.titleLarge) }
         }
         // [仮説数上限撤廃・ユーザー指示] 旧: 仮説数は5固定・超過ワーカーは仮説内並列度へ配分。
@@ -402,9 +400,9 @@ private fun OptimizationTuningSection(ui: UiState, onEvent: (MagiEvent) -> Unit)
                 NORMAL_STALL_FRACTIONS.forEach { f ->
                     val label = normalStallFractionLabel(f)
                     if (ui.normalStallFraction == f) {
-                        Button(onClick = { onEvent(MagiEvent.Settings.SetNormalStallFraction(f)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+                        MagiPrimaryButton(onClick = { onEvent(MagiEvent.Settings.SetNormalStallFraction(f)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
                     } else {
-                        OutlinedButton(onClick = { onEvent(MagiEvent.Settings.SetNormalStallFraction(f)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+                        MagiOutlinedButton(onClick = { onEvent(MagiEvent.Settings.SetNormalStallFraction(f)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
                     }
                 }
             }
@@ -416,9 +414,9 @@ private fun OptimizationTuningSection(ui: UiState, onEvent: (MagiEvent) -> Unit)
                 WISH_FLOOR_MODES_SHOWN.forEach { m ->
                     val label = wishFloorModeLabel(m)
                     if (ui.wishConflictFloorMode == m || (m == com.magi.app.v6.WishFloorMode.OFF && ui.wishConflictFloorMode == com.magi.app.v6.WishFloorMode.E0A)) {
-                        Button(onClick = { onEvent(MagiEvent.Settings.SetWishConflictFloorMode(m)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+                        MagiPrimaryButton(onClick = { onEvent(MagiEvent.Settings.SetWishConflictFloorMode(m)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
                     } else {
-                        OutlinedButton(onClick = { onEvent(MagiEvent.Settings.SetWishConflictFloorMode(m)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
+                        MagiOutlinedButton(onClick = { onEvent(MagiEvent.Settings.SetWishConflictFloorMode(m)) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
                     }
                 }
             }
@@ -509,7 +507,7 @@ internal fun EditHeaderCard(
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             inner?.invoke()
-            Text(plan.title, style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader(plan.title)
             Text(plan.subtitle, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             val (wishLabel, needLabel, issueLabel) = plan.points.map { it.substringBefore(' ') to it.substringAfter(' ') }.let { Triple(it[0], it[1], it[2]) }
             // [3.643.0] 登録の有無だけを数える（✓ で「集め終わった」と読まれないよう判定は出さない）。
@@ -529,9 +527,9 @@ internal fun EditHeaderCard(
             }
             // Q10: 塗りは EDIT_NEED のときだけ。RERUN（下部の再作成）・PANEL（入力パネル）の間は外枠＝画面の塗りは 1 つ（INV-09）。
             if (plan.primary == EditHeaderPrimary.EDIT_NEED) {
-                Button(onClick = onOpenNeed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(EDIT_NEED_BUTTON) }
+                MagiPrimaryButton(onClick = onOpenNeed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(EDIT_NEED_BUTTON) }
             } else if (plan.primary != null) {
-                OutlinedButton(onClick = onOpenNeed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(EDIT_NEED_BUTTON) }
+                MagiOutlinedButton(onClick = onOpenNeed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(EDIT_NEED_BUTTON) }
             }
             if (plan.secondary == EditHeaderSecondary.WISH_CONFLICTS) {
                 MagiTextButton(onClick = onWishConflicts, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(WISH_CONFLICTS_BUTTON) }
@@ -603,7 +601,7 @@ internal fun StaffingRealityCard(ui: UiState, cv: ConditionsView, bare: Boolean 
     if (rows.isEmpty()) return
     MagiCardOrPlain(bare) { pad ->
         Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("この体制で回るか", style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader("この体制で回るか")
             Text("足りないシフトは①で担当を増やすか、必要人数を見直します。",
                 style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             rows.forEach { r ->
@@ -712,9 +710,9 @@ internal fun LogsCard(ui: UiState, onExportLog: () -> Unit, onExportJson: () -> 
     // 詳細設定の島の中に置く＝カードを重ねない（箱の中の箱を避ける。余白は島の側）。
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("ログ", style = MaterialTheme.typography.titleMedium)
-            OutlinedButton(onClick = onExportLog, enabled = hasAny, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("テキストで書き出す") }
-            OutlinedButton(onClick = onExportJson, enabled = hasAny, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("JSONで書き出す") }
+            MagiCardHeader("ログ")
+            MagiOutlinedButton(onClick = onExportLog, enabled = hasAny, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("テキストで書き出す") }
+            MagiOutlinedButton(onClick = onExportJson, enabled = hasAny, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("JSONで書き出す") }
             // 操作ログ（監査・新しい順）
             Text("操作ログ（新しい順 ${ui.opLog.size}件）", style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
             if (ui.opLog.isEmpty()) {
