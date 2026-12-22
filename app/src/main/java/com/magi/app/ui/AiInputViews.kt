@@ -19,7 +19,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,7 +77,7 @@ internal fun <T> AiTextInputRow(
     edits: (T) -> List<AiInput.Edit> = { emptyList() },
 ) {
     var open by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(button) }
+    MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
     if (!open) return
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -109,8 +108,8 @@ internal fun <T> AiTextInputRow(
                 Text(AI_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 OutlinedTextField(value = text, onValueChange = { text = it.take(AiInput.MAX_INPUT_CHARS) }, enabled = !busy,
                     placeholder = { Text(hint) }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = listen, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AI_VOICE_BUTTON) }
-                OutlinedButton(
+                MagiOutlinedButton(onClick = listen, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(AI_VOICE_BUTTON) }
+                MagiOutlinedButton(
                     onClick = {
                         busy = true; error = null; read0 = false; heard = text
                         items.clear(); picked.clear(); pending.clear(); dropped.clear()
@@ -122,7 +121,7 @@ internal fun <T> AiTextInputRow(
                             busy = false
                         }
                     },
-                    enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
                     Text(if (busy) "読み取り中…" else "読み取る")
@@ -215,8 +214,8 @@ internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, onAnswer:
                 AiInput.AskType.CHOICE -> split({ false }) { onAnswer(it.value) }
                 AiInput.AskType.MULTI -> {
                     split({ it.value in multi }) { o -> if (o.value in multi) multi.remove(o.value) else multi.add(o.value) }
-                    OutlinedButton(onClick = { onAnswer(multi.joinToString("、")) }, enabled = multi.isNotEmpty(),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(if (multi.isEmpty()) "選んでください" else "${multi.size}つで決める") }
+                    MagiOutlinedButton(onClick = { onAnswer(multi.joinToString("、")) }, enabled = multi.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()) { Text(if (multi.isEmpty()) "選んでください" else "${multi.size}つで決める") }
                 }
                 AiInput.AskType.NUMBER -> {
                     if (ask.options.isNotEmpty()) {
@@ -227,8 +226,8 @@ internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, onAnswer:
                     OutlinedTextField(value = number, onValueChange = { v -> number = v.filter { it.isDigit() }.take(3) }, singleLine = true,
                         placeholder = { Text("${ask.min}〜${ask.max}${ask.unit}") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = number.isNotEmpty() && n == null, modifier = Modifier.fillMaxWidth())
-                    OutlinedButton(onClick = { n?.let { onAnswer(it.toString()) } }, enabled = n != null,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("次へ") }
+                    MagiOutlinedButton(onClick = { n?.let { onAnswer(it.toString()) } }, enabled = n != null,
+                        modifier = Modifier.fillMaxWidth()) { Text("次へ") }
                 }
             }
             TextButton(onClick = onDrop, modifier = Modifier.heightIn(min = 48.dp)) { Text("この行は捨てる") }
@@ -273,7 +272,7 @@ internal fun AiAskRow(
     find: suspend (AiInput.DayQuery) -> String, vocabulary: () -> List<String>,
 ) {
     var open by remember { mutableStateOf(false) }
-    OutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(button) }
+    MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
     if (!open) return
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
@@ -299,13 +298,13 @@ internal fun AiAskRow(
                 Text(AI_ASK_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 OutlinedTextField(value = text, onValueChange = { text = it.take(AiInput.MAX_INPUT_CHARS) }, enabled = !busy,
                     placeholder = { Text(hint) }, minLines = 2, modifier = Modifier.fillMaxWidth())
-                OutlinedButton(onClick = listen, enabled = !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AI_VOICE_BUTTON) }
-                OutlinedButton(
+                MagiOutlinedButton(onClick = listen, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(AI_VOICE_BUTTON) }
+                MagiOutlinedButton(
                     onClick = {
                         busy = true; error = null; answer = null; pending = null; heard = text
                         scope.launch { val r = read(text); error = r.error; busy = false; take(r.parsed) }
                     },
-                    enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    enabled = !busy && text.isNotBlank(), modifier = Modifier.fillMaxWidth(),
                 ) {
                     if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
                     Text(if (busy) "探しています…" else "探す")
@@ -360,13 +359,13 @@ internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiG
             if (others.isNotEmpty()) {
                 Text(GUIDE_OTHERS, style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, modifier = Modifier.semantics { heading() })
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    others.forEach { o -> OutlinedButton(onClick = { go(o.action) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(o.label) } }
+                    others.forEach { o -> MagiOutlinedButton(onClick = { go(o.action) }) { Text(o.label) } }
                 }
             }
             Text(GUIDE_AI_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            OutlinedButton(
+            MagiOutlinedButton(
                 onClick = { busy = true; error = null; scope.launch { val (g, e) = ask(view); guide = g ?: guide; error = e; busy = false } },
-                enabled = enabled && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                enabled = enabled && !busy, modifier = Modifier.fillMaxWidth(),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
                 Text(if (busy) "AI が考えています…" else GUIDE_AI_BUTTON)

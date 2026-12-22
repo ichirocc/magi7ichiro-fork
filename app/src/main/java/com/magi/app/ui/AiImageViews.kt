@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -63,8 +62,8 @@ internal fun AiImageImportRow(
 ) {
     var uri by remember { mutableStateOf<Uri?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri = it }
-    OutlinedButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(AI_IMAGE_BUTTON) }
+    MagiOutlinedButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = enabled,
+        modifier = Modifier.fillMaxWidth()) { Text(AI_IMAGE_BUTTON) }
     val picked = uri ?: return
     val context = LocalContext.current
     var busy by remember(picked) { mutableStateOf(true) }
