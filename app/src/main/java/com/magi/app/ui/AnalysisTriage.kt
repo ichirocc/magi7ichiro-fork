@@ -297,6 +297,26 @@ internal fun issueSettingsLabel(kind: IssueKind?): String = when (kind) {
 /** 分析タブの一文（「必須3件 · 要調整12件」）。 */
 internal fun analysisCountLine(hardLabel: String, softLabel: String): String = "必須$hardLabel · 要調整$softLabel"
 
+/**
+ * 数値ヒーロー（リデザイン 手順8）: 一文のうち大きく描く数字の範囲。件数の一文（[analysisCountLine]）の「必須…」の側の数字だけ
+ * （「必須3件・2人 · 要調整12件」なら 3 と 2）。件数でない一文は空＝大きくしない。
+ */
+internal fun analysisHeroDigits(sentence: String): List<IntRange> {
+    val end = sentence.indexOf(" · 要調整")
+    if (end < 0 || !sentence.startsWith("必須")) return emptyList()
+    val out = ArrayList<IntRange>()
+    var i = 0
+    while (i < end) {
+        if (sentence[i] in '0'..'9') {
+            var j = i
+            while (j + 1 < end && sentence[j + 1] in '0'..'9') j++
+            out.add(i..j)
+            i = j + 1
+        } else i++
+    }
+    return out
+}
+
 internal fun analysisSummary(ui: UiState, fixResolved: Int?): AnalysisSummary {
     val hard = ui.bestHard
     val evaluated = ui.checkRev > 0 && !ui.running

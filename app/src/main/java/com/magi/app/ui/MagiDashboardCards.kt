@@ -60,6 +60,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import java.time.LocalDate
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1873,7 +1875,23 @@ internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
     var showSummary by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(summary.sentence, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            // [リデザイン 手順8] 数値ヒーロー: 件数の一文（「必須3件 · 要調整12件」）は「必須」の側の数字だけ displaySmall（40・等幅）で描く。
+            //   文字列は 1 つのまま（文言・読み上げ・折り返しは不変）。地の文は従来の bodyLarge・SemiBold。件数でない一文は従来どおり。
+            val heroDigits = remember(summary.sentence) { analysisHeroDigits(summary.sentence) }
+            if (heroDigits.isEmpty()) Text(summary.sentence, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            else {
+                val plain = MaterialTheme.typography.bodyLarge
+                val small = SpanStyle(fontSize = plain.fontSize, fontWeight = FontWeight.SemiBold, letterSpacing = plain.letterSpacing)
+                Text(buildAnnotatedString {
+                    append(summary.sentence)
+                    var pos = 0
+                    heroDigits.forEach { r ->
+                        if (r.first > pos) addStyle(small, pos, r.first)
+                        pos = r.last + 1
+                    }
+                    if (pos < summary.sentence.length) addStyle(small, pos, summary.sentence.length)
+                }, style = MaterialTheme.typography.displaySmall)
+            }
             summary.points.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
 
             if (!t.hasAnything && ui.schedule.isNotEmpty() && !ui.running) {
@@ -1897,7 +1915,7 @@ internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
                         t.searching.forEach { row ->
                             Row {
                                 Text("・${row.label}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = a11yMaxLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
-                                Text("${row.count}${row.unit}", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                                Text("${row.count}${row.unit}", style = MaterialTheme.typography.bodyMedium.tabular(), color = cs.onSurfaceVariant)
                             }
                         }
                         Text("※${t.searchNote}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -2111,7 +2129,7 @@ internal fun FixSuggestionCard(ui: UiState, onSearch: () -> Unit, onApply: (com.
                                 // [3.645.0/仕様 5.3] 当てずに相談してから決める＝手と効果を相談中の一覧へ。
                                 ConsultButton(isConsulted(ui.consults, consultFix(s)), onUndo = { consultMatch(ui.consults, consultFix(s))?.let { onCancelConsult(it) } }) { onConsult(s) }
                                 // 押しても確認の画面が開くだけ＝見るだけの外枠ボタン（塗りの主は画面に 1 つ、INV-09）。
-                                OutlinedButton(onClick = { onApply(s) }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) {
+                                MagiOutlinedButton(onClick = { onApply(s) }, enabled = !ui.running) {
                                     Text(REVIEW_CHANGE_BUTTON)
                                 }
                             }

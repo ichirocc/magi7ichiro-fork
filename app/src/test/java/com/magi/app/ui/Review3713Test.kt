@@ -37,6 +37,15 @@ class Review3713Test {
         assertEquals("今は変更しない", KEEP_CURRENT_BUTTON)
     }
 
+    /** リデザイン 手順8: 大きく描くのは件数の一文の「必須」の側の数字だけ。ほかの一文は大きくしない。 */
+    @Test fun analysisHeroDigitsOnlyOnHardSide() {
+        assertEquals(listOf(2..2), analysisHeroDigits("必須3件 · 要調整12件"))
+        assertEquals(listOf(2..3, 6..6), analysisHeroDigits("必須12件・2人 · 要調整5件・6回"))
+        assertEquals(listOf(2..2), analysisHeroDigits("必須0件 · 要調整5件"))
+        assertTrue(analysisHeroDigits("まだ作っていません。").isEmpty())
+        assertTrue(analysisHeroDigits("必須違反も要調整もありません。").isEmpty())
+    }
+
     @Test fun lengthLimits() {
         for (h in listOf(HOME_MONTH_HEADLINE, PREVIEW_TITLE, NO_FIX_TITLE, CREATION_DONE_TITLE, CELL_SHEET_TITLE)) assertTrue(h, h.length <= 12)
         for (l in listOf(HOME_HARD0_HEADLINE, shortageHeadline(sf).headline, shortageHeadline(sf).status, NO_FIX_LINE, REPEATED_EMPTY_LINE,
