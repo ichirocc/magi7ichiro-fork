@@ -38,7 +38,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -578,7 +577,7 @@ private fun PeekBody(
         // 関係する日の札（並びの全日・前日と翌日）。押すとその日のセルへ移る（2026-10-29 画面案）。
         if (mode == 0 && relatedDays.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             relatedDays.forEach { d ->
-                FilterChip(shape = MagiCorners.capsule, selected = d == j, onClick = { if (d != j) onMove(i to d) },
+                MagiFilterChip(selected = d == j, onClick = { if (d != j) onMove(i to d) },
                     label = { Text(DayText.short(ui.startDate, d)) }, modifier = Modifier.heightIn(min = 48.dp))
             }
         }

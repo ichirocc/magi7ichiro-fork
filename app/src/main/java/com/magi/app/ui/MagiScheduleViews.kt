@@ -274,7 +274,7 @@ internal fun ViolationBucketChips(bucketCounts: Map<String, Int>, enabled: Set<S
         // [集中モード/Web試作③] 違反・未反映希望のセルだけを浮かせ、他を淡色に沈めるトグル（表示のみ）。
         // [3.459.0] 分析タブの統合カードから呼ぶときは showFocusToggle=false で隠す（グリッド専用の効果で
         //   意味を持たないため）。
-        if (showFocusToggle) FilterChip(shape = MagiCorners.capsule, selected = focusMode, onClick = { onFocusMode(!focusMode) },
+        if (showFocusToggle) MagiFilterChip(selected = focusMode, onClick = { onFocusMode(!focusMode) },
             label = { Text("集中", style = MaterialTheme.typography.titleSmall) })
     }
     Spacer(Modifier.height(4.dp))
@@ -356,7 +356,7 @@ internal fun ScheduleToolsCard(
                     visibleVioBuckets(moreOpen, enabled).forEach { b -> BucketChip(b.key, b.label, bucketCounts[b.key] ?: 0, b.key in enabled, onToggle) }
                     MoreBucketsChip(moreOpen) { moreOpen = !moreOpen }
                     // [集中モード] 違反・未反映希望のセルだけを浮かせ、他を淡色に沈める（表示のみ）。
-                    FilterChip(shape = MagiCorners.capsule, selected = focusMode, onClick = { onFocusMode(!focusMode) },
+                    MagiFilterChip(selected = focusMode, onClick = { onFocusMode(!focusMode) },
                         label = { Text("集中", style = MaterialTheme.typography.titleSmall) })
                 }
             }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
@@ -17,6 +18,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CardColors
@@ -206,6 +209,18 @@ internal fun MagiOutlinedButton(
         contentPadding = contentPadding, content = content)
 }
 
+/**
+ * 選べる札（FilterChip の共通の包み）。新しい配色では選択中の地（secondaryContainer）が白いカードと 1.19:1 しか無いので、
+ * 選択＝primary 2dp の枠、非選択＝outline 1dp の枠を明示する（選択を淡い面だけで示さない＝DESIGN.md §3.1）。形は capsule。
+ */
+@Composable
+internal fun MagiFilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier) {
+    val cs = MaterialTheme.colorScheme
+    FilterChip(selected = selected, onClick = onClick, label = label, modifier = modifier, shape = MagiCorners.capsule,
+        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = cs.outline,
+            selectedBorderColor = cs.primary, selectedBorderWidth = 2.dp))
+}
+
 /** 補助の操作（塗り＞外枠＞これ の 3 段の最下段）。文字だけではボタンに見えなかったので薄い背景を敷く（2026-10-23 ユーザー決定）。形は capsule が既定（複数行になる行は呼び出し側で shapes.small を渡す）。 */
 @Composable
 internal fun MagiTextButton(
@@ -313,6 +328,7 @@ internal fun ProblemItemRow(title: String?, sub: String, tag: String? = null, ta
     val spoken = listOfNotNull(title, sub.takeIf { it.isNotBlank() }, tag).joinToString("、")
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).background(if (selected) cs.primaryContainer else Color.Transparent)
+            .then(if (selected) Modifier.border(2.dp, cs.primary) else Modifier)   // 選択は淡い面だけで示さない＝primary 2dp の枠を足す（地が四角なので枠も四角）
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.clearAndSetSemantics { }) { lead() }

@@ -17,7 +17,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -157,7 +156,7 @@ internal fun <T> AiTextInputRow(
                             Text(AI_EDIT_WHICH, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 edits(item).forEach { e ->
-                                    FilterChip(shape = MagiCorners.capsule, selected = false, modifier = Modifier.heightIn(min = 48.dp), label = { Text(e.label) },
+                                    MagiFilterChip(selected = false, modifier = Modifier.heightIn(min = 48.dp), label = { Text(e.label) },
                                         onClick = { editing = -1; replacing[e.r] = item; pending.add(0, e.r) })
                                 }
                             }
@@ -189,7 +188,7 @@ internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, onAnswer:
     val cs = MaterialTheme.colorScheme
     @Composable fun chips(options: List<AiInput.Option>, selected: (AiInput.Option) -> Boolean, onClick: (AiInput.Option) -> Unit) =
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { o -> FilterChip(shape = MagiCorners.capsule, selected = selected(o), onClick = { onClick(o) }, label = { Text(o.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
+            options.forEach { o -> MagiFilterChip(selected = selected(o), onClick = { onClick(o) }, label = { Text(o.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
         }
     Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -82,6 +82,8 @@
     絞り込みチップ（0 件）の輪郭、ホームの日の帯の「問題なし」の点。日別の必要人数の未設定「—」は文字なので `onSurfaceVariant`。
   - 選択を淡い面だけで示さない。セグメント（`MagiSegmentedControl`）の選択＝白いピル＋`outline` 1dp の輪郭（溝と 3.82:1）＋太字。
     下部タブの選択＝`primary` のカプセル＋`onPrimary` のアイコン（帯の地と 5.21:1）＋`primary` のラベル。
+    問題一覧の選んだ行（`ProblemItemRow`）＝`primaryContainer` の地＋`primary` 2dp の枠。選べる札（`MagiFilterChip`＝色指定なしの FilterChip の共通の包み）＝
+    選択は `primary` 2dp の枠、非選択は `outline` 1dp の枠（絞り込みチップ `BucketChip` は従来どおり `outline` の枠）。
 - アクセント色（`MagiAccent`・不変）は紙色の地 `#F4F7F7` の上では白地より少し下がる（orange 3.70・red 4.41・green 3.15・gray 2.79・blueText 5.92）。
   カード（白）の上では §2-5 の表のまま。地の上に直接置くアクセントの文字は `blueText`・テーマロールを使う。
 

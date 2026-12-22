@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import com.magi.app.v6.V6SanityPort
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -305,7 +304,7 @@ private fun ConstraintDialog(
                 Text("このシフト以外", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     shifts.forEach { k ->
-                        FilterChip(shape = MagiCorners.capsule, selected = k in xs, onClick = { xs = if (k in xs) xs - k else xs + k },
+                        MagiFilterChip(selected = k in xs, onClick = { xs = if (k in xs) xs - k else xs + k },
                             label = { Text(k) }, modifier = Modifier.heightIn(min = 48.dp))
                     }
                 }
@@ -331,7 +330,7 @@ private fun ConstraintDialog(
                 Text("出勤に数えないシフト", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     shifts.forEach { k ->
-                        FilterChip(shape = MagiCorners.capsule, selected = k in xs, onClick = { xs = if (k in xs) xs - k else xs + k },
+                        MagiFilterChip(selected = k in xs, onClick = { xs = if (k in xs) xs - k else xs + k },
                             label = { Text(k) }, modifier = Modifier.heightIn(min = 48.dp))
                     }
                 }
