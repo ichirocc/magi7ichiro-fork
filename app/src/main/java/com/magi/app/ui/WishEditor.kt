@@ -22,7 +22,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -31,7 +30,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -112,7 +110,7 @@ internal fun WishCard(
     Card(Modifier.fillMaxWidth().bringIntoViewRequester(requester)
         .then(if (highlight) Modifier.border(3.dp, cs.primary, MaterialTheme.shapes.medium) else Modifier), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("希望シフト登録", style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader("希望シフト登録")
             // [1行に統合] 職員▼のみ常時表示。「全職員を見る」は小さな文字リンクで副次的に残す。
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f)) {
@@ -214,8 +212,8 @@ private fun WishApplyPanel(
             contentColor = cs.error,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("選択した日の拡張希望を消す（${extClearable.size}日）") }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider()
+    // 区切り線はやめ、上の暦との間を余白 16dp にする（カードの 8dp＋ここの 8dp。リデザイン 手順12a）。
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CountPill("${days.size}日選択中")
             Text(datesLabel, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 2, modifier = Modifier.weight(1f))
@@ -240,11 +238,11 @@ private fun WishApplyPanel(
                 style = MaterialTheme.typography.bodySmall, color = cs.error)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onCancel, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(CLEAR_SELECTION_BUTTON) }
-            Button(
+            MagiOutlinedButton(onClick = onCancel, enabled = !ui.running, modifier = Modifier.weight(1f)) { Text(CLEAR_SELECTION_BUTTON) }
+            MagiPrimaryButton(
                 onClick = { onEvent(MagiEvent.Condition.SetWishesForDays(staffIdx, usable.map { it - 1 }, selK)); onDone() },
                 enabled = !ui.running && usable.isNotEmpty(),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f),
             ) { Text(wishApplyButton(usable.size, shifts.getOrNull(selK) ?: "")) }
         }
         MagiTextButton(onClick = { confirmClear = true }, enabled = !ui.running && clearable.isNotEmpty(),
@@ -328,11 +326,11 @@ private fun ExtWishPanel(
         }
         if (failed != null) Text(extWishFailedText(failed), style = MaterialTheme.typography.bodySmall, color = cs.error)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onCancel, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(CLEAR_SELECTION_BUTTON) }
-            Button(
+            MagiOutlinedButton(onClick = onCancel, enabled = !ui.running, modifier = Modifier.weight(1f)) { Text(CLEAR_SELECTION_BUTTON) }
+            MagiPrimaryButton(
                 onClick = { sentSerial = ui.extWishResult?.serial ?: 0L; onEvent(MagiEvent.Condition.AddExtWish(staffIdx, usable.map { it - 1 }, selected.sorted())) },
                 enabled = !ui.running && selected.isNotEmpty() && usable.isNotEmpty(),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f),
             ) { Text(extWishApplyButton(usable.size)) }
         }
     }

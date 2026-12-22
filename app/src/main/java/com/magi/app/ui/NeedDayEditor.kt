@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -27,7 +26,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -154,7 +152,7 @@ internal fun NeedCalendarCard(
         .then(if (highlight) Modifier.border(3.dp, cs.primary, MaterialTheme.shapes.medium) else Modifier), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             // [1行に統合] タイトル＋「シフト▼ ・ 標準 N人」。説明文/設定済・未設定の凡例は撤去。
-            Text("必要人数設定", style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader("必要人数設定")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box {
                     MagiMenuButton(shift.kigou, onClick = { shiftMenu = true })
@@ -203,8 +201,8 @@ private fun NeedApplyPanel(ui: UiState, onEvent: (MagiEvent) -> Unit, k: Int, da
     // [design-review] 判定の手書き複製（n1>n2）は写した瞬間ドリフトする（3.352.0）。
     //   群/スキル群のレンジ・個人回数と同じ V6SanityPort.rangeOrderConflict を単一ソースにする。
     val invalid = V6SanityPort.rangeOrderConflict(p1, p2) != null
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        HorizontalDivider()
+    // 区切り線はやめ、上の暦との間を余白 16dp にする（カードの 8dp＋ここの 8dp。リデザイン 手順12a）。
+    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             CountPill("${days.size}日選択中")
             Text(datesLabel, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 2, modifier = Modifier.weight(1f))
@@ -215,11 +213,11 @@ private fun NeedApplyPanel(ui: UiState, onEvent: (MagiEvent) -> Unit, k: Int, da
         }
         if (invalid) Text(NEED_ORDER_HINT, style = MaterialTheme.typography.labelMedium, color = cs.error)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onCancel, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(CLEAR_SELECTION_BUTTON) }
-            Button(
+            MagiOutlinedButton(onClick = onCancel, enabled = !ui.running, modifier = Modifier.weight(1f)) { Text(CLEAR_SELECTION_BUTTON) }
+            MagiPrimaryButton(
                 onClick = { onEvent(MagiEvent.Condition.SetNeedDaysForDays(k, sorted.map { it - 1 }, p1, p2)); onDone() },
                 enabled = !ui.running && (p1.isNotBlank() || (use2 && p2.isNotBlank())) && !invalid,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                modifier = Modifier.weight(1f),
             ) { Text(needApplyButton(days.size)) }
         }
         MagiTextButton(onClick = { onEvent(MagiEvent.Condition.ClearNeedDaysForDays(k, sorted.map { it - 1 })); onDone() }, enabled = !ui.running,
@@ -342,7 +340,7 @@ internal fun NeedDayCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -
     if (overrides.isEmpty()) return
     MagiCardOrPlain(bare) { pad ->
         Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("日別の必要人数（例外）一覧", style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader("日別の必要人数（例外）一覧")
             Text(
                 "一覧と削除用です（登録は上のカレンダーから）。",
                 style = MaterialTheme.typography.bodySmall,
@@ -366,7 +364,7 @@ internal fun NumberStepper(label: String, value: String, onChange: (String) -> U
     val n = value.toIntOrNull()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        OutlinedButton(
+        MagiOutlinedButton(
             // [ゼロ設定] 空欄(なし/既定)から「−」で下限値(=0)へ。0で更に「−」を押すと空欄(クリア)へ戻せる。
             onClick = { when { n == null -> onChange(min.toString()); n <= min -> onChange(""); else -> onChange((n - 1).toString()) } },
             modifier = Modifier.height(48.dp).semantics { contentDescription = "$label を減らす" },
@@ -374,7 +372,7 @@ internal fun NumberStepper(label: String, value: String, onChange: (String) -> U
         Box(Modifier.width(72.dp), contentAlignment = Alignment.Center) {
             Text(if (value.isBlank()) blankLabel else value, style = MaterialTheme.typography.titleMedium)
         }
-        OutlinedButton(
+        MagiOutlinedButton(
             onClick = { onChange(((n ?: (min - 1)) + 1).coerceAtLeast(min).toString()) },
             modifier = Modifier.height(48.dp).semantics { contentDescription = "$label を増やす" },
         ) { Text("＋", style = MaterialTheme.typography.titleLarge) }

@@ -60,7 +60,7 @@ internal fun ConstraintsCard(
 
     // [Apple の配置] 族ごとに島（見出しは島の外の上、行の間は細い区切り線、いちばん下に「＋ 追加」）。色は UD トークンのまま。
     Column(Modifier.fillMaxWidth()) {
-        if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
+        if (title.isNotBlank()) MagiCardHeader(title, Modifier.padding(start = 16.dp, top = 4.dp))
         Box(Modifier.padding(horizontal = 16.dp)) { ConstraintHelpExpander(families) }
         families.forEach { fam ->
             val enabled = !ui.running
