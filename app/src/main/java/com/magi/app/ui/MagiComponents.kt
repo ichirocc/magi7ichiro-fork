@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
@@ -171,13 +173,45 @@ fun MagiTagChip(
     }
 }
 
-/** 補助の操作（塗り＞外枠＞これ の 3 段の最下段）。文字だけではボタンに見えなかったので薄い背景を敷く（2026-10-23 ユーザー決定）。 */
+/** 共通ボタンの中身の余白（リデザイン A段 手順5）: 横 20dp・縦 8dp。 */
+private val MagiButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)
+
+/**
+ * 主の操作（塗り＝3 段の最上段、画面に 1 つ）。capsule・最小の高さ 48dp・文字は labelLarge（Button の既定）・横余白 20dp。
+ * 色は Button の既定（primary / onPrimary）のまま。画面側の Button 直呼びを順に置き換える受け皿（リデザイン A段 手順5）。
+ */
+@Composable
+internal fun MagiPrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = MagiButtonPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    Button(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled, shape = MagiCorners.capsule,
+        contentPadding = contentPadding, content = content)
+}
+
+/** 副の操作（外枠＝3 段の中段）。形・高さ・余白は [MagiPrimaryButton] と同じ。枠と文字の色は OutlinedButton の既定のまま。 */
+@Composable
+internal fun MagiOutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = MagiButtonPadding,
+    content: @Composable RowScope.() -> Unit,
+) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), enabled = enabled, shape = MagiCorners.capsule,
+        contentPadding = contentPadding, content = content)
+}
+
+/** 補助の操作（塗り＞外枠＞これ の 3 段の最下段）。文字だけではボタンに見えなかったので薄い背景を敷く（2026-10-23 ユーザー決定）。形は capsule が既定（複数行になる行は呼び出し側で shapes.small を渡す）。 */
 @Composable
 internal fun MagiTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = ButtonDefaults.textShape,
+    shape: Shape = MagiCorners.capsule,
     contentColor: Color = MaterialTheme.colorScheme.primary,
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
