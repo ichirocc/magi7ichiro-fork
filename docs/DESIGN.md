@@ -84,7 +84,7 @@ UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール�
 セル・行・日ヘッダは 1.3× まで寸法不変（7 日が収まる）、それ以上は比例（`ScheduleLayoutMetrics.growth`、2.0× で止める）。
 `display/headline`＝数値ヒーロー、`title`＝カード見出し、`body`＝説明、`label`＝チップ/凡例。
 **見出し・数値の役（リデザイン A段）**: `displaySmall` 40 Bold/46＝数値ヒーロー ／ `headlineMedium` 28 Bold/34＝各タブの画面名 ／
-`headlineSmall` 24 Bold/30＝カード内の主数値 ／ `titleLarge` 22 SemiBold/28＝ダイアログ・シートの題 ／ `titleMedium` 17 SemiBold/23＝章（据え置き）。
+`headlineSmall` 24 Bold/30＝カード内の主数値 ／ `titleLarge` 22 SemiBold/28＝ダイアログ・シートの題 ／ `titleMedium` 18 SemiBold/24＝章。
 `displaySmall`・`headlineSmall` は等幅数字（`fontFeatureSettings = "tnum"`）。本文・ラベルの中の数値をそろえるときは `TextStyle.tabular()`（`MagiTokens.kt`）。
 **編集カード内の階層は意味で決める**（3.515.4、実機報告「フォントサイズがバラツキある」）:
 章（カード見出し）＝`titleMedium` ／ 節（カード内の節・族の見出し）＝`titleSmall` ／

@@ -116,7 +116,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 | `headlineMedium` | 28 Bold（行高 34） | 各タブの画面名 |
 | `headlineSmall` | 24 Bold（行高 30・等幅数字） | カード内の主数値・画面タイトル |
 | `titleLarge` | 22 SemiBold（行高 28） | ダイアログ・シートの題、セクションタイトル |
-| `titleMedium` | 17 SemiBold | カード見出し |
+| `titleMedium` | 18 SemiBold | カード見出し |
 | `titleSmall` | 16 SemiBold | 行タイトル |
 | `bodyLarge/Medium/Small` | 17/16/14 | 本文・補助 |
 | `labelLarge/Medium` | 16/14 | ボタン・ラベル |
@@ -124,7 +124,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 
 ルール: 画面タイトル大・本文静か・**数値最大**。`sp` はシステム文字サイズに追従。
 本文・ラベル層は実機の「文字が小さい」指摘を受けて +1sp 底上げ済み（最小 tier=14sp）。そのとき見出し層は据え置き、
-のちリデザイン A段で `displaySmall` 34→40・`titleLarge` 20→22・`headlineMedium` 28 新設（`titleMedium` 17 は据え置き）＝**この2層は同じ数字にならない**。
+のちリデザイン A段で `displaySmall` 34→40・`titleLarge` 20→22・`headlineMedium` 28 新設・`titleMedium` 17→18＝**この2層は同じ数字にならない**。
 数値を担う `displaySmall`・`headlineSmall` は等幅数字（`fontFeatureSettings = "tnum"`）。本文・ラベルの中の数値をそろえるときは `MagiTokens.kt` の `TextStyle.tabular()` を使う。
 大数値は `displaySmall`（40）を基準にし、特に強調する箇所のみ `fontSize=44.sp` をローカル指定。
 

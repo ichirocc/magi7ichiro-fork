@@ -182,10 +182,10 @@ internal fun MagiTheme(mode: Int = 0, content: @Composable () -> Unit) {
         headlineMedium = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp),
         headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp, fontFeatureSettings = "tnum"),
         titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp),
-        titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp),
+        titleMedium = TextStyle(fontSize = 18.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp),
         titleSmall = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp),
         // [判読性・全画面底上げ] 実機で「文字が小さい」との指摘を受け本文/ラベル層を +1sp 底上げ（最小tier=14sp）。
-        //   密な表の折返しを避けるためこのとき見出し層は据え置いた（のちリデザイン A段で display・titleLarge を上げた。titleMedium は据え置き）。1箇所で全画面横断。
+        //   密な表の折返しを避けるためこのとき見出し層は据え置いた（のちリデザイン A段で display・titleLarge・titleMedium 17→18 を上げた。titleSmall 以下は据え置き）。1箇所で全画面横断。
         bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 25.sp),
         bodyMedium = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
         bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
