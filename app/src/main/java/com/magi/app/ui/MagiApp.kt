@@ -952,15 +952,17 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 initialStaff = deepLinkWishStaff.takeIf { it >= 0 }, initialDay = deepLinkDay.takeIf { it >= 0 && deepLinkWishStaff >= 0 },
                                 onInitialConsumed = { deepLinkWishStaff = -1; deepLinkDay = -1 })
                             AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseWishes(it, l, AiInput.Heard(it, h, check = false)) } }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
+                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.state?.let { st -> vm.aiGuard { AiInput.parseWishes(st, l, AiInput.Heard(st, h, check = false)) } } }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
                                 describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
-                                apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
+                                apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
+                                preselect = { w -> vm.state?.let { st -> AiInput.preselect(st, w) } ?: true }, nothingRead = AI_WISH_NOTHING)
                             AiImageImportRow(enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                 read = { image, onProgress -> vm.aiReadImage(image, onProgress) },
-                                summary = { r -> vm.state?.let { AiImage.summary(it, r) }.orEmpty() },
-                                apply = { r, withWishes -> vm.applyAiImage(r, withWishes) })
+                                summary = { r -> vm.state?.let { AiImage.summaryParts(it, r) } },
+                                apply = { r, withWishes -> vm.applyAiImage(r, withWishes) },
+                                loadFailed = { e -> vm.aiImageLoadFailed(e) })
                             AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseQuery(it, l, AiInput.Heard(it, h, check = false)) } },
+                                read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.state?.let { st -> vm.aiGuard { AiInput.parseQuery(st, l, AiInput.Heard(st, h, check = false)) } } },
                                 find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                             ws1View?.let { NeedCalendarCard(ui, it, conditionsView, onEditEvent, scrollKey = needScrollKey,
                                 shiftSel = needNow.index, onShiftSel = { s -> needPick = pickAt(needPick, ui.shiftSymbols, period, s) },
@@ -1027,9 +1029,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     ConstraintsCard(ui, constraintsView, onEvent, title = "",
                                         keys = setOf("cons1", "consGap", "cons2", "cons3", "cons3n", "cons3m", "cons3mn", "cons3w"))
                                     AiTextInputRow(AI_RULE_BUTTON, AI_RULE_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                        read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.state?.let { AiInput.parseRules(it, l, AiInput.Heard(it, h, check = false)) } }, edits = { x -> vm.state?.let { AiInput.ruleEdits(it, x) }.orEmpty() },
+                                        read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.state?.let { st -> vm.aiGuard { AiInput.parseRules(st, l, AiInput.Heard(st, h, check = false)) } } }, edits = { x -> vm.state?.let { AiInput.ruleEdits(it, x) }.orEmpty() },
                                         describe = { r -> vm.state?.let { st -> AiInput.describe(st, r) } ?: r.line },
-                                        apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
+                                        apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
+                                        preselect = { r -> vm.state?.let { st -> AiInput.preselect(st, r) } ?: true }, nothingRead = AI_RULE_NOTHING)
                                 }
                             }
                         }
