@@ -36,7 +36,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -482,7 +481,7 @@ internal fun ScheduleGrid(
         Column {
             // [一括編集] まとめて変更は多数セルを上書きする上級操作のため、プロ表示時のみ。範囲×対象×シフトをダイアログで一括指定。
             if (proMode) {
-                OutlinedButton(onClick = { showBulk = true }, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) {
+                MagiOutlinedButton(onClick = { showBulk = true }, enabled = !ui.running) {
                     Text("まとめて割当")
                 }
             }
@@ -916,12 +915,12 @@ internal fun WishBulkSheet(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent)
                     border = BorderStroke(1.dp, if (ui.running) cs.onSurface.copy(alpha = 0.12f) else cs.error)) {
                     Text("希望なしにする")
                 }
-                Button(onClick = {
+                MagiPrimaryButton(onClick = {
                     if (picked in ui.shiftSymbols.indices) {
                         onEvent(MagiEvent.Condition.SetWishesForDays(if (staffSel < 0) null else staffSel, targetDays, picked)); onDismiss()
                     }
                 }, enabled = picked in ui.shiftSymbols.indices && wishCount > 0 && !ui.running,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    modifier = Modifier.weight(1f)) {
                     Text(if (ui.running) "計算中です" else "適用（${wishCount}件）")
                 }
             }
@@ -1030,13 +1029,13 @@ internal fun AssignBulkSheet(ui: UiState, onBulkSet: (Collection<Pair<Int, Int>>
                     repeat(3 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Button(onClick = {
+            MagiPrimaryButton(onClick = {
                 if (picked in ui.shiftSymbols.indices && cellCount > 0) {
                     val cells = eligibleStaff.flatMap { i -> targetDays.map { j -> i to j } }
                     onBulkSet(cells, picked); onDismiss()
                 }
             }, enabled = picked in ui.shiftSymbols.indices && cellCount > 0 && !ui.running,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                modifier = Modifier.fillMaxWidth()) {
                 // [矛盾なく選択] 押せない理由をボタン自身が語る（灰色の理由が見えない矛盾を解消）。
                 // [監査#1] 実行中は適用不可（最適化完了時に上書きされ黙って消えるため）。
                 Text(when {
@@ -1134,14 +1133,10 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
     val periodLabel = remember(ui.startDate, ui.days) { "集計期間 ${DayText.range(ui.startDate, 0, ui.days - 1)}" }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp)) {
-            Row(
+            MagiCardHeader("シフト集計",
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { open = !open }
                     .semantics { contentDescription = if (open) "シフト集計を閉じる" else "シフト集計を開く" },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("シフト集計", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                DisclosureText(if (open) "閉じる" else "開く", open, style = MaterialTheme.typography.labelMedium, color = cs.primary)
-            }
+                trailing = { DisclosureText(if (open) "閉じる" else "開く", open, style = MaterialTheme.typography.labelMedium, color = cs.primary) })
             if (open) {
             Spacer(Modifier.height(8.dp))
             MagiSegmentedControl(options = listOf("職員別", "日別"), selected = mode, onSelect = { mode = it })
@@ -1290,7 +1285,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                 GridMarkDialog(if (rest) "休みの人数を確認" else "「$sym」の人員" + (if (ct != null && ct.overDays.isEmpty()) "不足" else ""), emptyList(), empty = days.isEmpty() && !rest, onDismiss = { totalSheet = null }) {
                     if (rest) {
                         restOverIntro(ct!!.overDays.all { cv.needCellLimits(kk, it)?.second == 0 }).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                        OutlinedButton(onClick = { totalSheet = null; nav.onNeed(kk, ct.overDays.first()) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("人数の設定を確認") }
+                        MagiOutlinedButton(onClick = { totalSheet = null; nav.onNeed(kk, ct.overDays.first()) }) { Text("人数の設定を確認") }
                     }
                     if (days.size >= 2) Text(shiftDayPickHeading(), style = MaterialTheme.typography.bodyMedium)
                     days.forEach { j ->
@@ -1308,7 +1303,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                     val underDays = ct?.underDays.orEmpty()
                     if (underDays.size >= 2) {
                         if (multi) Text("選択中：${multiFixButton(underDays.size).removeSuffix("案を探す")}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                        else OutlinedButton(onClick = { multi = true; picked = null }, modifier = Modifier.heightIn(min = 48.dp)) { Text(multiFixButton(underDays.size)) }
+                        else MagiOutlinedButton(onClick = { multi = true; picked = null }) { Text(multiFixButton(underDays.size)) }
                     }
                     if (multi) FixSearchPanel(ui, cv, FixFocus(null, kk, null, allDays = true), onEvent, nav, onApplied = { totalSheet = null })
                     else picked?.let { j -> FixSearchPanel(ui, cv, FixFocus(null, kk, j), onEvent, nav, onApplied = { totalSheet = null }) }
@@ -1332,10 +1327,10 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                             if (dj != null && d.pinned.isNotEmpty()) {
                                 Spacer(Modifier.height(4.dp))
                                 for (i in d.pinned) {
-                                    OutlinedButton(
+                                    MagiOutlinedButton(
                                         onClick = { detail = null; onEvent(MagiEvent.Condition.RemoveWish(i, dj)) },
                                         enabled = !ui.running,
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) { Text("${ui.staffNames.getOrNull(i) ?: "#$i"}さんの希望を外す", color = cs.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
@@ -1347,10 +1342,10 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                                 if (movable.isNotEmpty()) Spacer(Modifier.height(4.dp))
                                 for (i in movable) {
                                     if (person == i) Text("${ui.staffNames.getOrNull(i) ?: "#$i"}さん（選択中）", style = MaterialTheme.typography.labelMedium)
-                                    else OutlinedButton(
+                                    else MagiOutlinedButton(
                                         onClick = { person = i },
                                         enabled = !ui.running,
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) { Text("${ui.staffNames.getOrNull(i) ?: "#$i"}さんの変更案を探す", maxLines = 2, overflow = TextOverflow.Ellipsis) }
                                 }
                             }
@@ -1788,8 +1783,8 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                 FixSearchPanel(ui, cv, FixFocus(i, k), onEvent, fixNav, onApplied = { staffSheet = null })
             }) {
             if (i in vs.c1Stuck) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { staffSheet = null; fixNav.onWishes(i, null) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(wishDayButton(null)) }
-                OutlinedButton(onClick = { staffSheet = null; fixNav.onSettings("yr_cons") }, modifier = Modifier.heightIn(min = 48.dp)) { Text(settingsLabelFor("yr_cons")) }
+                MagiOutlinedButton(onClick = { staffSheet = null; fixNav.onWishes(i, null) }) { Text(wishDayButton(null)) }
+                MagiOutlinedButton(onClick = { staffSheet = null; fixNav.onSettings("yr_cons") }) { Text(settingsLabelFor("yr_cons")) }
             }
             var general by remember(i) { mutableStateOf(false) }
             MagiTextButton(onClick = { general = !general }, modifier = Modifier.heightIn(min = 48.dp)) { DisclosureText(STAFF_OTHER_FIXES_LABEL, general) }
@@ -1829,7 +1824,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                 }
             }
             if (marks.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { daySheet = null; fixNav.onNeed(picked ?: marks.first().shift, j) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(settingsLabelFor("yr_headcount")) }
+                MagiOutlinedButton(onClick = { daySheet = null; fixNav.onNeed(picked ?: marks.first().shift, j) }) { Text(settingsLabelFor("yr_headcount")) }
             }
             picked?.let { k ->
                 ShortageSlotHeader(ui, cv, k, j)
@@ -2083,11 +2078,11 @@ internal fun FixSearchPanel(
             }
             FixPanelState.FAILED -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("勤務変更案を探す途中でうまくいきませんでした。もう一度試せます。", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = find, modifier = Modifier.heightIn(min = 48.dp)) { Text(FIX_SEARCH_RETRY_BUTTON) }
+                MagiOutlinedButton(onClick = find) { Text(FIX_SEARCH_RETRY_BUTTON) }
             }
             FixPanelState.CANCELLED -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(FIX_SEARCH_CANCELLED, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                OutlinedButton(onClick = find, modifier = Modifier.heightIn(min = 48.dp)) { Text(FIX_SEARCH_RETRY_BUTTON) }
+                MagiOutlinedButton(onClick = find) { Text(FIX_SEARCH_RETRY_BUTTON) }
             }
             else -> {
                 // 見ている問題（回数＝職員×シフト、人員＝シフト×日）。案ごとに盤面へ当てて数え直し、その問題を変える案を主一覧に、
@@ -2175,12 +2170,12 @@ internal fun FixSearchPanel(
                             }
                             ex?.let { x -> extraReasonLines(x, ui.schedule, ui.staffNames, ui.shiftSymbols, ui.startDate) }
                                 ?.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer) }
-                            OutlinedButton(onClick = {
+                            MagiOutlinedButton(onClick = {
                                 // 「別の問題を改善する案」は見ている問題を直す案として確認・適用しない（目的と対象を渡さない＝統合仕様 INV-01/INV-03）。
                                 val fixesTarget = e?.fixes == true
                                 val eff = if (e != null && target != null && fixesTarget) previewEffectLines(label, e, target.basis) + remain else emptyList()
                                 onEvent(MagiEvent.Board.PreviewFix(s, if (target == null || fixesTarget) (purposeOverride ?: purpose) else null, eff, focus.key, target?.takeIf { fixesTarget }))
-                            }, enabled = !ui.running, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(REVIEW_CHANGE_BUTTON) }
+                            }, enabled = !ui.running, modifier = Modifier.align(Alignment.End)) { Text(REVIEW_CHANGE_BUTTON) }
                         }
                     }
                 }
@@ -2215,8 +2210,8 @@ internal fun FixSearchPanel(
                                     Text(cc.a.label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                                     cc.a.reason?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
                                     cc.b?.let { Text(it.label, style = MaterialTheme.typography.bodyMedium) }
-                                    Button(onClick = { pick(cc.a.suggestion) }, enabled = !ui.running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(CONTEST_A_BUTTON) }
-                                    cc.b?.let { b -> OutlinedButton(onClick = { pick(b.suggestion) }, enabled = !ui.running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(CONTEST_B_BUTTON) } }
+                                    MagiPrimaryButton(onClick = { pick(cc.a.suggestion) }, enabled = !ui.running, modifier = Modifier.fillMaxWidth()) { Text(CONTEST_A_BUTTON) }
+                                    cc.b?.let { b -> MagiOutlinedButton(onClick = { pick(b.suggestion) }, enabled = !ui.running, modifier = Modifier.fillMaxWidth()) { Text(CONTEST_B_BUTTON) } }
                                 }
                             }
                         }
@@ -2303,7 +2298,7 @@ private fun AppliedBanner(ui: UiState, cv: ConditionsView?, a: AppliedFix, targe
             }.forEach { Text("・$it", style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer) }
             // 保存に失敗している間は、追加の変更より保存のやり直しを先に（統合仕様 §11）。
             // 失敗している間だけ塗り（帯の中の主はこれ 1 つ）。
-            if (ui.saveState == SaveState.Failed) Button(onClick = onRetrySave, modifier = Modifier.heightIn(min = 48.dp)) { Text(SAVE_RETRY_BUTTON) }
+            if (ui.saveState == SaveState.Failed) MagiPrimaryButton(onClick = onRetrySave) { Text(SAVE_RETRY_BUTTON) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (nextLabel != null) MagiTextButton(onClick = { if (sameRemains) folded = true else onTour?.invoke() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(nextLabel) }
                 MagiTextButton(onClick = { showChanges = !showChanges }, modifier = Modifier.heightIn(min = 48.dp)) { DisclosureText("今回の変更内容", showChanges) }
@@ -2338,15 +2333,15 @@ private fun NoFixBlock(
         if (nav.onTour != null && nav.tourCount > 0) {
             val toTour = { onApplied(); nav.onTour.invoke() }
             if (primaryElsewhere) MagiTextButton(onClick = toTour, modifier = Modifier.heightIn(min = 48.dp)) { Text(NO_FIX_LIST_BUTTON) }
-            else Button(onClick = toTour, modifier = Modifier.heightIn(min = 48.dp)) { Text(NO_FIX_LIST_BUTTON) }
+            else MagiPrimaryButton(onClick = toTour) { Text(NO_FIX_LIST_BUTTON) }
         }
     }
     if (compact) tourButton()
     if (ui.fixEmptyRepeatKey == focus.key) {
         // 全面の一覧は下に希望・設定への行き先を並べる＝ボタンはそれが無いセルのシートだけ。
         if (compact) when (repeatedEmptyAction(why.wishRelated, ui.settingIssues.isNotEmpty())) {
-            RepeatedEmptyAction.WISHES -> OutlinedButton(onClick = { nav.onWishes(focus.staff, focus.day) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(RepeatedEmptyAction.WISHES.label, maxLines = 1) }
-            RepeatedEmptyAction.SETTINGS -> OutlinedButton(onClick = { nav.onSettings(why.settingsSection) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(RepeatedEmptyAction.SETTINGS.label, maxLines = 1) }
+            RepeatedEmptyAction.WISHES -> MagiOutlinedButton(onClick = { nav.onWishes(focus.staff, focus.day) }) { Text(RepeatedEmptyAction.WISHES.label, maxLines = 1) }
+            RepeatedEmptyAction.SETTINGS -> MagiOutlinedButton(onClick = { nav.onSettings(why.settingsSection) }) { Text(RepeatedEmptyAction.SETTINGS.label, maxLines = 1) }
             null -> {}
         }
     }
@@ -2356,15 +2351,15 @@ private fun NoFixBlock(
         val next = if (st != null && d != null && singleProblem != null) adjacentDayLabel(ui.startDate, ui.days, d + 1) else null
         // 前後の日は文で示すだけ（移るのは表のセルを押す。ボタンは置かない）。
         Text(compactNoFixLine(body, singleProblem, prev, next), style = MaterialTheme.typography.bodySmall)
-        if (ui.fixTimedOut) OutlinedButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(FIX_SEARCH_RETRY_BUTTON) }
+        if (ui.fixTimedOut) MagiOutlinedButton(onClick = onRetry) { Text(FIX_SEARCH_RETRY_BUTTON) }
         return
     }
     body.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
     tourButton()
-    if (ui.fixTimedOut) OutlinedButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text(FIX_SEARCH_RETRY_BUTTON) }
+    if (ui.fixTimedOut) MagiOutlinedButton(onClick = onRetry) { Text(FIX_SEARCH_RETRY_BUTTON) }
     var showCandidates by remember(focus.key) { mutableStateOf(false) }
     if (why.candidates.isNotEmpty() && target?.staff != null)
-        OutlinedButton(onClick = { showCandidates = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("追加候補日を確認") }
+        MagiOutlinedButton(onClick = { showCandidates = true }) { Text("追加候補日を確認") }
     if (NO_FIX_SCOPE in lines) {
         var scopeOpen by remember(focus.key) { mutableStateOf(false) }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = if (scopeOpen) "閉じる" else "開く") { scopeOpen = !scopeOpen },
@@ -2378,13 +2373,13 @@ private fun NoFixBlock(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // 希望への行き先は 1 つ（日があればその日を選んだ状態で開く。職員が無くても日は渡す）。
         val needUnder = target != null && target.staff == null && target.under
-        if (why.wishRelated || needUnder) OutlinedButton(onClick = { onApplied(); nav.onWishes(focus.staff, focus.day) }, modifier = Modifier.heightIn(min = 48.dp)) {
+        if (why.wishRelated || needUnder) MagiOutlinedButton(onClick = { onApplied(); nav.onWishes(focus.staff, focus.day) }) {
             Text(wishDayButton(focus.day?.let { DayText.short(ui.startDate, it) }))
         }
-        if (needUnder) OutlinedButton(onClick = { onApplied(); nav.onSettings("yr_ws1") }, modifier = Modifier.heightIn(min = 48.dp)) { Text("担当できる職員を見る") }
+        if (needUnder) MagiOutlinedButton(onClick = { onApplied(); nav.onSettings("yr_ws1") }) { Text("担当できる職員を見る") }
         // 人員不足・過剰の印は、その日のそのシフトの必要人数（月次条件）へ。群のレンジは④のまま。
-        if (coverageFocus(ui, focus)) OutlinedButton(onClick = { onApplied(); nav.onNeed(focus.shift!!, focus.day!!) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(settingsLabelFor("yr_headcount")) }
-        else OutlinedButton(onClick = { onApplied(); nav.onSettings(why.settingsSection) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(settingsLabel ?: settingsLabelFor(why.settingsSection)) }
+        if (coverageFocus(ui, focus)) MagiOutlinedButton(onClick = { onApplied(); nav.onNeed(focus.shift!!, focus.day!!) }) { Text(settingsLabelFor("yr_headcount")) }
+        else MagiOutlinedButton(onClick = { onApplied(); nav.onSettings(why.settingsSection) }) { Text(settingsLabel ?: settingsLabelFor(why.settingsSection)) }
         if (target?.staff != null) {
             val name = ui.staffNames.getOrNull(target.staff) ?: "#${target.staff}"
             val item = consultCountShortage(name, ui.shiftSymbols.getOrNull(target.shift) ?: "", fixTargetHead(target, target.countOf(ui.schedule)).first(), target.staff)
