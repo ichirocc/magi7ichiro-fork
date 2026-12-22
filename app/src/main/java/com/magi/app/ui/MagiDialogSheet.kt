@@ -71,7 +71,7 @@ internal fun MagiAlertDialog(
     ) {
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),   // 題（titleLarge）と本文の行間（リデザイン A段 手順6: 12→16dp）
         ) {
             icon?.let { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { it() } }
             title?.let { ProvideTextStyle(MaterialTheme.typography.titleLarge) { it() } }

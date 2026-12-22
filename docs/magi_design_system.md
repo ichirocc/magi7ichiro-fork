@@ -183,7 +183,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiScoreGauge(score: Int, max: Int = 100, label: String, sub: String? = null)
 ```
-- 中央に大数値（`fontSize=44.sp` Bold）、下に細い `LinearProgressIndicator(progress=score/max)`。
+- 中央に大数値（`displaySmall`＝40sp Bold・等幅数字。リデザイン A段 手順6）、下に 8dp の `LinearProgressIndicator(progress=score/max)`。
 - 色: score高=green / 中=blue / 低=orange（しきい値は呼び出し側）。
 - 用途: 分析タブの総合スコア、ホームの満足度（`CopilotCard` の満足度行を置換可）。
 
@@ -198,7 +198,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiTagChip(text: String, color: Color, leadingIcon: ImageVector? = null)
 ```
-- `CircleShape` / 高さ24–32dp / `color.copy(alpha=.16f)` 背景 + `color` 文字。
+- カプセル / 枠なし / `color.copy(alpha=.14f)` 背景 + `ensureReadable` を通した `color` 文字 / 余白 横 12・縦 8dp（リデザイン A段 手順6 で 1dp の枠を外した）。
 - 用途: シフト種別・制約タグ・希望タグ・違反タグ・グループタグ。
 
 ### 4.9 MagiListRow ⬜（Reminders の軽い一覧）
@@ -246,6 +246,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 - **大タイトルだけ先に実装済み（リデザイン A段 手順3）**: `MagiScreenTitle(text, modifier)`（`MagiComponents.kt`、`headlineMedium`・`onBackground`・`heading()`）を各タブ本文の先頭（`MagiApp` の縦スクロール列の最初）に置く。上部バーは「MAGI」の文字＋状態の札だけで、画面名は薄い帯に縮んだときだけ出す。タブ切替は本文の 150ms フェードイン。
 - **カードの見出し（リデザイン A段 手順4）**: `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`、`titleMedium`・`heading()`＋右端の補助 1 つ）。新設だけで、既存カードの置き換えは画面ごとの手順で行う。島（`MagiGroup`）の見出しは上に 4dp（積んだ島の間 8→12dp）、`ScopeHeaderCard` の副題は `bodySmall`。
 - **ボタンの共通ラッパー（リデザイン A段 手順5）**: `MagiPrimaryButton`（塗り）/ `MagiOutlinedButton`（外枠）を `MagiComponents.kt` に新設（capsule・最小の高さ 48dp・labelLarge・横余白 20dp、色は Material の既定）。`MagiTextButton` の形の既定を capsule に（地 onSurface 8% は不変）。新設だけで、画面側の直呼びの置き換えは後の手順で行う。
+- **チップ・ゲージ・ダイアログ・注記（リデザイン A段 手順6）**: `MagiTagChip` は枠なし・地 14%・余白 横 12/縦 8。`MagiScoreGauge` は数値 `displaySmall`（等幅数字）・バー 8dp。`MagiAlertDialog` は題 `titleLarge`・題と本文の間 16dp。`SectionNote` は面なしの `bodySmall` 1 文。
 
 ### 4.14 ポップアップ共有部品 ✅（`Affordance.kt`・全ダイアログ/シート/ピッカーの正典）
 ```kotlin

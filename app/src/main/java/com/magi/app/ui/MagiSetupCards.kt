@@ -839,18 +839,13 @@ internal fun AppearanceCard(
  */
 @Composable
 internal fun SectionNote(text: String) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.small,
+    // [リデザイン A段 手順6] 灰色の面をやめ、補助の色の 1 文だけにする（文言は呼び出し側のまま）。
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(12.dp),
-        )
-    }
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)   // bringIntoView は実験的 API（見出しを画面内へ寄せる, 3.642.0）

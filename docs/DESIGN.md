@@ -155,8 +155,8 @@ UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール�
   旧 schema 後方互換だけ。`P10_BASELINE = 1`）。増えたら exit 1。
 
 - **P14 4dp 刻みから外れた余白**（2026-10-28、ユーザー「画面の統一感を揃える」→「8dp に寄せる」）：`spacedBy`・`padding`・`Spacer` の寸法は
-  3.5 の 4dp グリッド。6・10dp（間隔の 70 か所）を 8dp、14dp を 12dp に寄せた（100 行）。残る 16 件は部品の内側の寸法
-  （削除アイコン 32dp の内側 7dp・札の内側・勤務表のセル・日の見出し・集計の表・上部の帯の高さ）＝baseline 16 のラチェット（`P14_BASELINE = 16`）。2dp 以下は数えない。
+  3.5 の 4dp グリッド。6・10dp（間隔の 70 か所）を 8dp、14dp を 12dp に寄せた（100 行）。残る 14 件は部品の内側の寸法
+  （削除アイコン 32dp の内側 7dp・札の内側・勤務表のセル・日の見出し・集計の表・上部の帯の高さ）＝baseline 14 のラチェット（`P14_BASELINE = 14`。リデザイン A段 手順6 で札 `MagiTagChip` の内側を横 12・縦 8 に寄せて 16→14）。2dp 以下は数えない。
 
 **lint の対象外（人が守る規律）**
 - **S1 スコアリング混入**：デザイン変更コミットで重み/データ/目的関数（Evaluator/Checker/MirrorKeys 重み）に
@@ -187,6 +187,7 @@ P2 を直して再実行してはじめて P4 が見える、という往復が�
 - **外枠（リデザイン A段 手順3）**: 上部バー（`MagiTopBar`）は影なし（`tonalElevation`／`shadowElevation` 0）・地は `background`＝本文と地続き。「MAGI」は塗りの札でなく `primary` の文字だけ（縦 6dp の余白は残す＝高さ不変）。状態の札の 4 色（実行中 primaryContainer／確認済 tertiaryContainer／必須違反 errorContainer／それ以外 surfaceVariant）は変えない。画面名は本文の先頭の `MagiScreenTitle`（`headlineMedium`・`heading()`、`MagiComponents.kt`）で、上部バーは薄い帯に縮んだときだけ同じ名前を出す（iOS の大きな見出しが縮む動き）。下部タブは選択＝`primaryContainer` のカプセル、非選択＝`onSurfaceVariant`、ラベル常時表示。タブを替えると本文が 150ms でフェードイン（`tabFade`。初回は動かさず、端末のアニメーション無効では即時）。
 - **下部タブ（2026-10-23、iOS 26 から）**: 画面の端から浮く角丸の帯（不透明・境界線、影とガラスは使わない）。下へ送ると今のタブだけに縮み、上へ戻す・先頭・押すで広がる（`navCollapseNext`）。
 - **カードと島（リデザイン A段 手順4）**: カードの見出しは `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`。題＝`titleMedium`・`heading()`、右端に補助を 1 つだけ）にそろえていく（部品の新設だけで、既存のカードの置き換えは後の手順）。島（`MagiGroup`＝`GroupedSection` の入れ物）の見出しは上に 4dp 足す＝島を 8dp で積む所で前の島との間が 8→12dp（見出しと島の間は 8dp のまま）。`ScopeHeaderCard` の副題は `bodySmall`（14sp・行高 20、旧 `labelMedium`＝14sp Medium）。
+- **チップ・ゲージ・ダイアログ・注記（リデザイン A段 手順6）**: 札 `MagiTagChip` は 1dp の枠を外し、地 14%＋文字色 `ensureReadable` だけ（余白 横 12・縦 8）。`MagiScoreGauge` の数値は `displaySmall`（40sp・等幅数字）、バー 8dp。下から出る札 `MagiAlertDialog` は題 `titleLarge`、題と本文の間 16dp（旧 12dp）、ボタンは主＋外枠の 2 択のまま。節の注記 `SectionNote` は灰色の面をやめ `bodySmall`・`onSurfaceVariant` の 1 文（文言は不変）。
 - **一覧の形（2026-10-23、iOS から）**: 設定のような「行を並べる」画面は `MagiGroup`＋`MagiGroupRow`（見出しは入れ物の外、行は同じ高さで細い線で区切る、押せる行は右端の ›、開閉は ▸／▾、注記は入れ物の下）。
 - **同心の角とカプセル（2026-10-29、iOS 26 から）**: 内側の角＝外側の角−余白（`concentricCornerDp`）。`shapes.small`＝カードの中の面（10dp）、`shapes.medium`＝カード・一覧の入れ物（26dp）、`shapes.extraLarge`＝シート（28dp）。状態の札・絞り込みの札・選ぶ札・切替（セグメント）は `MagiCorners.capsule`。複数行の行（一覧の行・案のカード）はカプセルにしない（両端が半円に潰れる）。
 - **下部の操作の束（2026-10-29、iOS 26 のツールバーから）**: 勤務表の統合バーは［◀週｜週▶｜↶｜↷］を 1 本のカプセル（細い線で区切る、各 48dp）に束ね、主ボタンと分ける。

@@ -109,7 +109,7 @@ fun MagiSegmentedControl(
     }
 }
 
-/** §4.6 中央大数値ゲージ（満足度 / 総合スコア）。Canvas を使わず大数値＋線で軽量に表現。 */
+/** §4.6 中央大数値ゲージ（満足度 / 総合スコア）。Canvas を使わず大数値＋線で軽量に表現。数値は displaySmall（40sp・等幅数字）、バーは 8dp。 */
 @Composable
 fun MagiScoreGauge(
     score: Int,
@@ -129,7 +129,7 @@ fun MagiScoreGauge(
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("$score", style = MaterialTheme.typography.displaySmall, color = tint, fontWeight = FontWeight.Bold)
-            Text(" / $max", style = MaterialTheme.typography.titleMedium, color = cs.onSurfaceVariant)
+            Text(" / $max", style = MaterialTheme.typography.titleMedium.tabular(), color = cs.onSurfaceVariant)
         }
         LinearProgressIndicator(
             progress = { ratio },
@@ -155,14 +155,13 @@ fun MagiTagChip(
     val chipBg = color.copy(alpha = 0.14f).compositeOver(MaterialTheme.colorScheme.surface)
     Surface(
         modifier = modifier,
-        // [Planner テイスト] やわらかい塗り＋細い同系ボーダーで、クリーム地でも輪郭がやさしく締まるピル。
+        // [リデザイン A段 手順6] 1dp の同系の枠を外し、地 14% と文字色（ensureReadable）だけで見せる。余白は 4dp 刻み（横 12・縦 8）。
         color = color.copy(alpha = 0.14f),
         contentColor = ensureReadable(chipBg, color),
         shape = RoundedCornerShape(50),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.30f)),
     ) {
         Row(
-            Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
