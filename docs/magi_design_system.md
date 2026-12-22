@@ -244,6 +244,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 - `background` 地 / 上部に大タイトル / 縦スクロール `Column(padding(horizontal=screenH), spacedBy(section))`。
 - 既存の各タブ Column ラッパを段階的に置換。
 - **大タイトルだけ先に実装済み（リデザイン A段 手順3）**: `MagiScreenTitle(text, modifier)`（`MagiComponents.kt`、`headlineMedium`・`onBackground`・`heading()`）を各タブ本文の先頭（`MagiApp` の縦スクロール列の最初）に置く。上部バーは「MAGI」の文字＋状態の札だけで、画面名は薄い帯に縮んだときだけ出す。タブ切替は本文の 150ms フェードイン。
+- **カードの見出し（リデザイン A段 手順4）**: `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`、`titleMedium`・`heading()`＋右端の補助 1 つ）。新設だけで、既存カードの置き換えは画面ごとの手順で行う。島（`MagiGroup`）の見出しは上に 4dp（積んだ島の間 8→12dp）、`ScopeHeaderCard` の副題は `bodySmall`。
 
 ### 4.14 ポップアップ共有部品 ✅（`Affordance.kt`・全ダイアログ/シート/ピッカーの正典）
 ```kotlin

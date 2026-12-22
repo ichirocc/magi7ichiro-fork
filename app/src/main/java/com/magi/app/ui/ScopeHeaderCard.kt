@@ -24,7 +24,7 @@ internal fun ScopeHeaderCard(plan: EditHeaderPlan, onPrimary: (() -> Unit)? = nu
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(plan.title, style = MaterialTheme.typography.titleMedium)
-            Text(plan.subtitle, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            Text(plan.subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             plan.points.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
             plan.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.error) }
             if (onPrimary != null && plan.primary != null) {

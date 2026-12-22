@@ -195,6 +195,18 @@ internal fun MagiScreenTitle(text: String, modifier: Modifier = Modifier) {
         modifier = modifier.semantics { heading() })
 }
 
+/**
+ * カードの見出しの 1 行（リデザイン A段 手順4）: 左に題（titleMedium、読み上げでは見出し）、右端に補助を 1 つだけ（[trailing]＝札・件数・小さな操作）。
+ * カードごとに見出しの書き方がばらつくのをそろえる入口。色は付けない（地の上の既定の文字色）。
+ */
+@Composable
+internal fun MagiCardHeader(title: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).semantics { heading() })
+        if (trailing != null) trailing()
+    }
+}
+
 /** 1 枚のカード、または親のカードの中に入れるときは枠なし（[bare]）。中身の余白は [content] に渡す（枠なしは 0）。 */
 @Composable
 internal fun MagiCardOrPlain(bare: Boolean, content: @Composable (PaddingValues) -> Unit) {
@@ -222,14 +234,15 @@ internal fun magiCardColors(): CardColors = CardDefaults.cardColors(containerCol
 
 /**
  * iOS の設定アプリの一覧の形（2026-10-23）: 入れ物の外に小さな見出し、入れ物の中は同じ高さの行を細い線で区切る、下に注記。
- * 不透明・影なし（UD 固定・DESIGN P3）。行は [MagiGroupRow]。
+ * 不透明・影なし（UD 固定・DESIGN P3）。行は [MagiGroupRow]。見出しは上に 4dp 足す（リデザイン A段 手順4: 島を 8dp で積む所で、
+ * 前の島との間が 8→12dp＝見出しが下の島の物だと分かる。見出しと島の間は 8dp のまま）。
  */
 @Composable
 internal fun MagiGroup(title: String?, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (title != null) Text(title, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp).semantics { heading() })
+            modifier = Modifier.padding(start = 16.dp, top = 4.dp).semantics { heading() })
         Surface(color = cs.surfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) { Column(content = content) }
         if (footer != null) Text(footer, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
     }
