@@ -144,6 +144,32 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatPoll(JNIEnv* env, jclass, jlong h, j
     return out;
 }
 
+// 上限 0 の日の救済（magi_cpsat::dayCapRelief）。戻り値 [hard, 上限 0 の日に置いた数, hardProven, wallMillis, 盤面 S*T]。必須が減らなければ長さ 4（hard=-1）。
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatDayCapRelief(JNIEnv* env, jclass, jlong h, jintArray inputArr, jlong inputHard,
+                                                        jdouble maxSeconds, jint workers, jlong seed) {
+    std::vector<jint> flat{-1, -1, 0, 0};
+    if (h != 0 && inputArr != nullptr) {
+        auto* job = reinterpret_cast<CpsatJob*>(h);
+        const MagiProblem& p = *job->p;
+        std::vector<int> input((size_t)p.S * p.T, -1);
+        if (env->GetArrayLength(inputArr) == (jsize)input.size()) {
+            env->GetIntArrayRegion(inputArr, 0, (jsize)input.size(), input.data());
+            magi_cpsat::Options o;
+            o.maxSeconds = maxSeconds; o.workers = workers; o.randomSeed = seed; o.stop = &job->stop;
+            const auto r = magi_cpsat::dayCapRelief(p, input, inputHard, o);
+            flat[3] = (jint)(r.wallSeconds * 1000);
+            if (!r.board.empty()) {
+                flat[0] = (jint)r.hard; flat[1] = (jint)r.capPlaced; flat[2] = r.hardProven ? 1 : 0;
+                flat.insert(flat.end(), r.board.begin(), r.board.end());
+            }
+        }
+    }
+    jintArray out = env->NewIntArray((jsize)flat.size());
+    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    return out;
+}
+
 // 必須違反の原因（S4）。戻り値 [核の数, 各核: minimal(0/1), 件数, 件数×(kind, i, j, k, rule)]。
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatExplain(JNIEnv* env, jclass, jlong problemHandle, jintArray inputArr,

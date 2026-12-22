@@ -28,6 +28,8 @@ const val CPSAT_RESOLVE_STALL_MS = 10_000L
 
 /** 上限 0 の日に置いて必須違反を減らす最終段（[DayCapHardRelief]）の持ち時間。 */
 const val DAYCAP_RELIEF_MS = 3_000L
+/** 同じ最終段の CP-SAT 版（[DayCapHardRelief.applyCpsat]）の持ち時間（秒）。必須が減らないと分かれば数秒で終わる。 */
+const val DAYCAP_CPSAT_RELIEF_SEC = 20.0
 /** 解き直しの最良がこの時間更新されなければ打ち切る（`PolishGate.mafs2Enabled` のときだけ。暫定値、測定は 3.727.106）。 */
 const val RESOLVE_STALL_STOP_MS = 30_000L
 /** 操作ログの所要時間の行に添える後処理パスの数。 */
@@ -1242,7 +1244,13 @@ object V6FinalPort {
             .filter { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsExtWishBan(cappedInput, it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
         val bestStage = pickBestStage(safeStages + dayCapKept)
         // 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減るときだけ）。
-        val relief = DayCapHardRelief.apply(state, bestStage.sched, bestStage.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS)
+        val relief1 = DayCapHardRelief.apply(state, bestStage.sched, bestStage.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS)
+        // 1〜2 セルの手で減らない分は CP-SAT で（必須が減るときだけ。止める操作のあとは走らせない）。
+        if (relief1.report.hard > 0 && baseProblem.dayCapZero != null && CpsatBridge.available && isActive)
+            progressWatch("上限0の日の救済（CP-SAT） 最大${DAYCAP_CPSAT_RELIEF_SEC.toLong()}秒", null, 0L, EngineClock.nowMs() - startMs)
+        val relief = DayCapHardRelief.applyCpsat(state, relief1.schedule, relief1.report, DAYCAP_CPSAT_RELIEF_SEC,
+            Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed) { !isActive }
+            .let { DayCapHardRelief.Result(it.schedule, it.report, relief1.placed + it.placed) }
         val finalSched = relief.schedule
         val finalReport = relief.report
         val reliefLog = if (relief.placed.isEmpty()) emptyList() else listOf(MirrorLog(level = "W", tag = "上限0の日",

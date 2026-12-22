@@ -58,6 +58,10 @@ struct Options {
     bool fairFixedRef = false;
     // (職員, シフト) ごとの月の回数を固定する（S*K、-1 は固定しない）。［そろえて組み直す］でそろえた回数を守る。
     std::vector<int> fixCounts;
+    // 日の上限 0 のセルも選択肢に入れる（[dayCapRelief] 用。拡張希望の禁止は外したまま）。capBase（S*T、救済の前の盤面）と違う値で
+    //   上限 0 のセルへ置いた数は Model::capPlaced()、capBase と違う値のセルの数は Model::moved()。capBase の値は選択肢に残す。
+    bool allowDayCap = false;
+    std::vector<int> capBase;
 };
 
 struct Result {
@@ -96,6 +100,9 @@ public:
     // 第 2 段で最小にする式＝重み付き＋fair（[addFair]、実際の fair 以下・母集団が決まる群は一致）。
     sat::LinearExpr objective() const { return weighted_ + fair_; }
     sat::CpModelBuilder& cp() { return cp_; }
+    // Options::capBase と違う値として日の上限 0 のセルへ置いた数・capBase と違う値のセルの数（capBase を渡したときだけ非 0）。
+    const sat::LinearExpr& capPlaced() const { return capPlaced_; }
+    const sat::LinearExpr& moved() const { return moved_; }
     // (職員 i, シフト k) の月の回数（build の後）。
     const sat::LinearExpr& countOf(int i, int k) const { return cnt_[(size_t)i * K + k]; }
     // 変数を持つマスのすべてに hint の値があったか（[completeHint] で全変数のヒントへ広げられる）。
@@ -133,7 +140,7 @@ private:
     std::vector<std::vector<std::pair<int, sat::BoolVar>>> vars_;
     std::vector<int> fixed_;
     bool fullyHinted_ = true;
-    sat::LinearExpr hardCount_, weighted_, fair_;
+    sat::LinearExpr hardCount_, weighted_, fair_, capPlaced_, moved_;
     std::vector<sat::LinearExpr> cnt_;   // S*K: 回数
 
     // セル (i,j) がシフト k か（定数 0/1 または変数）。
@@ -173,9 +180,11 @@ private:
             if (forced >= 0) { fixed_[c] = forced; continue; }
             std::vector<int> dom;
             if (wishOrInput) dom = {p_.wish[c], h};
-            else for (int k : p_.allowed[i]) if (!p_.extBanned(i, j, k)) dom.push_back(k);
+            else for (int k : p_.allowed[i]) if (!(opt.allowDayCap ? p_.extWishBanned(i, j, k) : p_.extBanned(i, j, k))) dom.push_back(k);
             // 入力の値はエンジンが動かさずに残せる（置かない規則は新しく置く手だけ）＝到達できる範囲に入れる。
             if (opt.keepInputValues && h >= 0 && h < K && std::find(dom.begin(), dom.end(), h) == dom.end()) dom.push_back(h);
+            const int base = opt.capBase.size() == (size_t)S * T ? opt.capBase[c] : -1;
+            if (!wishOrInput && base >= 0 && base < K && std::find(dom.begin(), dom.end(), base) == dom.end()) dom.push_back(base);
             if (dom.empty()) { fixed_[c] = h >= 0 ? h : p_.restIdx; continue; }
             if (dom.size() == 1) { fixed_[c] = dom[0]; continue; }
             if (h < 0) fullyHinted_ = false;
@@ -184,6 +193,7 @@ private:
                 auto v = cp_.NewBoolVar();
                 vars_[c].push_back({k, v}); lits.push_back(v);
                 if (h >= 0) cp_.AddHint(v, h == k);
+                if (base >= 0 && k != base) { moved_ += v; if (p_.capBanned(i, j, k)) capPlaced_ += v; }
             }
             cp_.AddExactlyOne(lits);
         }
@@ -832,8 +842,11 @@ inline Result solve(const MagiProblem& p, const std::vector<int>& hint, const Op
     // 第 1 段（必須の最少化）は短く切る: 証明できればそこで終わり、できなくても重みの段（下限・ギャップの本体）へ時間を残す。
     const double phase1Seconds = std::min(opt.maxSeconds * 0.3, opt.phase1MaxSeconds);
     if (hardCap < 0) {
+        // 必須を持つ族（c3・セル・人員）だけで組む（3.727.158）: 必須の件数はこの 3 つだけで決まり、重みの族の補助変数が無いぶん証明が速い
+        //   （実データ 2027-01・2 ワーカー: 全族 6 秒で下限 1 のまま → 1 秒未満で最少 4 と証明）。
+        Options o1 = opt; o1.families &= (16u | 32u | 256u);
         Model m(p, hw);
-        m.build(hint, opt);
+        m.build(hint, o1);
         m.cp().Minimize(m.hardCount());
         sat::Model env;
         env.Add(sat::NewSatParameters(params(opt, phase1Seconds)));
@@ -881,6 +894,61 @@ inline Result solve(const MagiProblem& p, const std::vector<int>& hint, const Op
         res.weightedBound = (long long)std::llround(r.best_objective_bound());
         res.hard = sat::SolutionIntegerValue(r, m.hardCount());
     }
+    res.wallSeconds = elapsed();
+    return res;
+}
+
+// 上限 0 の日を守るせいで残る必須違反を、その日に置いて減らす（3.727.158、Kotlin DayCapHardRelief の続き）。
+//   日の上限 0 のセルも選択肢に入れ（拡張希望の禁止・希望固定・手動固定は守る）、①必須の件数を最小 ②その件数で「上限 0 の日に置く数」を最小
+//   ③その 2 つを守って入力から変えるセルの数を最小 ④その 2 つを守って重み付きを最小、の順に解く。①が inputHard を下回らなければ
+//   何も返さない（board が空）。①〜③は必須を持つ族（c3・セル・人員）だけのモデル＝短時間で最適まで解ける。③は④の出発点を入力の
+//   近く（＝研磨済みの重み）に置くため（①の解は重みを見ていない）。採否は呼び出し側（チェッカー）が決める。
+struct ReliefResult {
+    std::vector<int> board;          // 必須が減った盤面（減らなければ空）
+    long long hard = -1, capPlaced = -1, moved = -1;
+    bool hardProven = false;         // ①が最適まで解けた
+    double wallSeconds = 0.0;
+};
+
+inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& input, long long inputHard, const Options& base, const HardW& hw = HardW()) {
+    ReliefResult res;
+    auto t0 = std::chrono::steady_clock::now();
+    auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+    auto stopped = [&] { return base.stop != nullptr && base.stop->load(); };
+    Options opt = base; opt.allowDayCap = true; opt.capBase = input; opt.keepInputValues = true; opt.hardCap = -1;
+    opt.onSolution = nullptr; opt.onBound = nullptr; opt.onHard = nullptr;
+    Options hardOnly = opt; hardOnly.families = 16u | 32u | 256u;
+    // 1 段ぶんを解く。shape は付け足す制約と最小にする式。解が無ければ false（res は変えない）。
+    auto run = [&](const Options& o, const std::vector<int>& hint, double seconds, bool complete, const std::function<void(Model&)>& shape) {
+        if (seconds < 0.2 || stopped()) return sat::CpSolverStatus::UNKNOWN;
+        Model m(p, hw);
+        m.build(hint, o);
+        shape(m);
+        sat::Model env;
+        env.Add(sat::NewSatParameters(params(o, seconds)));
+        std::atomic<bool> phaseStop{false};
+        const auto relay = linkStop(env, phaseStop, o);
+        auto proto = m.cp().Build();
+        if (complete && m.fullyHinted()) completeHint(proto, o, std::min(1.0, std::max(0.05, seconds * 0.1)));
+        const auto r = sat::SolveCpModel(proto, &env);
+        if (r.status() != sat::OPTIMAL && r.status() != sat::FEASIBLE) return r.status();
+        const long long h = sat::SolutionIntegerValue(r, m.hardCount());
+        if (h >= inputHard || (res.hard >= 0 && h > res.hard)) return sat::CpSolverStatus::UNKNOWN;
+        res.board = m.boardFrom(r); res.hard = h;
+        res.capPlaced = sat::SolutionIntegerValue(r, m.capPlaced()); res.moved = sat::SolutionIntegerValue(r, m.moved());
+        return r.status();
+    };
+    const auto s1 = run(hardOnly, input, std::min(base.maxSeconds * 0.3, 6.0), false, [](Model& m) { m.cp().Minimize(m.hardCount()); });
+    if (res.board.empty()) { res.wallSeconds = elapsed(); return res; }
+    res.hardProven = s1 == sat::OPTIMAL;
+    const long long hc = res.hard;
+    run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,
+        [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), hc); m.cp().Minimize(m.capPlaced()); });
+    const long long cc = res.capPlaced;
+    run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,
+        [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), hc); m.cp().AddLessOrEqual(m.capPlaced(), cc); m.cp().Minimize(m.moved()); });
+    run(opt, std::vector<int>(res.board), base.maxSeconds - elapsed(), true,
+        [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), hc); m.cp().AddLessOrEqual(m.capPlaced(), cc); m.cp().Minimize(m.objective()); });
     res.wallSeconds = elapsed();
     return res;
 }

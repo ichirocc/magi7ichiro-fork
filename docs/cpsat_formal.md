@@ -103,6 +103,12 @@ CBMC（C の有界モデル検査）はエンジンの C++（標準ライブラ�
 - 気づき（未調査）: 第 2 段が持ち時間より早く FEASIBLE で戻ることがある（30 秒の指定で 19 秒、60 秒で 49〜55 秒。段の有無によらない）。
 - このホストでも CP-SAT は組める（OR-Tools C++ v9.12 の配布物 `or-tools_amd64_ubuntu-24.04_cpp_v9.12.4544.tar.gz` を展開、下の「再実行」）。
 
+## 上限 0 の日の救済（3.727.158、2026-12-22）
+`magi_cpsat::dayCapRelief`（JNI `nativeCpsatDayCapRelief`、Kotlin `DayCapHardRelief.applyCpsat`）。最終番兵のあと、必須が残り日の上限 0 があるときだけ最大 20 秒。
+上限 0 のセルも選択肢に入れ（拡張希望の禁止・希望固定・手動固定は守る）、必須の件数 → 上限 0 の日に置く数 → 入力から変えるセルの数 → 重み付き、の順に最小にする。
+前の 3 段は必須を持つ族だけのモデル。最初の段が入力を下回らなければ何も返さない。採否は Kotlin（チェッカーで必須が減るときだけ）。検証は `tools/native/cpsat_daycap_relief.cpp`。
+同じ版で `solve` の第 1 段も必須を持つ族だけで組むようにした（証明が速い。数値は `docs/history/3.4xx.md`）。
+
 ## 最終盤面への組の解き直し（3.727.139、2026-11-29、既定 ON）
 `PolishGate.cpsatCohortPolish`（`EngineConfig.cpsatCohortPolish`）。後処理とシーソーの後、ExtraRefine の前に、**最終盤面**へ `magi_cpsat::cohortGreedy` をかける
 （JNI `nativeCpsatCohort`、Kotlin `CpsatResolve.run(cohortK = 3)`）。時間は締切までの残りと 60 秒（`COHORT_MAX_MS`）の小さいほう、2 秒未満なら飛ばす（3.727.140。旧 3.727.139 は予約枠 `postReserveMs`＝8〜25 秒まで）。全組が最適と証明できたら早く終わる。
