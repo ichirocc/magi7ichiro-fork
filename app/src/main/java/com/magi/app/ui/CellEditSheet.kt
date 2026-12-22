@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Flag
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -298,8 +297,8 @@ internal fun CellEditSheet(
                     }
                     if (c1Here != null && c1Here.stuck && mode == 0) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { fixNav.onWishes(i, j) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(wishDayButton(DayText.short(ui.startDate, j))) }
-                            OutlinedButton(onClick = { fixNav.onSettings("yr_cons") }, modifier = Modifier.heightIn(min = 48.dp)) { Text(settingsLabelFor("yr_cons")) }
+                            MagiOutlinedButton(onClick = { fixNav.onWishes(i, j) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(wishDayButton(DayText.short(ui.startDate, j))) }
+                            MagiOutlinedButton(onClick = { fixNav.onSettings("yr_cons") }, modifier = Modifier.heightIn(min = 48.dp)) { Text(settingsLabelFor("yr_cons")) }
                         }
                     }
                     if (mode == 0 && dilemma && dilemmaChoice == 1) {
@@ -308,7 +307,7 @@ internal fun CellEditSheet(
                         // 他の人の手が無いとき、同じ違反のもう一方のセルへ（希望は触らない）。
                         if (fixPanelState(ui.running, ui.fixSearching, ui.fixDoneKey, ui.fixFailedKey, focus.key) == FixPanelState.DONE && ui.fixSuggestions.isEmpty()) {
                             partners.forEach { d ->
-                                OutlinedButton(onClick = { onMove(i to d) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(partnerCellLabel(ui.startDate, d, partners.size == 1), maxLines = 2) }
+                                MagiOutlinedButton(onClick = { onMove(i to d) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(partnerCellLabel(ui.startDate, d, partners.size == 1), maxLines = 2) }
                             }
                         }
                     } else if (mode == 0 && !(dilemma && dilemmaChoice == 0)) {
@@ -320,8 +319,8 @@ internal fun CellEditSheet(
                             if (openPanel != FixPanelOpen.SHORT_SIDE) {
                                 val label = shortSideSearchButton(DayText.short(ui.startDate, j), sym(current))
                                 val open = { openPanel = FixPanelOpen.SHORT_SIDE }
-                                if (shortSideFilled(fams)) Button(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label, maxLines = 2) }
-                                else OutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label, maxLines = 2) }
+                                if (shortSideFilled(fams)) MagiPrimaryButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label, maxLines = 2) }
+                                else MagiOutlinedButton(onClick = open, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(label, maxLines = 2) }
                             }
                             else {
                                 ShortageSlotHeader(ui, cv, current, j)
@@ -330,8 +329,8 @@ internal fun CellEditSheet(
                         }
                         if (openPanel != FixPanelOpen.CELL && status.severity != CellSeverity.NONE) {
                             // 主は 1 つ（INV-09）: 人員不足だけのセルは足りない側の人探しが主。
-                            if ("covU" in shortSide && shortSideFilled(fams)) OutlinedButton(onClick = { openPanel = FixPanelOpen.CELL }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PEEK_SEARCH_BUTTON) }
-                            else Button(onClick = { openPanel = FixPanelOpen.CELL }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PEEK_SEARCH_BUTTON) }
+                            if ("covU" in shortSide && shortSideFilled(fams)) MagiOutlinedButton(onClick = { openPanel = FixPanelOpen.CELL }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PEEK_SEARCH_BUTTON) }
+                            else MagiPrimaryButton(onClick = { openPanel = FixPanelOpen.CELL }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PEEK_SEARCH_BUTTON) }
                             Text("この日・前後の日・関連する勤務の変更案を比較します。", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                         if (openPanel == FixPanelOpen.CELL) {
@@ -375,7 +374,7 @@ internal fun CellEditSheet(
                     if (mode == 0 && status.severity == CellSeverity.HARD) when (handoff) {
                         RelaxHandoff.OFFER -> {
                             Text(relaxHandoffLine(relax!!.result, ui), style = MaterialTheme.typography.bodySmall)
-                            OutlinedButton(onClick = onShowRelax, modifier = Modifier.heightIn(min = 48.dp)) { Text("緩める候補を見る") }
+                            MagiOutlinedButton(onClick = onShowRelax, modifier = Modifier.heightIn(min = 48.dp)) { Text("緩める候補を見る") }
                         }
                         RelaxHandoff.SEARCHING -> Text(RELAX_SEARCHING_TEXT, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         RelaxHandoff.NO_WALL -> Text(RELAX_NO_WALL_TEXT, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -400,11 +399,11 @@ internal fun CellEditSheet(
                         DisclosureText(MORE_OPS_LABEL, moreOps)
                     }
                     if (mode == 0 && moreOps) {
-                        OutlinedButton(onClick = { onMode(1) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("希望を確認・登録する") }
+                        MagiOutlinedButton(onClick = { onMode(1) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("希望を確認・登録する") }
                         if (current >= 0) {
                             Text(PIN_TITLE, style = MaterialTheme.typography.titleSmall)
                             Text(PIN_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                            OutlinedButton(onClick = { haptic(MagiHaptic.CONFIRM); onEvent(MagiEvent.Board.TogglePin(i, j)) },
+                            MagiOutlinedButton(onClick = { haptic(MagiHaptic.CONFIRM); onEvent(MagiEvent.Board.TogglePin(i, j)) },
                                 modifier = Modifier.heightIn(min = 48.dp)) {
                                 Icon(if (pinned) Icons.Outlined.LockOpen else Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.size(8.dp))
@@ -450,8 +449,8 @@ internal fun CellEditSheet(
                 // 前日・翌日・閉じるの行は置かない（2026-11-24 利用者「前後の日付と閉じるボタンは不要」）。日は表のセルを押して移り、閉じるのは端末の戻る。
                 // 板挟みの選択肢はこの固定部に置く（上の読むところは縦に送るので、長いと画面の外に隠れた）。
                 if (dilemma && dilemmaChoice == 0) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { dilemmaChoice = 1 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("他の人で補う（推奨）") }
-                    OutlinedButton(onClick = { dilemmaChoice = 2 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    MagiPrimaryButton(onClick = { dilemmaChoice = 1 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("他の人で補う（推奨）") }
+                    MagiOutlinedButton(onClick = { dilemmaChoice = 2 }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                         Text("希望は残して別のシフトにする", textAlign = TextAlign.Center)
                     }
                     Text("別のシフトにすると、希望は未反映になります。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -485,7 +484,7 @@ internal fun CellEditSheet(
             }
             if (mode == 0 && step == 2) Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 // 適用と戻るは固定（比較の部分だけが縦に送られる）。
-                Button(onClick = { pickTo?.let(onPick); step = 0; pickTo = null }, enabled = !ui.running && review != null,
+                MagiPrimaryButton(onClick = { pickTo?.let(onPick); step = 0; pickTo = null }, enabled = !ui.running && review != null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(APPLY_CHANGE_BUTTON) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     review?.let { r ->
@@ -493,12 +492,12 @@ internal fun CellEditSheet(
                         ConsultButton(isConsulted(ui.consults, item), onUndo = { consultMatch(ui.consults, item)?.let { onEvent(MagiEvent.Session.CancelConsult(it)) } }) { onEvent(MagiEvent.Session.AddConsult(item)) }
                     }
                     Spacer(Modifier.weight(1f))
-                    OutlinedButton(onClick = { step = 1 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("別の勤務を選ぶ") }
+                    MagiOutlinedButton(onClick = { step = 1 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("別の勤務を選ぶ") }
                 }
                 MagiTextButton(onClick = { step = 0; pickTo = null }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(KEEP_UNCHANGED_BUTTON) }
             }
             if (mode == 1 && wish != null) Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { haptic(MagiHaptic.CONFIRM); onEvent(MagiEvent.Condition.RemoveWish(i, j)) },
+                MagiOutlinedButton(onClick = { haptic(MagiHaptic.CONFIRM); onEvent(MagiEvent.Condition.RemoveWish(i, j)) },
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                     Text(REMOVE_WISH_BUTTON, color = cs.error, maxLines = 1)
                 }
@@ -534,7 +533,7 @@ private fun SheetUndoButton(enabled: Boolean, onUndo: () -> Unit) {
 private fun ExtWishDayRow(kigou: List<String>, dayShort: String, onWishes: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(extWishDayNote(kigou), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        OutlinedButton(onClick = onWishes, modifier = Modifier.heightIn(min = 48.dp)) { Text(wishDayButton(dayShort), maxLines = 1) }
+        MagiOutlinedButton(onClick = onWishes, modifier = Modifier.heightIn(min = 48.dp)) { Text(wishDayButton(dayShort), maxLines = 1) }
     }
 }
 
@@ -592,7 +591,7 @@ private fun PeekBody(
                     Text(fixMoveLine(DayText.short(ui.startDate, j), sym(fixMove)), style = MaterialTheme.typography.bodyLarge, color = cs.onTertiaryContainer)
                 }
             }
-            Button(onClick = { haptic(MagiHaptic.CONFIRM); onApplyFix(fixMove) }, enabled = !ui.running,
+            MagiPrimaryButton(onClick = { haptic(MagiHaptic.CONFIRM); onApplyFix(fixMove) }, enabled = !ui.running,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(FIX_MOVE_APPLY, maxLines = 1) }
         }
         // 押せる行どうしは 8dp 空ける（赤の［希望を外す］とシフトの押し違いを防ぐ）。
@@ -605,9 +604,9 @@ private fun PeekBody(
             // 希望を外すのは希望の登録中だけ（割当のちら見では、シフトの押し違いで希望を消さない）。
             val showRemove = wish != null && mode == 1
             if (showRemove || recommend != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (showRemove) OutlinedButton(onClick = { haptic(MagiHaptic.CONFIRM); onEvent(MagiEvent.Condition.RemoveWish(i, j)) },
+                if (showRemove) MagiOutlinedButton(onClick = { haptic(MagiHaptic.CONFIRM); onEvent(MagiEvent.Condition.RemoveWish(i, j)) },
                     modifier = Modifier.heightIn(min = 48.dp)) { Text(REMOVE_WISH_BUTTON, color = cs.error, maxLines = 1) }
-                if (recommend != null) OutlinedButton(onClick = onShowRelax, modifier = Modifier.heightIn(min = 48.dp)) {
+                if (recommend != null) MagiOutlinedButton(onClick = onShowRelax, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(relaxPeekLabel(sym(recommend)), maxLines = 1)
                 }
             }
@@ -639,8 +638,8 @@ private fun PeekBody(
             }
             // 主ボタンはシフト行の下に全幅で 1 つ（S-3・INV-09）。押すとこのセルの変更案の一覧を開いた状態で広げる（INV-01）。直す手があれば主はそちら。
             if (searchLabel != null) {
-                if (fixMove != null) OutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(searchLabel, maxLines = 1) }
-                else Button(onClick = onSearch, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(searchLabel, maxLines = 1) }
+                if (fixMove != null) MagiOutlinedButton(onClick = onSearch, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(searchLabel, maxLines = 1) }
+                else MagiPrimaryButton(onClick = onSearch, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(searchLabel, maxLines = 1) }
             }
             // 希望・手動固定は一覧の行（iOS の一覧の形）。
             if (mode == 0) Surface(color = cs.surfaceContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {

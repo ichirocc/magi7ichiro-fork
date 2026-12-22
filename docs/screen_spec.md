@@ -365,6 +365,7 @@
   行を押すとシートを閉じ、巡回と同じ移動でそのセルを選んでセルシートを開く。人員不足はセルを持たないので末尾に「ほかに人員不足 N件（日ヘッダから）」（行が 0 件なら「人員不足 N件（日ヘッダの印から開けます）」）。
 - 撤去した文言: 「必須（配る前に直す）」「要調整（できれば）」「タップで割当を即変更。」「外＝担当外…」、「希望どおり X にする」（希望のボタンに「希望」の印）。
 - **実装**: `CellEditSheet.kt`（画面）／`CellSheetLogic.kt`（固定配置・1 行の状態・印・巡回・回数の 1 行＝ホストテスト `CellSheetLogicTest`）／`setCell`・`setWish`・`removeWish`・`togglePin`（`ManualPinTest`）。
+- **共通部品への置き換え（リデザイン 手順10）**: セル編集シートのボタンの入れ物だけ替えた（文言・色・配線は不変）。色指定なしの外枠ボタン（希望を見る・緩める候補を見る・希望を確認・登録する・手動固定する／外す・別の勤務を選ぶ・希望を外す・変更案を探す など）は `MagiOutlinedButton`、塗りの主ボタン（この手を使う・この変更を適用する・他の人で補う・変更案を探す）は `MagiPrimaryButton`（どちらも capsule・最小 48dp・横余白 20dp）。題の行（`titleMedium`・1 行・省略あり＝右のボタンと幅を分け合うので `MagiCardHeader` にしない）、直す問題を選ぶ組（選択中＝`FilledTonalButton`／他＝外枠）、小見出し（`titleSmall`）、`MagiTextButton`、シフトボタン（`SlotButton` の寸法と並び）、`CellSheetLogic.kt`、巡回の前・次（`tourNext`／`tourPrev`）は従来のまま。
 
 ## 05. カレンダー 月表示（問題日の発見）
 ![カレンダー](screens/04_calendar.png)
