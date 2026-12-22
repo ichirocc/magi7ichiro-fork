@@ -53,7 +53,7 @@ internal fun HomeDayStrip(ui: UiState, onDay: (Int) -> Unit) {
                             when {
                                 m.short -> Surface(shape = CircleShape, color = cs.error, modifier = Modifier.size(14.dp)) {}
                                 m.hardCells > 0 -> Text("${m.hardCells}", style = MaterialTheme.typography.labelMedium, color = cs.error)
-                                else -> Surface(shape = CircleShape, color = cs.outlineVariant, modifier = Modifier.size(6.dp)) {}
+                                else -> Surface(shape = CircleShape, color = cs.outline, modifier = Modifier.size(6.dp)) {}
                             }
                         }
                     }

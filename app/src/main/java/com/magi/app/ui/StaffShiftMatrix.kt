@@ -295,7 +295,7 @@ private fun MatrixDataCell(
         Box(
             Modifier.fillMaxSize()
                 .background(cell.bg, MaterialTheme.shapes.extraSmall)
-                .then(if (cell.bordered) Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraSmall) else Modifier)
+                .then(if (cell.bordered) Modifier.border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.extraSmall) else Modifier)
                 .clickable(onClick = onClick)
                 .then(if (cell.cd != null) Modifier.semantics { contentDescription = cell.cd } else Modifier),
             contentAlignment = Alignment.Center,

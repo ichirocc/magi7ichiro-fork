@@ -313,7 +313,7 @@ private fun NeedMonthGrid(
                                     rangeLabel,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when {
-                                        range == null -> cs.outlineVariant
+                                        range == null -> cs.onSurfaceVariant   // 未設定の「—」も読める文字色（B段の outlineVariant は装飾用で白地 1.29:1）
                                         else -> cs.onSurface
                                     },
                                     fontWeight = if (individual) FontWeight.Bold else FontWeight.Normal,

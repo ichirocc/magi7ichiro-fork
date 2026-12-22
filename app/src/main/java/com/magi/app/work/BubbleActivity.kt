@@ -30,8 +30,8 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            // [3.386.0] 素の MaterialTheme だと M3 既定色が出て、D8（3.121.0＝UD 高コントラスト固定）から
-            //   このバブル画面だけ外れる。MainActivity と同じ MagiTheme(3) を共有する。
+            // [3.386.0] 素の MaterialTheme だと M3 既定色が出て、このバブル画面だけ本体の配色から外れる。
+            //   MainActivity と同じ MagiTheme(3) を共有する（リデザイン B段 手順15 以降は明の配色）。
             MagiTheme(3) {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     BubbleContent(

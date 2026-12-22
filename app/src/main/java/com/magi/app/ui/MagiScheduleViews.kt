@@ -303,7 +303,7 @@ private fun BucketChip(key: String, label: String, n: Int, on: Boolean, onToggle
         onClick = { onToggle(key) },
         label = { Text("$label $n", style = MaterialTheme.typography.titleSmall, fontWeight = if (zero) FontWeight.Normal else null) },
         colors = if (zero) FilterChipDefaults.filterChipColors(selectedContainerColor = cs.surfaceVariant) else FilterChipDefaults.filterChipColors(),
-        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, borderColor = if (zero) cs.outlineVariant else cs.outline),
+        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, borderColor = cs.outline),   // 0 件でも押せる部品＝輪郭は outline（0 件は文字の太さで見分ける）
     )
 }
 
@@ -586,7 +586,7 @@ internal fun ScheduleCommandBar(ui: UiState, vm: MagiViewModel, nav: ScheduleNav
             val showRedo = ui.canRedo && !ui.running
             // [iOS 26 のツールバー] 週送り・元に戻す・やり直しは 1 本のカプセルに束ね、主ボタンと分ける（2026-10-29）。
             if (showWeeks || showUndo || showRedo) {
-                Surface(shape = MagiCorners.capsule, color = cs.surface, border = BorderStroke(1.dp, cs.outlineVariant)) {
+                Surface(shape = MagiCorners.capsule, color = cs.surface, border = BorderStroke(1.dp, cs.outline)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         val sep = @Composable { VerticalDivider(Modifier.height(24.dp), color = cs.outlineVariant) }
                         if (showWeeks) {
@@ -640,7 +640,7 @@ private fun DashedFrameSwatch(color: Color) = Box(Modifier.size(width = 22.dp, h
 @Composable
 private fun CornerSwatch(color: Color) {
     val cs = MaterialTheme.colorScheme
-    Box(Modifier.size(width = 22.dp, height = 16.dp).border(1.dp, cs.outlineVariant, RoundedCornerShape(4.dp)).drawBehind {
+    Box(Modifier.size(width = 22.dp, height = 16.dp).border(1.dp, cs.outline, RoundedCornerShape(4.dp)).drawBehind {
         val t = 12.dp.toPx()
         val p = Path().apply { moveTo(size.width - t, 0f); lineTo(size.width, 0f); lineTo(size.width, t); close() }
         drawPath(p, color)
@@ -1607,7 +1607,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
     }
     // [3.727.83] 表はカードの外＝固定の見出しの地は画面の地。境目の細い線（名前の列の右・日ヘッダの下）は Numbers の固定行・固定列。
     val headerBg = cs.background
-    val edgeLine = cs.outlineVariant
+    val edgeLine = cs.outline   // 固定行・固定列の境目＝意味のある線（B段の outlineVariant は装飾用で白地 1.29:1）
     @Composable
     fun DayHeader(d: Int) {
         val dow = (sdow + d) % 7
@@ -1954,7 +1954,7 @@ private fun FlatCell(
                     vk == 1 -> Modifier.violationBorder(true, vioColor, 6.dp, halo = cs.surface)
                     vk == 2 -> Modifier.violationBorder(false, vioSoftColor, 6.dp, halo = cs.surface)
                     // [3.719.0] セル地が surface と見分けにくい（1.5:1 未満）ときは設定に関係なく輪郭を引く（白地に白いシフト色など）。
-                    plainBorder || lowContrastOutline(bg.luminance(), cs.surface.luminance()) -> Modifier.border(1.dp, cs.outlineVariant, RoundedCornerShape(6.dp))
+                    plainBorder || lowContrastOutline(bg.luminance(), cs.surface.luminance()) -> Modifier.border(1.dp, cs.outline, RoundedCornerShape(6.dp))
                     else -> Modifier
                 })
                 .clickable(onClick = onClick)

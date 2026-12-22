@@ -1530,15 +1530,16 @@ internal fun MagiBottomNav(selected: Int, collapsed: Boolean = false, onExpand: 
         Triple("分析", Icons.Filled.Assessment, "分析と違反"),
         Triple("設定", Icons.Filled.Settings, "設定とデータ"),
     )
-    // UD では既定の選択色（secondaryContainer）がバーの地と 1.14:1 で、いまどのタブかが見えない。
-    // 選択＝primaryContainer のカプセル、非選択＝onSurfaceVariant（既定と同じ値を明示）。
+    // 既定の選択色（secondaryContainer）はバーの地と見分けられず、いまどのタブかが見えない。
+    // [リデザイン B段 手順15] 淡い primaryContainer もバーの地（surfaceContainerHigh）と 1.03:1 で同じく見えない。
+    //   選択＝primary のカプセル＋onPrimary のアイコン（バーの地と 5.21:1）、非選択＝onSurfaceVariant（既定と同じ値を明示）。
     val itemColors = NavigationBarItemDefaults.colors(
-        indicatorColor = cs.primaryContainer, selectedIconColor = cs.onPrimaryContainer, selectedTextColor = cs.primary,
+        indicatorColor = cs.primary, selectedIconColor = cs.onPrimary, selectedTextColor = cs.primary,
         unselectedIconColor = cs.onSurfaceVariant, unselectedTextColor = cs.onSurfaceVariant,
     )
     // 画面の端から浮かせた角丸の帯（不透明・境界線で分ける＝影を使わない）。縮むと今のタブだけの小さな帯になり、押すと広がる。
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Surface(color = cs.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge, border = BorderStroke(1.dp, cs.outlineVariant),
+        Surface(color = cs.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge, border = BorderStroke(1.dp, cs.outline),
             modifier = if (collapsed) Modifier else Modifier.fillMaxWidth()) {
             if (collapsed) {
                 val item = items[selected.coerceIn(0, items.lastIndex)]

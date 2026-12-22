@@ -800,11 +800,10 @@ internal fun AppearanceCard(
     proMode: Boolean = false, onProMode: (Boolean) -> Unit = {},
     plainCellBorder: Boolean = false, onPlainCellBorder: (Boolean) -> Unit = {},
     leftHand: Boolean = false, onLeftHand: (Boolean) -> Unit = {}, inner: (@Composable () -> Unit)? = null) {
-    // [D8/UD固定] 配色セレクタ（自動/明/暗/UD）はユーザー判断で撤去。テーマは UD（高コントラスト）固定。
+    // [リデザイン B段 手順15] 配色は明 1 つ（2026-12-22 利用者決定で D8 の UD 固定を解除）。配色の選択は置かない。
+    //   旧「配色は…高コントラスト固定です。」の 1 文は事実と合わなくなったので外した（選ぶ物が無い所に説明は要らない）。
     MagiGroup(SETTINGS_DISPLAY_HEADING) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("配色はユニバーサルデザイン（高コントラスト）固定です。",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = oneHand, role = Role.Switch, onValueChange = onOneHand).semantics(mergeDescendants = true) {}) {
                 Switch(checked = oneHand, onCheckedChange = null)
                 Spacer(Modifier.width(8.dp))

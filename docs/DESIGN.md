@@ -20,7 +20,7 @@
 ## 2. 原則（melta-ui 由来）
 1. **トークンが唯一の真実源**：色・角丸・余白・タイポは Theme/Tokens 経由で使う。画面に生値を撒かない。
 2. **純黒を本文/背景に使わない**：`onSurface` 等のトークン（暖色寄り濃インク）を使う。純黒 `#000000` は
-   高コントラスト（UD, `mode=3`）モードの意図的な最大可読時のみ。
+   `scrim` だけ（旧 UD 配色の黒い文字・黒い輪郭は 2026-12-22 の B段の配色で無くなった）。
 3. **重い影を使わない**：階層は「境界（outline）＋ surface トーン（surfaceContainer*）」で作る。
    影は最小限（`Card` の既定 tonalElevation 程度）に留める。
 4. **意味で色を選ぶ**：赤=必須(error)／橙=要調整(warn/amber)／緑=成功(tertiary)／灰=情報。
@@ -38,7 +38,7 @@
    勤務表のセル地が surface と 1.5:1 未満（白いシフト色など）なら、設定に関係なく 1dp の輪郭を引く（`lowContrastOutline`）。
 6. **一目性 > 密度、ただし数値は最大**：見出しは静か、数値（件数・回数）は大きく。
 7. **スコアリング不変**：デザイン変更は表示のみ。重み/データ/目的関数に触れない（HF77）。
-8. **一覧は島で組む**（3.727.62、Apple の inset grouped list の配置だけを借りる。色は UD トークンのまま＝D8）：見出しは島の外の上、
+8. **一覧は島で組む**（3.727.62、Apple の inset grouped list の配置だけを借りる。色はテーマのトークンのまま）：見出しは島の外の上、
    島は既存の `MagiGroup`（設定の一覧と同じ入れ物）、行の間は左 16dp を空けた細い区切り線、行は 48dp 以上。行全体のタップ＝開く（右端「›」）、
    削除は右端の赤い文字、追加は島のいちばん下の「＋ ○○」。部品は `GroupedList.kt`（`GroupedSection`/`GroupedRow`/`GroupedAddRow`/`GroupedDeleteButton`）。
    1 つを選ぶ設定は、2〜3 択の短い語＝`MagiSegmentedControl`、4 択以上か語が長い＝`ChoiceRows`（選んだ行の右端に ✓）。スイッチは行の右端。
@@ -49,20 +49,41 @@
 
 ## 3. トークン参照
 ### 3.1 色（`MainActivity.MagiTheme` = Material3 colorScheme）
-| ロール | ライト | ダーク | 用途 |
-|---|---|---|---|
-| `primary` | `#0E6E63` | `#86D6C9` | 主操作 CTA・実行中の強調 |
-| `secondary` | `#4A6360` | `#B1CCC7` | 補助・選択容器 |
-| `tertiary` | `#3E6837` | `#A3D397` | 成功／配布可 |
-| `error` | `#B3261E` | `#FFB4AB` | 重大違反（必須） |
-| `background` | `#F4F7F7` | `#0E1514` | ベース紙 |
-| `surface` | `#FBFDFC` | `#0E1514` | カード面 |
-| `surfaceVariant` | `#DAE5E2` | `#3F4947` | 副次面・非活性チップ |
-| `onSurface` | `#171D1C` | `#DDE4E1` | 本文（純黒不使用） |
-| `onSurfaceVariant` | `#3F4947` | `#BEC9C6` | 補助テキスト |
-| `outline` | `#6F7977` | `#899391` | 境界（影の代わりの階層） |
+**2026-12-22 利用者決定で D8（外観は UD 固定）を解除し、リデザイン B段の配色を入れた（手順15）。** 配色は明 1 つ＝紙色の地に白いカード、
+主色はディープティール、文字は純黒でない濃インク。`MagiTheme(mode)` の呼び出しは 3 の 2 箇所（`MainActivity`・`BubbleActivity`）のままで、
+3 も 0・1 も明になる。端末の暗い設定には追従しない。**暗は値の定義だけ**（`mode=2` を渡す呼び出しは無い＝配線は別の決定）。配色を選ぶ UI は無い。
 
-UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール。ブランドは deep teal に統一。
+| ロール | 明 | 暗（定義のみ） | 用途 |
+|---|---|---|---|
+| `background` | `#F4F7F7` | `#0E1514` | 紙色の地（上部バー・勤務表の固定見出しも同じ面） |
+| `surface`／`surfaceContainerLowest`／`surfaceContainer` | `#FFFFFF` | `#161D1B`／`#161D1B`／`#1A211F` | カード・島・シートの面 |
+| `surfaceContainerLow`／`High`／`Highest` | `#F1F5F4`／`#E8EEEC`／`#E0E7E4` | `#161D1B`／`#252B2A`／`#2F3634` | 段差・下部タブの帯・違反なしの行 |
+| `surfaceVariant` | `#E8EEEC` | `#3F4947` | 副次面・セグメントの溝 |
+| `onSurface`／`onBackground` | `#171D1C` | `#DDE4E1` | 本文（純黒不使用） |
+| `onSurfaceVariant` | `#4A5553` | `#BEC9C6` | 補助テキスト |
+| `primary`／`onPrimary` | `#0E6E63`／`#FFFFFF` | `#86D6C9`／`#00382F` | 主操作・実行中・選択 |
+| `primaryContainer`／on | `#D6EEEA`／`#00201C` | `#005046`／`#A7F2E6` | 淡い強調の面（これだけで選択を示さない＝白地と 1.22:1） |
+| `secondary`／container／on | `#4A6360`／`#E3EEEB`／`#05201C` | `#B1CCC7`／`#334B47`／`#CDE8E3` | 補助 |
+| `tertiary`／container／on | `#2F6B3F`／`#D3EFD0`／`#002200` | `#A3D397`／`#26501F`／`#BFF0AF` | 成功／配布可 |
+| `error`／`onError`／container／on | `#B3261E`／`#FFFFFF`／`#F9DEDC`／`#410E0B` | `#FFB4AB`／`#690005`／`#93000A`／`#FFDAD6` | 重大違反（必須） |
+| `outline` | `#6F7977` | `#8B9593` | **操作部品の輪郭・意味のある線と印** |
+| `outlineVariant` | `#DDE4E2` | `#3F4947` | **装飾の区切りだけ**（島の行の間・ダイアログの線・暦の週の線） |
+| `inverseSurface`／`inverseOnSurface`／`inversePrimary` | `#2B3231`／`#ECF2F0`／`#86D6C9` | `#DDE4E1`／`#2B3231`／`#0E6E63` | スナックバー |
+
+**検算（`ui/A11y.kt` の `contrastRatio` と同じ式を python で再計算、2026-12-22）**
+- 明・本文 4.5:1: 全ての on* と地の組、`onSurface`・`onSurfaceVariant`・`primary`・`error`・`tertiary`・`secondary` と 7 つの面
+  （background・surface・surfaceContainer・Low・High・Highest・surfaceVariant）の全ての組が 4.5:1 以上。最小は `primary`／`surfaceContainerHighest` 4.88。
+- 明・輪郭 3:1: `outline` は白地 4.49・background 4.17・`surfaceContainerHighest` 3.57（全ての面で 3:1 以上）。仕様の値のまま直した値は無い。
+- 暗（定義のみ）: 仕様の `outline #899391` は `surfaceVariant` と 2.95:1 で 3:1 に届かないため、満たす最も近い `#8B9593`（3.02:1）にした。他は仕様のまま全て満たす。
+- **面どうしは近い**（白いカード／紙色の地 1.08:1、白／`surfaceVariant` 1.18:1、`primaryContainer`／`surfaceContainerHigh` 1.03:1、`outlineVariant`／白 1.29:1）。
+  よって次を規則にする:
+  - 意味のある枠・線・印は `outline`（`outlineVariant` は飾りの区切りだけ）。手順15 で付け替えた所＝下部タブの帯の境界、勤務表の操作の束のカプセル、
+    固定の見出しの境目の線、違反の無いセルの輪郭（`plainBorder`／`lowContrastOutline`）、回数マトリクスのセルの枠、凡例の見本の枠、
+    絞り込みチップ（0 件）の輪郭、ホームの日の帯の「問題なし」の点。日別の必要人数の未設定「—」は文字なので `onSurfaceVariant`。
+  - 選択を淡い面だけで示さない。セグメント（`MagiSegmentedControl`）の選択＝白いピル＋`outline` 1dp の輪郭（溝と 3.82:1）＋太字。
+    下部タブの選択＝`primary` のカプセル＋`onPrimary` のアイコン（帯の地と 5.21:1）＋`primary` のラベル。
+- アクセント色（`MagiAccent`・不変）は紙色の地 `#F4F7F7` の上では白地より少し下がる（orange 3.70・red 4.41・green 3.15・gray 2.79・blueText 5.92）。
+  カード（白）の上では §2-5 の表のまま。地の上に直接置くアクセントの文字は `blueText`・テーマロールを使う。
 
 ### 3.2 意味色・シフト色（`MagiTokens.kt`）
 - `magiWarnColors()`＝要調整（amber container/onContainer、テーマ明暗で切替）。
@@ -103,7 +124,7 @@ UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール�
 タブ本文のカード間（`MagiApp.kt` の縦の `spacedBy`）は生値でなく `MagiSpacing.section` を参照する。
 
 ## 4. 禁止事項（machine-checkable ＝ `tools/design_lint.py`）
-- **P1 純黒本文/背景**：`ui/*.kt` で `Color(0xFF000000)` / `Color.Black` を直書き禁止（UD の `MainActivity` は例外）。
+- **P1 純黒本文/背景**：`ui/*.kt` で `Color(0xFF000000)` / `Color.Black` を直書き禁止（`MainActivity` は例外＝`scrim` の黒）。
 - **P2 生 hex の散布**：`ui/*.kt`（`MagiTokens.kt` 除く）に新規の `Color(0x……)` 直書きを増やさない。
   **3.409.5 でラチェット化**＝`P2_BASELINE` を超えたら lint が exit 1（旧: 報告するだけで増えても
   通っていた＝「増分を監視」が実態でなかった）。減ったときも定数の更新を促して落とす（下げ忘れると
@@ -185,7 +206,7 @@ P2 を直して再実行してはじめて P4 が見える、という往復が�
 - **説明文と縦の長さ（2026-10-23）**: 説明は 1 文・言い直しと括弧の補足を足さない・道順は行き先の名前だけ（「編集タブ＞」を付けない）。ホームは「代行・主カード・相談・他の案・途中経過」を上に、原因の診断は 1 つに畳む。
 - **カードの数（2026-10-23）**: 同じ話題は 1 枚にまとめる。子は `MagiCardOrPlain(bare)` で枠なしにして親の `inner` に入れる（カードの入れ子はしない）。
 - **外枠（リデザイン A段 手順3）**: 上部バー（`MagiTopBar`）は影なし（`tonalElevation`／`shadowElevation` 0）・地は `background`＝本文と地続き。「MAGI」は塗りの札でなく `primary` の文字だけ（縦 6dp の余白は残す＝高さ不変）。状態の札の 4 色（実行中 primaryContainer／確認済 tertiaryContainer／必須違反 errorContainer／それ以外 surfaceVariant）は変えない。画面名は本文の先頭の `MagiScreenTitle`（`headlineMedium`・`heading()`、`MagiComponents.kt`）で、上部バーは薄い帯に縮んだときだけ同じ名前を出す（iOS の大きな見出しが縮む動き）。下部タブは選択＝`primaryContainer` のカプセル、非選択＝`onSurfaceVariant`、ラベル常時表示。タブを替えると本文が 150ms でフェードイン（`tabFade`。初回は動かさず、端末のアニメーション無効では即時）。
-- **下部タブ（2026-10-23、iOS 26 から）**: 画面の端から浮く角丸の帯（不透明・境界線、影とガラスは使わない）。下へ送ると今のタブだけに縮み、上へ戻す・先頭・押すで広がる（`navCollapseNext`）。
+- **下部タブ（2026-10-23、iOS 26 から）**: 画面の端から浮く角丸の帯（不透明・境界線、影とガラスは使わない）。下へ送ると今のタブだけに縮み、上へ戻す・先頭・押すで広がる（`navCollapseNext`）。 帯の境界線は `outline`、選択は `primary` のカプセル（リデザイン B段 手順15）。
 - **カードと島（リデザイン A段 手順4）**: カードの見出しは `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`。題＝`titleMedium`・`heading()`、右端に補助を 1 つだけ）にそろえていく（部品の新設だけで、既存のカードの置き換えは後の手順）。島（`MagiGroup`＝`GroupedSection` の入れ物）の見出しは上に 4dp 足す＝島を 8dp で積む所で前の島との間が 8→12dp（見出しと島の間は 8dp のまま）。`ScopeHeaderCard` の副題は `bodySmall`（14sp・行高 20、旧 `labelMedium`＝14sp Medium）。
 - **チップ・ゲージ・ダイアログ・注記（リデザイン A段 手順6）**: 札 `MagiTagChip` は 1dp の枠を外し、地 14%＋文字色 `ensureReadable` だけ（余白 横 12・縦 8）。`MagiScoreGauge` の数値は `displaySmall`（40sp・等幅数字）、バー 8dp。下から出る札 `MagiAlertDialog` は題 `titleLarge`、題と本文の間 16dp（旧 12dp）、ボタンは主＋外枠の 2 択のまま。節の注記 `SectionNote` は灰色の面をやめ `bodySmall`・`onSurfaceVariant` の 1 文（文言は不変）。
 - **一覧の形（2026-10-23、iOS から）**: 設定のような「行を並べる」画面は `MagiGroup`＋`MagiGroupRow`（見出しは入れ物の外、行は同じ高さで細い線で区切る、押せる行は右端の ›、開閉は ▸／▾、注記は入れ物の下）。

@@ -21,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,10 +86,12 @@ fun MagiSegmentedControl(
                     enabled = enabled,
                     // [a11y/touch] Surface(onClick) は 48dp 自動補完が無いため明示。選択状態を読み上げに公開。
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { this.selected = active },
-                    // [Planner テイスト] 選択中はやわらかい色付きピル（白の段差でなく穏やかな塗り）。
-                    color = if (active) cs.primaryContainer else Color.Transparent,
-                    contentColor = (if (active) cs.onPrimaryContainer else cs.onSurfaceVariant).let { if (enabled) it else it.copy(alpha = 0.38f) },
+                    // [リデザイン B段 手順15] 選択中は白いピル（仕様）。白と溝（surfaceVariant）は 1.18:1 しかないので、
+                    //   輪郭（outline、白地 4.49:1・溝 3.82:1）を 1dp 引いて選択の形を見せる。淡い primaryContainer は溝と 1.03:1 で見えない。
+                    color = if (active) cs.surface else Color.Transparent,
+                    contentColor = (if (active) cs.onSurface else cs.onSurfaceVariant).let { if (enabled) it else it.copy(alpha = 0.38f) },
                     shape = MagiCorners.capsule,
+                    border = if (active) BorderStroke(1.dp, cs.outline) else null,
                     tonalElevation = 0.dp,
                 ) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {

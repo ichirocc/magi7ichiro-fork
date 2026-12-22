@@ -34,9 +34,9 @@ Apple直コピーではなく **Jetpack Compose / Material 3 に自然に落と�
 > 旧 Tailwind 系の HEX を載せ続け、**実装と一致しない状態で「実装済」と称していた**。値はコードを見る。
 > ここに置くのは**コードから読み取れない規則**だけ。
 
-- **外観は UD（高コントラスト・白地）固定**（D8 / 3.121.0）。`MagiTheme(mode)` は 0=システム / 1=明 /
-  2=暗 / 3=UD を今も持つが、`MainActivity` は **3 を直指定**し、設定タブのテーマ選択は撤去済み。
-  明/暗の定義は復活可能な形で温存している。
+- **配色は明 1 つ（リデザイン B段、2026-12-22 利用者決定で D8「外観は UD 固定」を解除）**。紙色の地＋白いカード＋ディープティール。
+  `MagiTheme(mode)` の呼び出しは 3 の 2 箇所のまま（3・0・1 は明、端末の暗い設定に追従しない）。暗は定義のみ（`mode=2` の呼び出しは無い）。
+  設定タブに配色の選択は無い。ロールの表・コントラストの検算・`outline`／`outlineVariant` の使い分けは `docs/DESIGN.md` §3.1。
 - ロールの意味: `primary`=CTA・実行中 / `tertiary`=成功・配布可 / `error`=重大違反 /
   `surfaceVariant`=副次面 / `outline`=境界 / `onSurfaceVariant`=補助テキスト。
 - **純黒本文を使わない・重い影を使わない**（`design_lint` P1/P3 が機械検査）。階層は境界と surface トーンで作る。
@@ -176,7 +176,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 @Composable fun MagiSegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier)
 ```
 - Material3 `SingleChoiceSegmentedButtonRow` を採用（自前描画より堅牢）。
-- 選択中=`secondaryContainer`/`primary` の塗り、各セグメント最小高 40dp。
+- 選択中=白いピル（`surface`）＋`outline` 1dp の輪郭＋太字（リデザイン B段 手順15。淡い面だけでは溝と見分けられない）、各セグメント最小高 48dp。
 - 用途: 勤務表の 月/週/スタッフ別 切替、設定の実行モード、編集の制約レベル（標準/強い/弱い）。
 
 ### 4.6 MagiScoreGauge ✅（Time Allowances の中央大数値）
@@ -352,7 +352,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 > `WeightTableCard`（直す優先順位）は 3.127.0 で**設定タブへ移動**した。
 
 ### 5.5 設定 ✅
-外観(`AppearanceCard`：片手モード ＋ かんたん/プロ。**テーマ選択は D8/3.121.0 で撤去し UD 固定**) /
+外観(`AppearanceCard`：片手モード ＋ かんたん/プロ。**テーマ選択は 3.121.0 で撤去したまま。配色は B段の明 1 つ（2026-12-22 に D8 解除）**) /
 シフトの表示色(`ShiftColorCard`) / 違反種別の色(`ColorSettingsView`。3.483.0: 基準色2チップを常時、20種の族別チップは既定で折りたたみ) / 直す優先順位(`WeightTableCard`) /
 **最適化設定**(`SettingsCard`：並列・時間予算・計算方式・仕上げ最適化・版表示) /
 データ(`DataActionsCard`：JSON/CSV入出力・コンポーネント別出力) /
@@ -440,7 +440,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
   主操作＝落ち着いたダスティブルー `#4E6FC2`、補助＝やわらかラベンダー `#7E79C0`、成功＝穏やかセージ `#3DA776`、
   注意＝温かい赤 `#DE5A52`、罫＝温かい淡色 `#E8E0D4`。
 - **ダーク**：地/面を温かいチャコール（`#18161A`/`#221F24`）、文字 `#EDE8E0`。アクセントは従来踏襲。
-- **高コントラスト(UD)**：アクセシビリティ優先のため**変更しない**（純白地・高コントラスト維持）。
+- **高コントラスト(UD)**：アクセシビリティ優先のため**変更しない**（純白地・高コントラスト維持）。→ 2026-12-22 利用者決定で UD 配色は廃止し、B段の明 1 つに置き換えた（`docs/DESIGN.md` §3.1）。
 - 形（カード20dp・タイル24dp・ピル）と書体（見出し大・本文静か）は既存が既にプランナー調のため踏襲。
 - **意味色は不変**（緑=OK / 赤=注意 / 青=主操作）。違反の非色手がかり（実線/破線＋ドット）も維持。
 - 実装は `MainActivity.MagiTheme` の `lightColorScheme`/`darkColorScheme` のみ。シフトセル色（`MagiAccent`/`ShiftAppearance.resolveShiftColor`）は判別性維持のため据え置き。
@@ -456,7 +456,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 - **コントラスト実測（WCAG/M3）**：本文ペア（on*/コンテナ・surface）はすべて **4.5:1 以上**、UI ペア（primary/surface・outline/surface）は **3:1 以上** を満たすことを検証済み。
   - ライト例：onSurface/surface=15.5、onPrimary/primary=5.6、primary/surface=5.3、outline/surface=4.2、各 onContainer/container=12〜13。
   - ダーク例：すべて 5.5〜14.4。
-- **高コントラスト(UD)テーマ**は最大アクセシビリティ用途として独立維持（変更なし）。
+- **高コントラスト(UD)テーマ**は最大アクセシビリティ用途として独立維持（変更なし）。→ 2026-12-22 に廃止（同上）。
 - 実装は `MainActivity.MagiTheme` の `lightColorScheme`/`darkColorScheme`。検証スクリプトの考え方は Material Design Color Tool / M3 ガイドラインのコントラスト基準に準拠。
 
 ### 状態色のロール対応（M3 完遂・2026-06-14）

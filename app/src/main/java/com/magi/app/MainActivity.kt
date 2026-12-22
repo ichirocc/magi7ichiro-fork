@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -77,8 +76,8 @@ class MainActivity : ComponentActivity() {
             // [3.552.0 起動診断] 最初の合成で composition、MagiApp が組み上がった後で ui を記録する。
             SideEffect { MagiStartupGuard.markStage(this@MainActivity, MagiStartupGuard.STAGE_COMPOSITION) }
             LaunchedEffect(Unit) { MagiStartupGuard.markStage(this@MainActivity, MagiStartupGuard.STAGE_UI) }
-            // [D8/UD固定] 外観はユーザー判断で UD（高コントラスト・白地）固定。自動/明/暗の選択は撤去。
-            //   白地＝ステータスバー/ナビバーは暗アイコン。
+            // [リデザイン B段 手順15] 配色は明 1 つ（2026-12-22 利用者決定で D8 の UD 固定を解除）。自動/明/暗の選択は無い。
+            //   明るい地＝ステータスバー/ナビバーは暗アイコン。
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, window.decorView)
                 controller.isAppearanceLightStatusBars = true
@@ -101,41 +100,40 @@ class MainActivity : ComponentActivity() {
 
 /**
  * [3.386.0] `private` → `internal`。会話バブルの展開先（`BubbleActivity`）が素の `MaterialTheme` を
- * 使っており、D8（3.121.0＝外観は UD 高コントラスト固定）から**バブルだけ外れて** M3 既定の
+ * 使っており、本体の配色から**バブルだけ外れて** M3 既定の
  * mauve/pink が出ていた。同じテーマを共有するため可視性を上げる（呼出は本アプリ内の2箇所のみ）。
  */
 @Composable
 internal fun MagiTheme(mode: Int = 0, content: @Composable () -> Unit) {
-    // mode: 0=システム / 1=ライト / 2=ダーク / 3=高コントラスト(ユニバーサルデザイン)
-    val dark = when (mode) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
-    // [MAGI "Ward" 配色 — melta-ui 流トークン設計 / 詳細は docs/DESIGN.md]
-    //   高コントラスト(UD, mode=3): 白地＋黒境界＋濃色ロールで最大可読。ブランドは deep teal に統一。
-    val highContrast = lightColorScheme(
-        primary = Color(0xFF00504A), onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFF003732), onPrimaryContainer = Color(0xFFFFFFFF),
-        secondary = Color(0xFF123E38), onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFCDE8E3), onSecondaryContainer = Color(0xFF05201C),
-        // [監査修正] UD で未指定だと M3 既定(mauve/pink/lavender)が混入していた tertiary/surfaceContainer*/outlineVariant を
-        //   ブランド(teal/leaf)で明示。成功バッジ(tertiaryContainer)・下部バー(surfaceContainer)が正色で描画される。
-        tertiary = Color(0xFF1C5030), onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFBFF0AF), onTertiaryContainer = Color(0xFF002200),
-        background = Color(0xFFFFFFFF), onBackground = Color(0xFF000000),
-        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF000000),
-        surfaceVariant = Color(0xFFE3EDEA), onSurfaceVariant = Color(0xFF16221F),
-        error = Color(0xFF8C0009), onError = Color(0xFFFFFFFF),
-        errorContainer = Color(0xFFFFDAD4), onErrorContainer = Color(0xFF2D0001),
-        surfaceTint = Color(0xFF00504A),
-        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF3F6F5),
-        surfaceContainer = Color(0xFFEDF2F0), surfaceContainerHigh = Color(0xFFE6ECEA),
-        surfaceContainerHighest = Color(0xFFDFE6E3),
-        inverseSurface = Color(0xFF1A211F), inverseOnSurface = Color(0xFFFFFFFF), inversePrimary = Color(0xFF86D6C9),
-        outline = Color(0xFF000000), outlineVariant = Color(0xFF45504D),
+    // [リデザイン B段 手順15 / 2026-12-22 利用者決定で D8（UD 固定）を解除] 配色は「しずかな紙面」の明 1 つ。
+    //   紙色の地（background）に白いカード（surface・surfaceContainer）を置き、主色はディープティール、文字は純黒でない濃インク。
+    //   mode は呼び出しの形を保つためだけに残す（呼び出しは 3 の 2 箇所。3 も 0・1 も明）。端末の暗い設定には追従しない。
+    //   暗は値の定義だけ＝mode=2 を渡す呼び出しは無い（暗の配線は別の決定）。
+    //   検算（ui/A11y.kt の式）: 明は on* と地・onSurface/onSurfaceVariant/primary/error/tertiary/secondary と全ての面が 4.5:1 以上
+    //   （最小 primary/surfaceContainerHighest 4.88）、outline と全ての面が 3:1 以上（最小 3.57）。
+    //   outlineVariant は装飾の区切りだけ（白地 1.29:1）＝意味のある枠・印には outline を使う。
+    val light = lightColorScheme(
+        primary = Color(0xFF0E6E63), onPrimary = Color(0xFFFFFFFF),           // 主操作: ディープティール
+        primaryContainer = Color(0xFFD6EEEA), onPrimaryContainer = Color(0xFF00201C),
+        secondary = Color(0xFF4A6360), onSecondary = Color(0xFFFFFFFF),       // 補助: スレートティール
+        secondaryContainer = Color(0xFFE3EEEB), onSecondaryContainer = Color(0xFF05201C),
+        tertiary = Color(0xFF2F6B3F), onTertiary = Color(0xFFFFFFFF),         // 成功: リーフグリーン
+        tertiaryContainer = Color(0xFFD3EFD0), onTertiaryContainer = Color(0xFF002200),
+        error = Color(0xFFB3261E), onError = Color(0xFFFFFFFF),               // 注意: 濃赤
+        errorContainer = Color(0xFFF9DEDC), onErrorContainer = Color(0xFF410E0B),
+        background = Color(0xFFF4F7F7), onBackground = Color(0xFF171D1C),     // 紙色の地＋濃インク（純黒不使用）
+        surface = Color(0xFFFFFFFF), onSurface = Color(0xFF171D1C),
+        surfaceVariant = Color(0xFFE8EEEC), onSurfaceVariant = Color(0xFF4A5553),
+        surfaceTint = Color(0xFF0E6E63), scrim = Color(0xFF000000),
+        surfaceBright = Color(0xFFFFFFFF), surfaceDim = Color(0xFFE0E7E4),
+        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF1F5F4),
+        surfaceContainer = Color(0xFFFFFFFF), surfaceContainerHigh = Color(0xFFE8EEEC),
+        surfaceContainerHighest = Color(0xFFE0E7E4),
+        inverseSurface = Color(0xFF2B3231), inverseOnSurface = Color(0xFFECF2F0), inversePrimary = Color(0xFF86D6C9),
+        outline = Color(0xFF6F7977), outlineVariant = Color(0xFFDDE4E2),
     )
-    // [Material 3 トーナル配色 / MAGI "Ward" — 冷たいクリニカルペーパー＋ディープティール]
-    //   種色＝ディープティール(主)・スレートティール(副)・リーフグリーン(三次=成功)、ニュートラルを寒色(ペーパー)へ。
-    //   melta-ui 原則: 純黒本文を使わない(暖色寄りの濃インク)／重い影を使わない(境界＋surfaceトーンで階層)。
-    //   全ロールを実測: 本文 onSurface/on* は 4.5:1 以上、UI(outline/container) は 3:1 以上を充足。
-    val colors = if (mode == 3) highContrast else if (dark) darkColorScheme(
+    // 暗（定義のみ・未配線）。outline は仕様の #899391 が surfaceVariant と 2.95:1 だったため、3:1 を満たす最も近い #8B9593（3.02:1）にした。
+    val colors = if (mode == 2) darkColorScheme(
         primary = Color(0xFF86D6C9), onPrimary = Color(0xFF00382F),
         primaryContainer = Color(0xFF005046), onPrimaryContainer = Color(0xFFA7F2E6),
         secondary = Color(0xFFB1CCC7), onSecondary = Color(0xFF1C3531),
@@ -145,35 +143,16 @@ internal fun MagiTheme(mode: Int = 0, content: @Composable () -> Unit) {
         error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
         errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
         background = Color(0xFF0E1514), onBackground = Color(0xFFDDE4E1),
-        surface = Color(0xFF0E1514), onSurface = Color(0xFFDDE4E1),
+        surface = Color(0xFF161D1B), onSurface = Color(0xFFDDE4E1),
         surfaceVariant = Color(0xFF3F4947), onSurfaceVariant = Color(0xFFBEC9C6),
         surfaceTint = Color(0xFF86D6C9), scrim = Color(0xFF000000),
         surfaceBright = Color(0xFF343B39), surfaceDim = Color(0xFF0E1514),
-        surfaceContainerLowest = Color(0xFF080F0E), surfaceContainerLow = Color(0xFF161D1B),
+        surfaceContainerLowest = Color(0xFF161D1B), surfaceContainerLow = Color(0xFF161D1B),
         surfaceContainer = Color(0xFF1A211F), surfaceContainerHigh = Color(0xFF252B2A),
         surfaceContainerHighest = Color(0xFF2F3634),
-        inverseSurface = Color(0xFFDDE4E1), inverseOnSurface = Color(0xFF2B322F), inversePrimary = Color(0xFF0E6E63),
-        outline = Color(0xFF899391), outlineVariant = Color(0xFF3F4947),
-    ) else lightColorScheme(
-        primary = Color(0xFF0E6E63), onPrimary = Color(0xFFFFFFFF),           // 主操作: ディープティール
-        primaryContainer = Color(0xFFA7F2E6), onPrimaryContainer = Color(0xFF00201C),
-        secondary = Color(0xFF4A6360), onSecondary = Color(0xFFFFFFFF),       // 補助: スレートティール
-        secondaryContainer = Color(0xFFCDE8E3), onSecondaryContainer = Color(0xFF051F1C),
-        tertiary = Color(0xFF3E6837), onTertiary = Color(0xFFFFFFFF),         // 成功: リーフグリーン
-        tertiaryContainer = Color(0xFFBFF0AF), onTertiaryContainer = Color(0xFF012200),
-        error = Color(0xFFB3261E), onError = Color(0xFFFFFFFF),               // 注意: 濃赤（本文4.5:1確保）
-        errorContainer = Color(0xFFF9DEDC), onErrorContainer = Color(0xFF410E0B),
-        background = Color(0xFFF4F7F7), onBackground = Color(0xFF171D1C),     // 冷たいペーパー＋暖色寄り濃インク（純黒不使用）
-        surface = Color(0xFFFBFDFC), onSurface = Color(0xFF171D1C),
-        surfaceVariant = Color(0xFFDAE5E2), onSurfaceVariant = Color(0xFF3F4947),
-        surfaceTint = Color(0xFF0E6E63), scrim = Color(0xFF000000),
-        surfaceBright = Color(0xFFFBFDFC), surfaceDim = Color(0xFFDBE5E2),
-        surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF1F6F4),
-        surfaceContainer = Color(0xFFEBF1EF), surfaceContainerHigh = Color(0xFFE5ECEA),
-        surfaceContainerHighest = Color(0xFFE0E7E4),
-        inverseSurface = Color(0xFF2B3231), inverseOnSurface = Color(0xFFECF2F0), inversePrimary = Color(0xFF86D6C9),
-        outline = Color(0xFF6F7977), outlineVariant = Color(0xFFBEC9C6),
-    )
+        inverseSurface = Color(0xFFDDE4E1), inverseOnSurface = Color(0xFF2B3231), inversePrimary = Color(0xFF0E6E63),
+        outline = Color(0xFF8B9593), outlineVariant = Color(0xFF3F4947),
+    ) else light
     // 見出し大・本文静か・数値最大（添付テイスト）。spはシステム文字サイズ設定に追従。
     val t = Typography(
         // [リデザイン A段] 数値ヒーロー=displaySmall 40・画面名=headlineMedium 28（新設）・ダイアログ/シートの題=titleLarge 22。
