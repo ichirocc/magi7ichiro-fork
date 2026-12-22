@@ -80,9 +80,9 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ## 2. Shape / Spacing / Elevation
 
 ### 2.1 Shapes（実装済 / `MainActivity.MagiTheme`）
-`extraSmall 10 / small 12 / medium 14 / large 18 / extraLarge 24`（dp, RoundedCorner）。
-- chip・入力 = `extraSmall`(10) / カード = `medium`(14) / タイル・シート = `large`(18) /
-  ピル・チップ（完全な丸） = `CircleShape`(999相当)。
+`extraSmall 10 / small 10 / medium 26 / large 18 / extraLarge 28`（dp, RoundedCorner。`large` 以外は `CornerMetrics`）。
+- 入力・カードの中の面 = `extraSmall`/`small`(10) / カード・一覧の入れ物 = `medium`(26) / シート = `extraLarge`(28) /
+  1 行の札・チップ・切替 = `MagiCorners.capsule`。
 - **任意の dp を新規に使わない**（`design_lint` P4 がラチェット監視・3.409.6 で baseline 0 まで下げ済み）。
 
 ### 2.2 Spacing（実装済 / `MagiTokens.kt`・`object MagiSpacing`）

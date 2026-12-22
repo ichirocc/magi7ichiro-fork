@@ -93,10 +93,14 @@ UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール�
 （全部 14sp になり、ボタン(16sp)より見出しが小さい逆転が起きる）。
 
 ### 3.4 角丸（`MagiTheme` Shapes）
-`extraSmall 10 / small 12 / medium 14 / large 18 / extraLarge 24`（dp）。**任意 dp の角丸を新規に使わない**。
+`extraSmall 10 / small 10 / medium 26 / large 18 / extraLarge 28`（dp）。**任意 dp の角丸を新規に使わない**。
+`large` 以外の実値は `CornerMetrics`（`INNER_DP` 10＝extraSmall・small、`CARD_DP` 26＝medium、`SHEET_DP` 28＝extraLarge）。
+用途: `small`＝カードの中の面、`medium`＝カード・一覧の入れ物、`extraLarge`＝シート。1 行の札・チップ・切替は `MagiCorners.capsule`（§5 の後ろの「同心の角とカプセル」の項）。
+（2026-10-29 の同心の角で small 12→10・medium 14→26・extraLarge 24→28 に変わった。下の P4 に残る「12→small・14→medium」は 3.90.0 当時の値。）
 
 ### 3.5 余白（`MagiTokens.MagiSpacing`）
 4dp グリッド：`xs4 / sm8 / md12 / lg16 / xl20`、`section20`（カード間）、`screenH16`（画面左右）。
+タブ本文のカード間（`MagiApp.kt` の縦の `spacedBy`）は生値でなく `MagiSpacing.section` を参照する。
 
 ## 4. 禁止事項（machine-checkable ＝ `tools/design_lint.py`）
 - **P1 純黒本文/背景**：`ui/*.kt` で `Color(0xFF000000)` / `Color.Black` を直書き禁止（UD の `MainActivity` は例外）。
@@ -146,12 +150,13 @@ UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール�
   制約）だけが決める。記号の字面（`kigou == "休"` 等）で分岐すると「その記号を使わない職場では黙って
   効かない」か「同じ字を含む別の勤務に誤って効く」のどちらかが必ず起きる（3.106.0 の記号取り違え・
   監査A5 の「raw "休" 比較が『公』職場で全滅」＝**実際に2回起きている**）。3.417.0 で表示色のカテゴリ
-  推測と「希」の割当除外を撤去し **baseline 2**（`restShiftIndex` と、その解決失敗を告げる検査2g）。
-  増えたら exit 1。
+  推測と「希」の割当除外を撤去し baseline 2（`restShiftIndex` と、その解決失敗を告げる検査2g）。
+  3.603.0 で `restShiftIndex` が `ShiftRole.Rest` の解決に替わり、**今の baseline は 1**（`StateParser` の
+  旧 schema 後方互換だけ。`P10_BASELINE = 1`）。増えたら exit 1。
 
 - **P14 4dp 刻みから外れた余白**（2026-10-28、ユーザー「画面の統一感を揃える」→「8dp に寄せる」）：`spacedBy`・`padding`・`Spacer` の寸法は
-  3.5 の 4dp グリッド。6・10dp（間隔の 70 か所）を 8dp、14dp を 12dp に寄せた（100 行）。残る 20 件は部品の内側の寸法
-  （削除アイコン 32dp の内側 7dp・札の内側・勤務表のセル・日の見出し・集計の表・上部の帯の高さ）＝baseline 20 のラチェット。2dp 以下は数えない。
+  3.5 の 4dp グリッド。6・10dp（間隔の 70 か所）を 8dp、14dp を 12dp に寄せた（100 行）。残る 16 件は部品の内側の寸法
+  （削除アイコン 32dp の内側 7dp・札の内側・勤務表のセル・日の見出し・集計の表・上部の帯の高さ）＝baseline 16 のラチェット（`P14_BASELINE = 16`）。2dp 以下は数えない。
 
 **lint の対象外（人が守る規律）**
 - **S1 スコアリング混入**：デザイン変更コミットで重み/データ/目的関数（Evaluator/Checker/MirrorKeys 重み）に
@@ -166,7 +171,7 @@ UD（高コントラスト, `mode=3`）＝白地＋黒境界＋濃色ロール�
 - **指で隠れない**: パネルの 1 行目は押したセルの名前・日・今の勤務（「福澤 · 10/1 · Dﾃ」）＝指の下の内容を指の外で読める。変更の後は結果の行（「休 → 遅番」）を見せ、指の下のセルに頼らない。目標のセルの強調は指より広く＝セルの枠に加えて行の帯・列の帯・日ヘッダ。表の押した所の上下にポップアップ・ツールチップ・スナックバーを出さない（知らせはすべて下のパネルへ）。パネルは下寄せで、押している所（上の表）に重ならない。パネルの上端ぎわのセルを押したらセルが全部見える所まで送る。
 
 ## 5. 検証ハーネス（壊れたら気づく）
-`python3 tools/design_lint.py` が P1–P10 を静的に検査し、違反箇所（`file:line`）と baseline 差分を報告する。
+`python3 tools/design_lint.py` が P1–P14 を静的に検査し、違反箇所（`file:line`）と baseline 差分を報告する。
 `.github/workflows/design-lint.yml` が push/PR ごとに走らせる（python3 のみ・数秒）。
 **落ちる検査は途中で止めず全部まとめて報告する**（3.409.6。旧: 最初に当たった1つで `return 1` していたため、
 P2 を直して再実行してはじめて P4 が見える、という往復が起きていた）。melta-ui の「壊れたら気づくハーネス」に相当。

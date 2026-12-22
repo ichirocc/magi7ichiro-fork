@@ -721,7 +721,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     }
                 } else Modifier)
                 .verticalScroll(if (tab == 2) editScrolls[editScope.coerceIn(0, 2)] else tabScrolls[tab.coerceIn(0, 4)]),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(MagiSpacing.section),
         ) {
             Spacer(Modifier.height(4.dp))
             if (!ui.loaded && tab != 4) {
