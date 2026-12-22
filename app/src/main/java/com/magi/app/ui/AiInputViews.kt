@@ -59,13 +59,19 @@ internal const val AI_ASK_BUTTON = "言葉で日を探す（端末内 AI）"
 internal const val AI_ASK_HINT = "例: 第三週で柳グループの職員が 有・休・Dﾃ 以外にできる日"
 internal const val AI_ASK_NOTE = "端末内の AI が質問を条件に直し、MAGI が勤務表を調べて答えます（勤務表は変えません）。週は月曜始まりで、1 日を含む週が第 1 週です"
 internal const val AI_SUMMARY_BUTTON = "AI で要約する（端末内）"
+internal const val AI_WISH_NOTHING = "希望として読み取れる内容がありませんでした。「山本さんは 24日 休み」のように、誰が・何日に・どのシフトかを入れてください"
+internal const val AI_RULE_NOTHING = "ルールとして読み取れる内容がありませんでした。例のような言い方（並びの禁止・期間の回数・個人の回数・グループの日数）で入れてください"
+internal const val AI_PENDING_HINT = "確かめたいことが残っています。答えるか［この行は捨てる］を押すと登録できます"
+internal const val AI_NONE_PICKED = "登録する行にチェックを付けてください"
+internal const val AI_NOT_TAKEN = "登録しないもの"
 internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取ります。登録の前に必ず確かめてください。初めて使うときは AI の準備に時間がかかることがあります（途中でやめられます）"
 
 /**
  * 文を端末内の AI で読み取り、確認してから登録する共通の画面（3.727.141）。[read] が返した候補を選んで [apply] する。
  * 読み取れなかった行のうち聞き返せるものは 1 問ずつ聞き、答えを入れた行を [reparse] へ通し直す（3.727.147）。
- * 聞き返せない行・捨てた行は理由つきで下に出す（AI の出力は信用しない＝登録されるのは照合を通った行だけ）。
+ * 聞き返せない行・捨てた行・この入口で入らない話の案内は理由つきで下に出す（AI の出力は信用しない＝登録されるのは照合を通った行だけ）。
  * 読み取った行は［直す］で欄を選び、聞き返しと同じ札・数で手で直せる（[edits]、3.727.154）。
+ * 入れても変わらない行・担当外の行は最初のチェックを外しておき（[preselect]）、問いが残っている間は登録を押せない（答え忘れた行が黙って消えない）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +80,8 @@ internal fun <T> AiTextInputRow(
     read: suspend (String) -> AiRead<T>, reparse: (String, String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
     vocabulary: () -> List<String> = { emptyList() },
     edits: (T) -> List<AiInput.Edit> = { emptyList() },
+    preselect: (T) -> Boolean = { true },
+    nothingRead: String = "読み取れる内容がありませんでした",
 ) {
     var open by remember { mutableStateOf(false) }
     MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
@@ -92,7 +100,7 @@ internal fun <T> AiTextInputRow(
     val replacing = remember { mutableStateMapOf<AiInput.Rejected, T>() }
     var editing by remember { mutableStateOf(-1) }
     fun take(p: AiInput.Parsed<T>, front: Boolean) {
-        p.items.forEach { items += it; picked += true }
+        p.items.forEach { items += it; picked += preselect(it) }
         val (ask, no) = p.rejected.partition { it.ask != null }
         if (front) pending.addAll(0, ask) else pending.addAll(ask)
         dropped += no
@@ -116,7 +124,7 @@ internal fun <T> AiTextInputRow(
                             val r = read(text)
                             error = r.error
                             r.parsed?.let { take(it, front = false); read0 = true }
-                            if (r.parsed != null && r.parsed.items.isEmpty() && r.parsed.rejected.isEmpty()) error = "読み取れる内容がありませんでした"
+                            if (r.parsed != null && r.parsed.items.isEmpty() && r.parsed.rejected.isEmpty()) error = nothingRead
                             busy = false
                         }
                     },
@@ -131,9 +139,10 @@ internal fun <T> AiTextInputRow(
                         onAnswer = { v ->
                             pending.removeAt(0)
                             val p = reparse(AiInput.fill(r, v), heard)
+                            if (p == null) { error = AI_FAILED; if (r !in replacing) dropped += r }   // 答えた行を黙って消さない
                             replacing.remove(r)?.let { old ->
-                                // 通れば元の行と置き換え、まだ問いが続くなら次の問いへ引き継ぐ
-                                if (p != null && p.items.isNotEmpty()) items.indexOf(old).takeIf { it >= 0 }?.let { items.removeAt(it); picked.removeAt(it) }
+                                // 通れば元の行と置き換え、まだ問いが続くなら次の問いへ引き継ぐ。同じ中身の行が 2 つあっても、直した行そのものを外す
+                                if (p != null && p.items.isNotEmpty()) items.indexOfFirst { it === old }.takeIf { it >= 0 }?.let { items.removeAt(it); picked.removeAt(it) }
                                 else p?.rejected?.firstOrNull { it.ask != null }?.let { replacing[it] = old }
                             }
                             p?.let { take(it, front = true) }
@@ -150,7 +159,8 @@ internal fun <T> AiTextInputRow(
                             Checkbox(checked = picked.getOrElse(n) { false }, onCheckedChange = null)
                             Text(describe(item), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                             val fields = edits(item)
-                            if (fields.isNotEmpty()) TextButton(onClick = { editing = if (editing == n) -1 else n }, modifier = Modifier.heightIn(min = 48.dp)) { Text(AI_EDIT) }
+                            // 問いに答えている間は直せない（同じ行を 2 か所続けて直すと、直す前の行から 2 行できる）
+                            if (fields.isNotEmpty()) TextButton(onClick = { editing = if (editing == n) -1 else n }, enabled = pending.isEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text(AI_EDIT) }
                         }
                         if (editing == n) {
                             Text(AI_EDIT_WHICH, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
@@ -163,15 +173,18 @@ internal fun <T> AiTextInputRow(
                         }
                     }
                     if (dropped.isNotEmpty()) {
-                        Text("読み取れなかった行（登録しません）", style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
+                        Text(AI_NOT_TAKEN, style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant)
                         dropped.forEach { Text("${it.line} — ${it.reason}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
+                    }
+                    if (items.isNotEmpty() && !busy) {
+                        if (pending.isNotEmpty()) DisabledReason(AI_PENDING_HINT) else if (picked.none { it }) DisabledReason(AI_NONE_PICKED)
                     }
                 }
             }
         },
         confirmButton = {
             val chosen = items.filterIndexed { n, _ -> picked.getOrElse(n) { false } }
-            TextButton(onClick = { apply(chosen); open = false }, enabled = !busy && chosen.isNotEmpty()) { Text("選んだ ${chosen.size}件を登録") }
+            TextButton(onClick = { apply(chosen); open = false }, enabled = !busy && chosen.isNotEmpty() && pending.isEmpty()) { Text("選んだ ${chosen.size}件を登録") }
         },
         dismissButton = { TextButton(onClick = { open = false }) { Text("やめる") } },
     )
@@ -311,7 +324,7 @@ internal fun AiAskRow(
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending?.let { r ->
                     AiFollowUp(r, left = 1, heard = heard,
-                        onAnswer = { v -> pending = null; take(reparse(AiInput.fill(r, v), heard)) },
+                        onAnswer = { v -> pending = null; reparse(AiInput.fill(r, v), heard).let { p -> if (p == null) error = AI_FAILED; take(p) } },
                         onDrop = { pending = null })
                 }
                 answer?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

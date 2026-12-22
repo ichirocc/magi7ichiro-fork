@@ -62,10 +62,10 @@ internal fun MagiViewModel.dropCsvImport() {
 fun MagiViewModel.confirmCsvImport() {
     val pending = csvImportPending ?: run { dropCsvImport(); return }
     dropCsvImport()
-    if (runBlockedByInFlight("CSV取込")) return
+    if (runBlockedByInFlight(importWord(pending.image != null))) return
     val st = state; val sched = currentSchedule
     if (st == null || sched == null || stateKey(st) != pending.stateKey || boardKey(sched) != pending.boardKey) { notify(CsvPartialImport.STALE, "W"); return }
-    runCsvImport(st, sched, partial = false, confirmed = true) { pending.result }
+    runCsvImport(st, sched, partial = false, confirmed = true, image = pending.image) { pending.result }
 }
 
 fun MagiViewModel.cancelCsvImport() {
@@ -97,37 +97,51 @@ internal suspend fun MagiViewModel.parseCsvOrAsk(st: MagiState, sched: Array<Int
     return withContext(Dispatchers.Default) { ScheduleCsvBridge.parse(text, st, sched) }
 }
 
-/** 取込の適用本体。[produce] が null なら適用しない。[partial]＝確認済みの部分取込（結果メッセージに注意を残す）。 */
-internal fun MagiViewModel.runCsvImport(st: MagiState, sched: Array<IntArray>, partial: Boolean, confirmed: Boolean = false, produce: suspend () -> ScheduleRunResult?) {
-    _ui.update { it.copy(messageIsError = false, running = true, message = "CSV取込中…") }
+/** 取込の適用本体。[produce] が null なら適用しない。[partial]＝確認済みの部分取込（結果メッセージに注意を残す）。[image]＝画像からの取込（文・ログ・元に戻すの段の名前を変え、希望を勤務表と同じ段で入れる＝[wishesOnBoard]）。 */
+internal fun MagiViewModel.runCsvImport(
+    st: MagiState, sched: Array<IntArray>, partial: Boolean, confirmed: Boolean = false, image: ImageImport? = null,
+    produce: suspend () -> ScheduleRunResult?,
+) {
+    val word = importWord(image != null)
+    _ui.update { it.copy(messageIsError = false, running = true, message = "${word}中…") }
     val boardToken = beginBoardJob(MagiPhase.Importing)
     var pushedUndo = false
     var ui0 = _ui.value; var result0 = resultSchedule
     job = viewModelScope.launch {
         try {
-            val res = produce() ?: return@launch
+            val res0 = produce() ?: return@launch
             // 取込失敗の明示: 氏名が1件も一致しなければ適用せず、オペレーターに原因を表示する。
-            if (res.matched == 0) {
-                val why = if (res.ambiguousNames.isNotEmpty())
-                    "CSVを取り込めませんでした。${csvAmbiguousText(res.ambiguousNames)}。編集タブ＞職員管理とCSVの両方で名前を区別してから、もう一度取り込んでください"
+            if (res0.matched == 0) {
+                val why = if (image != null) "画像から取り込める職員の行がありませんでした"
+                else if (res0.ambiguousNames.isNotEmpty())
+                    "CSVを取り込めませんでした。${csvAmbiguousText(res0.ambiguousNames)}。編集タブ＞職員管理とCSVの両方で名前を区別してから、もう一度取り込んでください"
                 else
                     "CSVを取り込めませんでした。一致する職員名がありません。CSVの1列目の氏名と列の並び（氏名, 1日目, 2日目, …）を今のデータに合わせてから、もう一度取り込んでください"
                 _ui.update { it.copy(messageIsError = true, running = false, message = why) }
-                logOp("W", "CSV取込 失敗: 職員名が0件一致のため取込を中止しました（氏名/列レイアウトを確認）")
+                logOp("W", "$word 失敗: 職員名が0件一致のため取込を中止しました（氏名/列レイアウトを確認）")
                 return@launch
+            }
+            // 一緒に入れる希望は取り込んだあとの勤務表と同じ値のマスだけ。検査は希望を入れた設定でやり直す（確認の「必須違反」と結果が同じ数になる）。
+            val add = wishesOnBoard(image?.wishes.orEmpty(), res0.schedule, st.wishes)
+            val next = if (add.isEmpty()) st else st.copy(wishes = st.wishes + add)
+            val res = if (add.isEmpty()) res0 else withContext(Dispatchers.Default) {
+                val rep = UnifiedViolationChecker.check(next, res0.schedule.copy2D())
+                res0.copy(report = rep.copy(logs = res0.report.logs.take(1) + rep.logs))
             }
             // 反映の前に件数と注意を見せる（部分取込は引用符の確認で既に 1 度聞いた＝重ねて聞かない）。
             if (!partial && !confirmed) {
                 val hardNow = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st, sched.copy2D()).hard }
-                csvImportPending = MagiViewModel.CsvImportPending(res, stateKey(st), boardKey(sched))
-                _ui.update { it.copy(running = false, messageIsError = false, message = null, csvImportPrompt = csvImportPreviewLines(res, st.staff.size, sched, hardNow)) }
-                logOp("I", "CSV取込 確認待ち: ${res.matched}/${st.staff.size}名一致 必須=${res.report.hard}")
+                csvImportPending = MagiViewModel.CsvImportPending(res0, stateKey(st), boardKey(sched), image)
+                _ui.update { it.copy(running = false, messageIsError = false, message = null, csvImportPrompt = csvImportPreviewLines(res, st.staff.size, sched, hardNow, add.size, image != null)) }
+                logOp("I", "$word 確認待ち: ${res.matched}/${st.staff.size}名一致 必須=${res.report.hard}" + if (add.isNotEmpty()) " 希望 ${add.size}件" else "")
                 return@launch
             }
             ui0 = _ui.value; result0 = resultSchedule
-            pushUndo("CSV取込")
+            pushUndo(word)
             pushedUndo = true
-            val pinsMoved = commitCsvBoard(st, sched, res)
+            val pinsMoved = commitCsvBoard(next, sched, res)
+            // 希望は設定の変更。保存が設定ごと書き出すように、勤務表の差し替えと同じ所で印を立てる（立てないと保存は勤務表と手動固定だけを書き、希望が落ちる）。
+            if (add.isNotEmpty()) _ui.update { it.copy(structureEdited = true, editRev = it.editRev + 1) }
             val pinNote = if (pinsMoved > 0) "｜手動固定 ${pinsMoved} 件を取り込んだ値に合わせました" else ""
             val total = st.staff.size
             // [3.410.0/I-01] シフト一覧に無い記号は取り込めない。旧: 黙って読み飛ばしていたため、
@@ -143,10 +157,8 @@ internal fun MagiViewModel.runCsvImport(st: MagiState, sched: Array<IntArray>, p
                 "｜⚠ CSVヘッダの日付が今の期間と${res.headerDateMismatches}列ズレています（列の位置で取り込みました）" else ""
             val dupWarn = (if (res.ambiguousNames.isNotEmpty()) "｜⚠ ${csvAmbiguousText(res.ambiguousNames)}" else "") +
                 (if (res.duplicateRowNames.isNotEmpty()) "｜⚠ 同じ職員の行が複数あり、後の行で上書きしました: ${res.duplicateRowNames.joinToString("・")}" else "")
-            val msg = if (res.matched in 1 until total)
-                "CSV取込完了: ${res.matched}/${total}名を更新（${total - res.matched}名は氏名不一致でスキップ）｜必須=${res.report.hard} 合計=${res.report.total}$unk$quoteWarn$dateWarn$dupWarn$pinNote"
-            else
-                "CSV取込完了: ${res.matched}名を更新｜必須=${res.report.hard} 合計=${res.report.total}$unk$quoteWarn$dateWarn$dupWarn$pinNote"
+            val wishNote = if (add.isNotEmpty()) "｜希望 ${add.size}件を入れました" else ""
+            val msg = "${csvImportDoneHead(res.matched, total, image != null)}｜必須=${res.report.hard} 合計=${res.report.total}$wishNote$unk$quoteWarn$dateWarn$dupWarn$pinNote"
             pushReport(state ?: st, res.schedule, res.report) { it.copy(
                 messageIsError = res.unknownCells > 0 || partial || res.headerDateMismatches > 0 || dupWarn.isNotEmpty(),
                 running = false,
@@ -154,7 +166,7 @@ internal fun MagiViewModel.runCsvImport(st: MagiState, sched: Array<IntArray>, p
                 relaxedBoard = false, engineRan = false, ranBeforeEdit = false, keptPrevious = false,   // [3.475.0] CSV取込は手操作扱い
                 message = msg,
             ) }
-            if (res.matched in 1 until total) {
+            if (res.matched in 1 until total && image == null) {
                 logOp("W", "CSV取込 一部のみ反映: ${res.matched}/${total}名一致（${total - res.matched}名は氏名不一致）")
             }
             if (partial) logOp("W", "CSV取込 引用符が閉じていないため、読めた部分だけを取り込みました")
@@ -162,16 +174,18 @@ internal fun MagiViewModel.runCsvImport(st: MagiState, sched: Array<IntArray>, p
                 logOp("W", "CSV取込 読めない記号 ${res.unknownCells}セル: ${res.unknownSymbols.joinToString("・")}（シフト一覧に無い記号）")
             }
             if (dupWarn.isNotEmpty()) logOp("W", "CSV取込 ${dupWarn.removePrefix("｜⚠ ").replace("｜⚠ ", " / ")}")
-            logOp("I", "CSV取込 完了 ${res.matched}名一致 必須=${res.report.hard} 合計=${res.report.total}")
+            logOp("I", "$word 完了 ${res.matched}名一致 必須=${res.report.hard} 合計=${res.report.total}" + if (add.isNotEmpty()) " 希望 ${add.size}件" else "")
         } catch (e: CancellationException) {
             // [3.592.0] pushUndo済み(=盤面を既に書き換え済み)なら取込前へロールバックする。旧: 診断
             //   (pushReport)の中止・例外を捕まえても内部盤面・自動保存は書き換えたままだった。
             if (pushedUndo) rollbackBoardCommit(st, sched, result0, ui0)
-            _ui.update { it.copy(messageIsError = false, running = false, message = "CSV取込を中止しました") }   // [3.404.0]
+            _ui.update { it.copy(messageIsError = false, running = false, message = "${word}を中止しました") }   // [3.404.0]
             throw e
         } catch (e: Throwable) {
             if (pushedUndo) rollbackBoardCommit(st, sched, result0, ui0)
-            _ui.update { it.copy(running = false, message = "CSVを取り込めませんでした（${failureWords(e, FailureKind.LOAD)}）。ファイルの中身を確認して、もう一度お試しください", messageIsError = true) }
+            val what = if (image != null) "画像を取り込めませんでした（${failureWords(e, FailureKind.LOAD)}）。もう一度お試しください"
+                else "CSVを取り込めませんでした（${failureWords(e, FailureKind.LOAD)}）。ファイルの中身を確認して、もう一度お試しください"
+            _ui.update { it.copy(running = false, message = what, messageIsError = true) }
         } finally {
             endBoardJob(boardToken)
         }

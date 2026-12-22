@@ -123,7 +123,7 @@
 | セーフエリア/インセット | ○ | ◎ | Native=**実装済**(enableEdgeToEdge＋safeDrawing)。ボトムシート最下段のみ要実機 |
 | 画面消灯防止 | ◎(WakeLock) | ○(keepScreenOn) | 今回反映 |
 | kill耐性/復帰 | ○ | ○ | FGS＋snapshot（要実機検証） |
-| オフライン/外部送信なし | ○ | ◎ | |
+| オフライン/外部送信なし | ○ | △ | Native＝アプリのコードに通信は無いが、3.727.141 から端末内 AI のライブラリ（ML Kit `genai-prompt`）が通信の権限を連れてくる（`docs/ux_test_checklist.md` F7・J3、backlog #57。2026-12-22 に APK で確認） |
 
 ---
 

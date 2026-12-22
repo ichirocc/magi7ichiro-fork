@@ -7,20 +7,39 @@ internal const val CSV_PREVIEW_TITLE = "この内容で取り込みますか？"
 internal const val CSV_PREVIEW_CONFIRM = "取り込む"
 internal const val CSV_PREVIEW_CANCEL = "取り込まない"
 
-/** 確認の行（確認ダイアログは 3 点まで＝`CONFIRM_MAX_POINTS`）: 取り込む人数と変わるセル／必須違反の前後／注意（あれば 1 行にまとめる）。 */
-internal fun csvImportPreviewLines(res: ScheduleRunResult, total: Int, base: Array<IntArray>, hardNow: Int): List<String> {
+/** 画像（端末内 AI で読んだ勤務表）からの取込に付くもの: 勤務表と同じ確認・同じ元に戻すの段で入れる希望（鍵 "職員,日"）。 */
+internal class ImageImport(val wishes: Map<String, Int>)
+
+/** 取込元の語（画面の文・ログ・元に戻すの段の名前）。 */
+internal fun importWord(fromImage: Boolean): String = if (fromImage) "画像の取込" else "CSV取込"
+
+/** 確認の行（3 点まで＝`CONFIRM_MAX_POINTS`）: 取り込む人数と変わるセル／必須違反の前後／注意（あれば 1 行にまとめる）。[wishes]＝一緒に入れる希望の件数。[fromImage]＝画像は読んだ職員だけを取り込む（残りを氏名の不一致とは言わない）。 */
+internal fun csvImportPreviewLines(res: ScheduleRunResult, total: Int, base: Array<IntArray>, hardNow: Int, wishes: Int = 0, fromImage: Boolean = false): List<String> {
     val changed = base.indices.sumOf { i -> base[i].indices.count { j -> res.schedule.getOrNull(i)?.getOrNull(j)?.let { it != base[i][j] } == true } }
     val skipped = total - res.matched
     val notes = listOfNotNull(
-        if (skipped > 0) "${skipped}名は氏名が合わずスキップ" else null,
+        if (skipped > 0 && !fromImage) "${skipped}名は氏名が合わずスキップ" else null,
         if (res.unknownCells > 0) "読めない記号 ${res.unknownCells}セル（${res.unknownSymbols.joinToString("・")}）は取り込まない" else null,
         if (res.headerDateMismatches > 0) "見出しの日付が今の期間と${res.headerDateMismatches}列ズレている（列の位置で取り込む）" else null,
         if (res.ambiguousNames.isNotEmpty()) "同じ名前の職員が複数いる${res.ambiguousNames.joinToString("・") { "${it}さん" }}の行は取り込まない" else null,
         if (res.duplicateRowNames.isNotEmpty()) "同じ職員の行が複数ある（後の行で上書き）: ${res.duplicateRowNames.joinToString("・")}" else null,
     )
     return listOfNotNull(
-        "${res.matched}/${total}名の勤務を取り込みます（変わるセル ${changed}）",
+        "${res.matched}/${total}名の勤務を取り込みます（変わるセル ${changed}）" + if (wishes > 0) "。希望も ${wishes}件入れます" else "",
         "必須違反：$hardNow → ${res.report.hard}",
         notes.takeIf { it.isNotEmpty() }?.joinToString("／", prefix = "⚠ "),
     )
+}
+
+/** 取込の完了の文の頭（人数まで）。 */
+internal fun csvImportDoneHead(matched: Int, total: Int, fromImage: Boolean): String = "${importWord(fromImage)}完了: " + when {
+    matched !in 1 until total -> "${matched}名を更新"
+    fromImage -> "${matched}/${total}名を更新"
+    else -> "${matched}/${total}名を更新（${total - matched}名は氏名不一致でスキップ）"
+}
+
+/** 勤務表と同じ段で入れる希望（鍵 "職員,日"）。取り込んだあとの勤務表 [board] と同じ値のマスだけ（取込が「希望と違う勤務」を作らない）。今の希望 [now] と同じものは数えない（件数は実際に変わる数）。 */
+internal fun wishesOnBoard(wishes: Map<String, Int>, board: Array<IntArray>, now: Map<String, Int> = emptyMap()): Map<String, Int> = wishes.filter { (key, k) ->
+    val ij = key.split(',').mapNotNull { it.toIntOrNull() }
+    ij.size == 2 && board.getOrNull(ij[0])?.getOrNull(ij[1]) == k && now[key] != k
 }
