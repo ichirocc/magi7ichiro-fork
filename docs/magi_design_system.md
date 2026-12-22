@@ -105,6 +105,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ### 2.3 Elevation
 影はごく薄く。Card は `CardDefaults.cardElevation(1.dp)` 相当（既定の tonal でも可）。
 過度な影は使わず、面（surface/surfaceVariant）と outline で分離する。
+上部バー（`MagiTopBar`）は影 0・地は `background`（リデザイン A段 手順3）。
 
 ---
 
@@ -242,6 +243,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 ```
 - `background` 地 / 上部に大タイトル / 縦スクロール `Column(padding(horizontal=screenH), spacedBy(section))`。
 - 既存の各タブ Column ラッパを段階的に置換。
+- **大タイトルだけ先に実装済み（リデザイン A段 手順3）**: `MagiScreenTitle(text, modifier)`（`MagiComponents.kt`、`headlineMedium`・`onBackground`・`heading()`）を各タブ本文の先頭（`MagiApp` の縦スクロール列の最初）に置く。上部バーは「MAGI」の文字＋状態の札だけで、画面名は薄い帯に縮んだときだけ出す。タブ切替は本文の 150ms フェードイン。
 
 ### 4.14 ポップアップ共有部品 ✅（`Affordance.kt`・全ダイアログ/シート/ピッカーの正典）
 ```kotlin

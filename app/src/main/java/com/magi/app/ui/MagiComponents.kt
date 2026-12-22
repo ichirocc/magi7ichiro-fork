@@ -188,6 +188,13 @@ internal fun MagiTextButton(
         content = content)
 }
 
+/** 各タブの本文の先頭に置く画面名（headlineMedium、読み上げでは見出し）。上部バーには画面名を置かない（薄い帯のときを除く）。 */
+@Composable
+internal fun MagiScreenTitle(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground,
+        modifier = modifier.semantics { heading() })
+}
+
 /** 1 枚のカード、または親のカードの中に入れるときは枠なし（[bare]）。中身の余白は [content] に渡す（枠なしは 0）。 */
 @Composable
 internal fun MagiCardOrPlain(bare: Boolean, content: @Composable (PaddingValues) -> Unit) {

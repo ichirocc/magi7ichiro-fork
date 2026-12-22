@@ -4,6 +4,9 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.background
@@ -653,10 +656,17 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         panelOpen = resolvePick(wishPick, ui.staffNames, editPeriodNow).days.isNotEmpty() || resolvePick(needPick, ui.shiftSymbols, editPeriodNow).days.isNotEmpty(),
         ranBeforeEdit = ui.hasResult && (ui.ranBeforeEdit || condEdited), running = ui.running)
     val barMode = bottomBarMode(ui.loaded, tab == 1, panelOpen, ui.running || ui.fixSearching || ui.agentRunning)
+    // [リデザイン A段 手順3] 画面名は本文の先頭（MagiScreenTitle）。上部バーは薄い帯に縮んだときだけ同じ名前を出す（本文の画面名が流れて見えなくなるため）。
+    val tabName = when (tab) { 0 -> "ホーム"; 1 -> "勤務表"; 2 -> "編集"; 3 -> "分析"; else -> "設定" }
+    // タブを替えたら本文を 150ms でフェードイン（初回は動かさない。端末の「アニメーションを削除」では即時）。
+    val tabFade = remember { Animatable(1f) }
+    var fadedTab by remember { mutableIntStateOf(tab) }
+    LaunchedEffect(tab) {
+        if (fadedTab != tab) { fadedTab = tab; tabFade.snapTo(0f); tabFade.animateTo(1f, tween(150)) }
+    }
     Scaffold(
-        // [現在地] トップバー副題を現在タブ名に同期（従来は固定"勤務表"で「今どこ」が不明だった）。下部ナビの選択と一致。
         // 巡回できるセルが無い（人員不足だけ）ときは押せない札のまま（押しても何も起きないため）。
-        topBar = { MagiTopBar(ui, when (tab) { 0 -> "ホーム"; 1 -> "勤務表"; 2 -> "編集"; 3 -> "分析"; else -> "設定" },
+        topBar = { MagiTopBar(ui, tabName,
             onHardTour = if (tourItems.isNotEmpty()) openProblemList else null, onPreDist = { preDist = true }, tourCount = tourItems.size,
             onSaveWord = { vm.showSaveFailDialog() }, compact = navCollapsed) },
         bottomBar = {
@@ -707,6 +717,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .graphicsLayer { alpha = tabFade.value }
                 .padding(horizontal = 16.dp)
                 .padding(top = if (oneHand) 120.dp else 0.dp) // 片手モード: 内容を親指の届く下方へ
                 // [3.481.0] verticalScroll より外側（＝スクロールで動かないビューポート側）の座標を測る。
@@ -724,6 +735,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
             verticalArrangement = Arrangement.spacedBy(MagiSpacing.section),
         ) {
             Spacer(Modifier.height(4.dp))
+            MagiScreenTitle(tabName)
             if (!ui.loaded && tab != 4) {
                 // [⛏6] 「新規に作る」→ 最小データで開始し、編集タブ(年次マスター)へ誘導。
                 //   そこで E6 の折りたたみ節＋⛏12 の一括追加でシフト/グループ/スタッフを育てる。
@@ -1336,11 +1348,12 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
 @Composable
 internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardTour: (() -> Unit)? = null, onPreDist: (() -> Unit)? = null, tourCount: Int = 0,
                         onSaveWord: () -> Unit = {}, compact: Boolean = false) {
-    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp, shadowElevation = 2.dp) {
+    // [リデザイン A段 手順3] 影なし・地は画面の地と同じ面（本文と地続き）。状態の札の 4 色はそのまま。
+    Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp, shadowElevation = 0.dp) {
       BoxWithConstraints {
         // 396dp 未満（3.657.0 と同じ境界）では札の数が切れないよう、自動作成の状態と保存の語を札の下の行へ畳む。
         val wrap = topBarStatusWrapped(maxWidth.value.toInt())
-        // 下へ送ると薄い帯（iOS の大きな見出しが縮む動き）。MAGI の札と自動作成の状態の行を隠し、画面名・状態の札・保存の語は残す。
+        // 下へ送ると薄い帯（iOS の大きな見出しが縮む動き）。MAGI の文字と自動作成の状態の行を隠し、画面名（帯のときだけ出す）・状態の札・保存の語は残す。
         val statusLine = if (ui.loaded && !ui.running && !compact) boardStatusLines(ui.engineRan, ui.hasResult, ui.checkRev > 0, ui.bestHard, ui.bestSoft, ui.breakdown, ui.ranBeforeEdit).first else null
         val saveWord = if (ui.loaded) topBarSaveWord(ui.saveState) else null
         val saveWordView: @Composable () -> Unit = {
@@ -1353,17 +1366,16 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!compact) Surface(color = MaterialTheme.colorScheme.primary, shape = MagiCorners.capsule) {
-                Text(
-                    "MAGI",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-            }
-            if (!compact) Spacer(Modifier.width(8.dp))
-            Text(sectionTitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // 「MAGI」は文字だけ（塗りの札をやめた）。縦 6dp の余白は残す＝バーの高さは変えない。
+            if (!compact) Text(
+                "MAGI",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+            // 画面名は本文の先頭（MagiScreenTitle）。薄い帯のときだけここに出す。
+            if (compact) Text(sectionTitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
             if (ui.loaded) {
                 val ok = ui.hasResult && ui.bestHard == 0L
@@ -1519,8 +1531,10 @@ internal fun MagiBottomNav(selected: Int, collapsed: Boolean = false, onExpand: 
         Triple("設定", Icons.Filled.Settings, "設定とデータ"),
     )
     // UD では既定の選択色（secondaryContainer）がバーの地と 1.14:1 で、いまどのタブかが見えない。
+    // 選択＝primaryContainer のカプセル、非選択＝onSurfaceVariant（既定と同じ値を明示）。
     val itemColors = NavigationBarItemDefaults.colors(
         indicatorColor = cs.primaryContainer, selectedIconColor = cs.onPrimaryContainer, selectedTextColor = cs.primary,
+        unselectedIconColor = cs.onSurfaceVariant, unselectedTextColor = cs.onSurfaceVariant,
     )
     // 画面の端から浮かせた角丸の帯（不透明・境界線で分ける＝影を使わない）。縮むと今のタブだけの小さな帯になり、押すと広がる。
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
