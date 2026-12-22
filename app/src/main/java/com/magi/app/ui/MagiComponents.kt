@@ -284,7 +284,7 @@ internal fun magiCardColors(): CardColors = CardDefaults.cardColors(containerCol
 
 /**
  * iOS の設定アプリの一覧の形（2026-10-23）: 入れ物の外に小さな見出し、入れ物の中は同じ高さの行を細い線で区切る、下に注記。
- * 不透明・影なし（UD 固定・DESIGN P3）。行は [MagiGroupRow]。見出しは上に 4dp 足す（リデザイン A段 手順4: 島を 8dp で積む所で、
+ * 不透明・影なし（DESIGN P3）。行は [MagiGroupRow]。見出しは上に 4dp 足す（リデザイン A段 手順4: 島を 8dp で積む所で、
  * 前の島との間が 8→12dp＝見出しが下の島の物だと分かる。見出しと島の間は 8dp のまま）。
  */
 @Composable
