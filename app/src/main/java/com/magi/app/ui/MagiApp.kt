@@ -1448,7 +1448,7 @@ internal fun PrimaryCommandButton(ui: UiState, vm: MagiViewModel, modifier: Modi
             }
             val m = modifier.heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp)
             // 作成直後の自動探索（fixSearching）を止めるのはここだけ（ホームのカードに同じボタンを置かない）。塗りは主カードに譲る（INV-09）。
-            if (secondary && !ui.running) OutlinedButton(onClick = { vm.stop() }, modifier = m, contentPadding = pad, content = stopContent)
+            if (secondary && !ui.running) MagiOutlinedButton(onClick = { vm.stop() }, modifier = m, contentPadding = pad, content = stopContent)
             else Button(onClick = { vm.stop() }, modifier = m, contentPadding = pad,
                 colors = ButtonDefaults.buttonColors(containerColor = cs.errorContainer, contentColor = cs.onErrorContainer), content = stopContent)
         }
@@ -1465,15 +1465,15 @@ internal fun PrimaryCommandButton(ui: UiState, vm: MagiViewModel, modifier: Modi
             val same = ui.sameResult
             val demoted = ui.hasResult && same != null && rerunDemoted(same.hard, same.floor, sameResultVisible(same, ui.stateKey, ui.schedule))
             when (val mode = rerunFooter(demoted, secondary, ui.fixSearched && ui.fixSuggestions.none { it.deltaHard < 0 })) {
-                RerunFooter.OUTLINED -> OutlinedButton(onClick = { vm.runV6FullOptimize() }, modifier = m, contentPadding = pad, content = content)
-                RerunFooter.FILLED -> Button(onClick = { vm.runV6FullOptimize() }, modifier = m, contentPadding = pad, content = content)
+                RerunFooter.OUTLINED -> MagiOutlinedButton(onClick = { vm.runV6FullOptimize() }, modifier = m, contentPadding = pad, content = content)
+                RerunFooter.FILLED -> MagiPrimaryButton(onClick = { vm.runV6FullOptimize() }, modifier = m, contentPadding = pad, content = content)
                 // [3.721.0] 再作成しても同じ結果になる間は、塗りの主を変更案（案が無ければ問題一覧）へ譲る。
                 RerunFooter.FIX_SEARCH, RerunFooter.PROBLEM_LIST -> Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.runV6FullOptimize() }, modifier = Modifier.weight(1f).heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp), contentPadding = pad) {
+                    MagiOutlinedButton(onClick = { vm.runV6FullOptimize() }, modifier = Modifier.weight(1f).heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp), contentPadding = pad) {
                         Text(label, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
                     val fix = mode == RerunFooter.FIX_SEARCH
-                    Button(onClick = { if (fix) vm.findFixSuggestions() else onShowList() }, modifier = Modifier.weight(1f).heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp), contentPadding = pad) {
+                    MagiPrimaryButton(onClick = { if (fix) vm.findFixSuggestions() else onShowList() }, modifier = Modifier.weight(1f).heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp), contentPadding = pad) {
                         Text(if (fix) PEEK_SEARCH_BUTTON else NO_FIX_LIST_BUTTON, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
                 }
@@ -1497,7 +1497,7 @@ internal fun BottomCommandBar(ui: UiState, vm: MagiViewModel, secondary: Boolean
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (ui.canUndo && !ui.running) {
-                OutlinedButton(
+                MagiOutlinedButton(
                     onClick = { vm.undo() },
                     modifier = Modifier.heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp).semantics { contentDescription = "直前の操作を元に戻す" },
                     contentPadding = if (narrow) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding,
@@ -1506,7 +1506,7 @@ internal fun BottomCommandBar(ui: UiState, vm: MagiViewModel, secondary: Boolean
             }
             // [Web反映] やり直し（手動修正ループ）。元に戻した直後だけ出す。
             if (ui.canRedo && !ui.running) {
-                OutlinedButton(
+                MagiOutlinedButton(
                     onClick = { vm.redo() },
                     modifier = Modifier.heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp).semantics { contentDescription = "元に戻した操作をやり直す" },
                     contentPadding = if (narrow) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding,
@@ -1576,7 +1576,7 @@ internal fun InterruptedBanner(ui: UiState, onRerun: () -> Unit, onDismiss: () -
                 style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             // 帯のボタンは外枠＝塗りの主ボタンは主カードの 1 つだけ（INV-09）。
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onRerun, enabled = ui.loaded,
+                MagiOutlinedButton(onClick = onRerun, enabled = ui.loaded,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("再作成") }
                 MagiTextButton(onClick = onDismiss,
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("閉じる") }
@@ -1596,7 +1596,7 @@ internal fun ImportGuidanceBanner(staff: Int, days: Int, onGoEdit: () -> Unit, o
             Text("担当はすべて可、必要人数と制約は未設定で取り込みました。年間マスターで決めてください。",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onGoEdit, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("年間マスターを開く") }
+                MagiOutlinedButton(onClick = onGoEdit, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("年間マスターを開く") }
                 MagiTextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("閉じる") }
             }
         }
@@ -1616,14 +1616,14 @@ internal fun EmptyStateCard(onOpen: () -> Unit, onSample: () -> Unit, onNew: () 
             // 読込中は補足を 1 文で言い、3 つのボタンを押せなくする（二重に開かない）。
             Text(emptyStateSubtitle(loading),
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
-            Button(onClick = onOpen, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            MagiPrimaryButton(onClick = onOpen, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text("データを開く", style = MaterialTheme.typography.labelLarge)
             }
-            OutlinedButton(onClick = onSample, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            MagiOutlinedButton(onClick = onSample, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text("サンプルで試す", style = MaterialTheme.typography.labelLarge)
             }
             // [⛏6] ゼロから作る起点。最小データで開始し、編集タブ(年次マスター)へ誘導する。
-            OutlinedButton(onClick = onNew, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
+            MagiOutlinedButton(onClick = onNew, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text("新規につくる（空から）", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -1683,7 +1683,7 @@ internal fun ProblemListPanel(count: String, rows: List<ProblemRow>, staffNames:
                 }
                 IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = "閉じる") }
             }
-            if (rows.any { it.hard }) Button(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(HARD_LIST_START_BUTTON) }
+            if (rows.any { it.hard }) MagiPrimaryButton(onClick = onStart, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(HARD_LIST_START_BUTTON) }
             val hardCount = rows.count { it.hard }
             val softCount = rows.size - hardCount
             var softOpen by rememberSaveable { mutableStateOf(false) }

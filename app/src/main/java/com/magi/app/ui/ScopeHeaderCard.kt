@@ -5,10 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -29,9 +27,9 @@ internal fun ScopeHeaderCard(plan: EditHeaderPlan, onPrimary: (() -> Unit)? = nu
             plan.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.error) }
             if (onPrimary != null && plan.primary != null) {
                 if (plan.primary == EditHeaderPrimary.OPEN_MASTER) {
-                    Button(onClick = onPrimary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(OPEN_MASTER_BUTTON) }
+                    MagiPrimaryButton(onClick = onPrimary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(OPEN_MASTER_BUTTON) }
                 } else {
-                    OutlinedButton(onClick = onPrimary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(OPEN_MASTER_BUTTON) }
+                    MagiOutlinedButton(onClick = onPrimary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(OPEN_MASTER_BUTTON) }
                 }
             }
             inner?.invoke()

@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -84,7 +83,7 @@ internal fun PreRunCheckSheet(
             }
         }
             Button(onClick = onProceed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp)) { Text(preRunProceedLabel(ui.hasResult)) }
-            OutlinedButton(onClick = onFixData, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PRE_RUN_CHECK_CONDITIONS) }
+            MagiOutlinedButton(onClick = onFixData, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PRE_RUN_CHECK_CONDITIONS) }
         }
     }
 }

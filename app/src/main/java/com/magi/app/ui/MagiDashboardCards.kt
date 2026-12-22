@@ -156,7 +156,7 @@ internal fun WishConflictDialog(
                 else {
                     control?.let { wishTrialKeepOnlyText(it) }?.let { line ->
                         Text(line, fontWeight = FontWeight.Bold)
-                        OutlinedButton(onClick = onRebuild, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("再作成") }
+                        MagiOutlinedButton(onClick = onRebuild, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("再作成") }
                     }
                     if (cands.direct.isNotEmpty()) {
                         // [3.714.0] 塗りは 1 つ＝「希望のまま」は最初の希望の前日の行だけ（閉じる＝何も変えない）。
@@ -210,7 +210,7 @@ private fun WishTrialRowView(
             if (row.wishOnly && onKeep == null) MagiTagChip(text = WISH_ONLY_TAG, color = MagiAccent.orange)
         }
     }
-    if (onKeep != null) Button(onClick = onKeep, modifier = Modifier.padding(start = 4.dp).heightIn(min = 48.dp)) { Text(WISH_KEEP_BUTTON) }
+    if (onKeep != null) MagiPrimaryButton(onClick = onKeep, modifier = Modifier.padding(start = 4.dp).heightIn(min = 48.dp)) { Text(WISH_KEEP_BUTTON) }
     val k = ui.wishes["${row.staff},${row.day}"]
     if (!row.locked || k == null) {
         Text(if (row.pinned) WISH_TRIAL_PINNED else WISH_TRIAL_NOT_LOCKED, style = small, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 12.dp))
@@ -578,7 +578,7 @@ internal fun GuidedFixDialog(
                                 shown.forEach { c ->
                                     val from = ui.schedule.getOrNull(c.staffIndex)?.getOrNull(target.dayIndex)?.takeIf { it >= 0 }
                                     val fromSym = from?.let { ui.shiftSymbols.getOrNull(it) }
-                                    Button(
+                                    MagiPrimaryButton(
                                         onClick = {
                                             vm.noteGuidedFix(target.dayIndex, target.shiftIndex, target.dayLabel, target.shiftSymbol)
                                             vm.previewShortageCandidate(c.staffIndex, target.dayIndex, target.shiftIndex, "${c.name}さんを${target.dayLabel}の「${target.shiftSymbol}」に入れる")
@@ -609,7 +609,7 @@ internal fun GuidedFixDialog(
                                 //   [3.644.0/UX-03] 当てる前に一覧（だれの・どの日の・何→何と必須の増減）を見せる＝ChainFixPreviewDialog。
                                 Text("1人を動かすだけでは埋まりません。複数人の入れ替えで埋められます。",
                                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                                Button(
+                                MagiPrimaryButton(
                                     onClick = {
                                         onDismiss()
                                         vm.prepareShortageChainFix(target.dayIndex, target.shiftIndex,
@@ -624,7 +624,7 @@ internal fun GuidedFixDialog(
                                 // [UX監査 高1] 玉突きでも埋まらない枠は、人を動かす手ではなく条件を変える話。原因に対応する区分へ。
                                 Text(target.reason, color = cs.error, style = MaterialTheme.typography.bodyMedium)
                                 val landing = landingFor(target)
-                                Button(onClick = { onDismiss(); onGoEdit(landing) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                MagiPrimaryButton(onClick = { onDismiss(); onGoEdit(landing) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                     Text(landingButtonLabel(landing))
                                 }
                             }
@@ -639,7 +639,7 @@ internal fun GuidedFixDialog(
                         }
                         Text("担当できる職員（担当できるシフト）や希望を見直すと直せます。", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         val infeasibleLanding = landingFor(infeasible.first())
-                        Button(onClick = { onDismiss(); onGoEdit(infeasibleLanding) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        MagiPrimaryButton(onClick = { onDismiss(); onGoEdit(infeasibleLanding) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(landingButtonLabel(infeasibleLanding))
                         }
                     }
@@ -655,7 +655,7 @@ internal fun GuidedFixDialog(
                         Text("再作成しても同じ結果です。希望を1件調整するか（月次条件）、担当を増やしてください（年間マスター①）。",
                             style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         val blockedLanding = blocked.firstNotNullOfOrNull { landingFor(it) }
-                        Button(onClick = { onDismiss(); onGoEdit(blockedLanding) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        MagiPrimaryButton(onClick = { onDismiss(); onGoEdit(blockedLanding) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text(landingButtonLabel(blockedLanding))
                         }
                     }
@@ -663,7 +663,7 @@ internal fun GuidedFixDialog(
                         Text("人員不足の日はなくなりました。")
                         otherHardAfterShortage(ui.breakdown)?.let { line ->
                             Text(line, style = MaterialTheme.typography.bodyMedium)
-                            if (onTour != null && tourCount > 0) Button(onClick = { onDismiss(); onTour() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            if (onTour != null && tourCount > 0) MagiPrimaryButton(onClick = { onDismiss(); onTour() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                 Text(guidedTourButton(tourCount), textAlign = TextAlign.Center)
                             }
                         }
@@ -2217,8 +2217,8 @@ internal fun WishActionsRow(ui: UiState, onApply: () -> Unit, onBulk: () -> Unit
             Text("希望シフト（反映は登録済みの希望を勤務表へ上書きします。元に戻せます）",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onApply, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("希望を反映する") }
-                OutlinedButton(onClick = onBulk, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("希望の一括操作") }
+                MagiOutlinedButton(onClick = onApply, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("希望を反映する") }
+                MagiOutlinedButton(onClick = onBulk, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("希望の一括操作") }
             }
         }
     }
@@ -2231,7 +2231,7 @@ internal fun GroupEqualizeRow(ui: UiState, onEqualize: () -> Unit) {
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(GROUP_EQUALIZE_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            OutlinedButton(onClick = onEqualize, enabled = !ui.running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(GROUP_EQUALIZE_BUTTON) }
+            MagiOutlinedButton(onClick = onEqualize, enabled = !ui.running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(GROUP_EQUALIZE_BUTTON) }
         }
     }
 }
@@ -2283,7 +2283,7 @@ internal fun GroupEqualizeDialog(ui: UiState, onConfirm: (Set<Int>, Boolean) -> 
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onConfirm(sel, boost) }, enabled = sel.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text(groupEqualizeConfirmText(sel.size, all.size)) }
+                MagiPrimaryButton(onClick = { onConfirm(sel, boost) }, enabled = sel.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text(groupEqualizeConfirmText(sel.size, all.size)) }
                 DialogDismissButton(onClick = onDismiss, text = "やめる")
             }
         },
@@ -2335,7 +2335,7 @@ internal fun PreDistributionDialog(rows: List<PreDistRow>, periodLine: String, o
         },
         confirmButton = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onDismiss(); onExport() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("配ると決めて書き出す") }
+                MagiPrimaryButton(onClick = { onDismiss(); onExport() }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("配ると決めて書き出す") }
                 MagiTextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("戻る") }
             }
         },
