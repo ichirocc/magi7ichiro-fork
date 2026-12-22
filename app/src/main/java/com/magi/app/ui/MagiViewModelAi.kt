@@ -4,8 +4,8 @@ import com.magi.app.ai.OnDeviceAi
 import kotlinx.coroutines.flow.update
 
 /**
- * 端末内の生成 AI（AICore の Gemini Nano）で文から希望・ルールを読み取る／ログを要約する（3.727.141）。
- * 読み取りは [AiInput] が照合・検査し、登録は確認画面で選んだものだけを既存の経路（希望・制約の追加）で入れる。
+ * 端末内の生成 AI（AICore の Gemini Nano）で文から希望・ルールを読み取る／ログを要約する（3.727.141）／勤務表の画像を読む（3.727.157）。
+ * 読み取りは [AiInput]・[AiImage] が照合・検査し、登録は確認画面で選んだものだけを既存の経路（希望・制約の追加、勤務表 CSV の取込）で入れる。
  */
 data class AiRead<T>(val parsed: AiInput.Parsed<T>?, val error: String?)
 
@@ -15,13 +15,13 @@ private fun notReadyMessage(s: OnDeviceAi.State): String? = when (s) {
     else -> AI_PREPARING
 }
 
-/** 生成の失敗をログに残して画面の文を返す（どの失敗かが端末のログで分かるように）。 */
-private fun MagiViewModel.aiFailure(r: OnDeviceAi.Result): String = when (r) {
+/** 生成の失敗をログに残して画面の文を返す（どの失敗かが端末のログで分かるように）。[image]＝画像の読み取り（文を短くする案内を出さない）。 */
+private fun MagiViewModel.aiFailure(r: OnDeviceAi.Result, image: Boolean = false): String = when (r) {
     is OnDeviceAi.Result.Failed -> {
         logOp("W", "AI の生成に失敗: コード ${r.code}・待ち ${r.retryAfterMs ?: "-"}ms・${r.detail}")
-        AiInput.failMessage(r.code, r.retryAfterMs)
+        AiInput.failMessage(r.code, r.retryAfterMs, image)
     }
-    is OnDeviceAi.Result.NoAnswer -> { logOp("W", "AI の答えが無い（終わり方 ${r.finishReason}）"); AI_NO_ANSWER }
+    is OnDeviceAi.Result.NoAnswer -> { logOp("W", "AI の答えが無い（終わり方 ${r.finishReason}）"); if (image) AI_IMAGE_STOPPED else AI_NO_ANSWER }
     is OnDeviceAi.Result.Ok -> AI_FAILED
 }
 
@@ -33,55 +33,86 @@ private suspend fun MagiViewModel.aiRun(prompt: String): Pair<String?, String?> 
     return out to null
 }
 
+/** 文を読む処理 [work] に想定外の例外が出ても、アプリを落とさずに null を返す（文の形は数えきれない）。ログは例外の種類と場所だけで、文の中身は残さない。 */
+internal fun <R> MagiViewModel.aiGuard(work: () -> R): R? = runCatching(work).getOrElse { e ->
+    logOp("W", "AI の読み取りで例外: ${e.javaClass.simpleName}（${e.stackTrace.firstOrNull { it.className.startsWith("com.magi") } ?: "場所不明"}）")
+    null
+}
+
+/** 文を AI に渡し、答えの行を文に照らす。文を読む処理は、人と日が多い文では数百ミリ秒かかるので、画面のスレッドでは行わない。 */
+private suspend fun <T> MagiViewModel.aiReadText(prompt: () -> String, parse: (String) -> AiInput.Parsed<T>): AiRead<T> {
+    val asked = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { aiGuard(prompt) } ?: return AiRead(null, AI_FAILED)
+    val (out, err) = aiRun(asked)
+    if (out == null) return AiRead(null, err)
+    val parsed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { aiGuard { parse(out) } }
+    return AiRead(parsed, if (parsed == null) AI_FAILED else null)
+}
+
 suspend fun MagiViewModel.aiReadWishes(text: String): AiRead<AiInput.WishDraft> {
     val st = state ?: return AiRead(null, AI_FAILED)
-    val (out, err) = aiRun(AiInput.wishPrompt(st, text))
-    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseWishes(st, out, AiInput.Heard(st, text)), null)
+    return aiReadText({ AiInput.wishPrompt(st, text) }) { AiInput.parseWishes(st, it, AiInput.Heard(st, text)) }
 }
 
 suspend fun MagiViewModel.aiReadRules(text: String): AiRead<AiInput.RuleDraft> {
     val st = state ?: return AiRead(null, AI_FAILED)
-    val (out, err) = aiRun(AiInput.rulePrompt(st, text))
-    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseRules(st, out, AiInput.Heard(st, text)), null)
+    return aiReadText({ AiInput.rulePrompt(st, text) }) { AiInput.parseRules(st, it, AiInput.Heard(st, text)) }
 }
 
 /**
  * 勤務表の画像を職員 1 名ずつ読む（3.727.157）。1 回の答えを 1 行に収めて、端末の上限（入力＋出力で約 4,000 トークン）で切れないようにする。
- * 生成が失敗したら、そこまでに読めた行と理由を返す。
+ * 生成が失敗したら、そこまでに読めた行と理由を返す。答えなし・方針検査は 1 人だけならその職員を飛ばして続け、[AI_IMAGE_SILENT_STOP] 人続いたら止める。
+ * 同じ名前の職員は読まない。読ませる日数は [AiImage.askDays]。期間が月の 1 日から始まらないデータでは読まない（[AiImage.periodProblem]）。
  */
 suspend fun MagiViewModel.aiReadImage(image: android.graphics.Bitmap, onProgress: (Int, Int) -> Unit): Pair<AiImage.Read?, String?> {
     val st = state ?: return null to AI_FAILED
+    AiImage.periodProblem(st)?.let { return null to it }
+    onProgress(AiImage.PREPARING, st.staff.size)
     notReadyMessage(OnDeviceAi.ensureReady())?.let { return null to it }
     val rows = ArrayList<AiImage.Row>(); val bad = ArrayList<Pair<Int, String>>()
-    var absent = 0; var error: String? = null
-    val month = (OnDeviceAi.generate(AiImage.monthPrompt(), image = image) as? OnDeviceAi.Result.Ok)?.let { AiImage.parseMonth(st, it.text) }
+    val absent = ArrayList<Int>(); var error: String? = null
+    onProgress(AiImage.READING_MONTH, st.staff.size)
+    val monthAnswer = OnDeviceAi.generate(AiImage.monthPrompt(), image = image)
+    val month = if (monthAnswer is OnDeviceAi.Result.Ok) AiImage.readMonth(st, monthAnswer.text) else { aiFailure(monthAnswer, image = true); AiImage.MonthRead(null, null) }
+    val days = AiImage.askDays(st, month.month)
+    val sameNamed = AiImage.sameNamed(st)
+    var silent = 0
     for (i in st.staff.indices) {
         onProgress(i, st.staff.size)
-        val r = OnDeviceAi.generate(AiImage.rowPrompt(st, i), image = image)
-        if (r !is OnDeviceAi.Result.Ok) { error = aiFailure(r); break }
-        when (val row = AiImage.parseRow(st, i, r.text)) {
+        if (i in sameNamed) { bad += i to AI_IMAGE_SAME_NAME; continue }
+        val r = OnDeviceAi.generate(AiImage.rowPrompt(st, i, days), image = image)
+        if (r !is OnDeviceAi.Result.Ok) {
+            val reason = aiFailure(r, image = true)
+            val onlyThisStaff = r is OnDeviceAi.Result.NoAnswer || (r is OnDeviceAi.Result.Failed && AiInput.failsThisInputOnly(r.code))
+            if (onlyThisStaff && ++silent < AI_IMAGE_SILENT_STOP) { bad += i to AI_IMAGE_NO_ANSWER; continue }
+            error = reason; break
+        }
+        silent = 0
+        when (val row = AiImage.parseRow(st, i, r.text, days)) {
             is AiImage.RowRead.Ok -> rows += row.row
-            AiImage.RowRead.Absent -> absent++
+            AiImage.RowRead.Absent -> absent += i
             is AiImage.RowRead.Bad -> { bad += i to row.reason; logOp("W", "AI 画像: ${st.staff[i].name} は取り込まない（${row.reason}）: ${r.text.trim().take(120)}") }
         }
     }
-    logOp("I", "AI 画像の読み取り: ${rows.size}/${st.staff.size}名・行なし ${absent}名・取り込まない ${bad.size}名・年月 ${month ?: "不明"}")
-    return (if (rows.isEmpty() && bad.isEmpty() && error != null) null else AiImage.Read(rows, bad, absent, month)) to error
+    logOp("I", "AI 画像の読み取り: ${rows.size}/${st.staff.size}名・行なし ${absent.size}名・取り込まない ${bad.size}名・年月 ${month.month ?: "不明"}（表記 ${month.written ?: "なし"}）・読む日数 $days")
+    return (if (rows.isEmpty() && bad.isEmpty() && error != null) null else AiImage.Read(rows, bad, absent, month.month, month.written)) to error
 }
 
-/** 画像から読んだ行を入れる: 希望（[withWishes]）は言葉の希望と同じ経路、勤務表は CSV（重ね合わせ）と同じ経路＝同じ確認を通る。 */
+/** 画像を開けなかった理由をログに残す（画面の文は [AI_IMAGE_LOAD_FAILED]）。 */
+fun MagiViewModel.aiImageLoadFailed(e: Throwable) = logOp("W", "AI 画像: 画像を開けない（${e.javaClass.simpleName}）")
+
+/** 画像から読んだ行を入れる: 勤務表は CSV（重ね合わせ）と同じ経路＝同じ確認を通る。希望（[withWishes]）はその確認で［取り込む］を押したときに勤務表と同じ段で入る（先に入れると、確認でやめても希望だけが残る）。 */
 fun MagiViewModel.applyAiImage(read: AiImage.Read, withWishes: Boolean) {
+    if (read.rows.isEmpty() || runBlockedByInFlight(importWord(true))) return
     val st = state ?: return
-    if (read.rows.isEmpty() || runBlockedByInFlight("画像の取込")) return
-    if (withWishes) AiImage.wishes(read.rows).takeIf { it.isNotEmpty() }?.let { applyAiWishes(it) }
-    importCsv(AiImage.csv(st, read.rows))
+    val sched = currentSchedule ?: return
+    val wishes = if (withWishes) AiImage.wishes(read.rows).associate { "${it.staff},${it.day}" to it.shift } else emptyMap()
+    runCsvImport(st, sched, partial = false, image = ImageImport(wishes)) { parseCsvOrAsk(st, sched, AiImage.csv(st, read.rows)) }
 }
 
 /** 言葉の質問を「日を探す」の条件に読む（3.727.145）。読めない欄は [AiInput.Rejected.ask] で聞き返す（3.727.147）。 */
 suspend fun MagiViewModel.aiReadQuery(text: String): AiRead<AiInput.DayQuery> {
     val st = state ?: return AiRead(null, AI_FAILED)
-    val (out, err) = aiRun(AiInput.queryPrompt(st, text))
-    return if (out == null) AiRead(null, err) else AiRead(AiInput.parseQuery(st, out, AiInput.Heard(st, text)), null)
+    return aiReadText({ AiInput.queryPrompt(st, text) }) { AiInput.parseQuery(st, it, AiInput.Heard(st, text)) }
 }
 
 /** 条件 [q] で、指定の人たちを指定シフト以外にできる日を探して文で返す（読むだけ）。探すのは [com.magi.app.v6.DayFinder]。 */
@@ -131,31 +162,19 @@ suspend fun MagiViewModel.aiGuide(view: AiGuideView): Pair<AiGuide?, String?> {
     return AiGuide(pick, text, dropped) to null
 }
 
-/** 確認画面で選んだ希望をまとめて入れる（元に戻す 1 回）。拡張希望の指定日は入れない。 */
+/** 確認画面で選んだ希望をまとめて入れる（元に戻す 1 回）。何件入れたか・置き換えたか・入れなかった理由を知らせる（[AiInput.applyWishes]）。 */
 fun MagiViewModel.applyAiWishes(items: List<AiInput.WishDraft>) {
     val st = state ?: return
-    val m = st.wishes.toMutableMap()
-    var blocked = 0
-    for (w in items) {
-        if (w.staff !in st.staff.indices || w.day !in 0 until st.dayCount || w.shift !in st.shifts.indices) continue
-        if (com.magi.app.v6.ExtWishRules.wishBlockedBy(st, w.staff, w.day) != null) { blocked++; continue }
-        m["${w.staff},${w.day}"] = w.shift
-    }
-    if (m == st.wishes) {
-        _ui.update { it.copy(messageIsError = blocked > 0, message = if (blocked > 0) "拡張希望の指定日なので入れられませんでした（${blocked}件）" else "希望はすでに入っています（変更なし）") }
-        return
-    }
-    logOp("I", "AI で希望を登録: ${items.size - blocked}件" + if (blocked > 0) "（拡張希望の指定日 ${blocked}件は入れない）" else "")
-    applyStructure(st.copy(wishes = m), notice = "AI で読み取った希望を ${items.size - blocked}件入れました" + if (blocked > 0) "（拡張希望の指定日の ${blocked}件は入れていません）" else "")
+    val a = AiInput.applyWishes(st, items)
+    if (a.added + a.replaced == 0) { _ui.update { it.copy(messageIsError = a.blocked > 0, message = a.notice()) }; return }
+    applyStructure(a.state, notice = a.notice())
+    if (state === a.state) logOp("I", a.notice())   // 実行中で入らなかったときは、ログに「入れました」と残さない
 }
 
-/** 確認画面で選んだルールを既存の追加の経路で入れる（重複の検査・操作ログはそれぞれの経路のまま）。 */
+/** 確認画面で選んだルールをまとめて入れる（元に戻す 1 回）。同じ行の検査は手で足すときと同じ見方（[AiInput.applyRules]）。 */
 fun MagiViewModel.applyAiRules(items: List<AiInput.RuleDraft>) {
-    for (r in items) when (r) {
-        is AiInput.RuleDraft.Forbidden -> addCons3("cons3n", r.kigou)
-        is AiInput.RuleDraft.Period -> addCons1(r.days.toString(), r.kigou, r.min.toString())
-        is AiInput.RuleDraft.StaffRange -> setStaffRange(r.staff, r.shift, r.lo, r.hi)   // 書かなかった側は読み取りのときに今の値で埋めてある
-        is AiInput.RuleDraft.FreeDay -> state?.groups?.getOrNull(r.group)?.let { addConsFreeDay(it.kigou, r.kigou, r.period, r.min.toString()) }
-        is AiInput.RuleDraft.AllHands -> state?.groups?.getOrNull(r.group)?.let { addConsAllHands(it.kigou, r.kigou, r.period, r.days.toString()) }
-    }
+    val st = state ?: return
+    val a = AiInput.applyRules(st, items)
+    if (a.added == 0) { _ui.update { it.copy(messageIsError = a.conflicts > 0, message = a.notice()) }; return }
+    if (applyRuleSet(a.state, constraints = a.seq + a.head > 0, structure = a.count > 0, notice = a.notice())) a.log.forEach { logOp("I", it) }
 }

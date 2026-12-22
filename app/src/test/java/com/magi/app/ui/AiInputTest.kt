@@ -2,6 +2,7 @@ package com.magi.app.ui
 
 import com.magi.app.model.Group
 import com.magi.app.model.MagiState
+import com.magi.app.model.Range
 import com.magi.app.model.Shift
 import com.magi.app.model.ShiftRole
 import com.magi.app.model.Staff
@@ -69,7 +70,7 @@ class AiInputTest {
         // 読み取りでも今の値で埋め、埋めた結果が下限＞上限なら捨てる
         val withRange = st.copy(staffRange = mapOf("1,1" to com.magi.app.model.Range("3", "5")))
         val p = AiInput.parseRules(withRange, "回数|山本|夜勤||4\n回数|山本|夜勤||2")
-        assertEquals(listOf(AiInput.RuleDraft.StaffRange(1, 1, "3", "4", "回数|山本|夜勤||4")), p.items)
+        assertEquals(listOf(AiInput.RuleDraft.StaffRange(1, 1, "3", "4", "回数|山本|夜勤||4", saidLo = "", saidHi = "4")), p.items)
         assertEquals(1, p.rejected.size)
     }
 
@@ -90,7 +91,7 @@ class AiInputTest {
     @Test fun missingFieldsAreAskedOneByOneUntilTheLineParses() {
         // 日が ? → 日にちの数（12 月の中なので 1〜31）→ シフトが欠けた行 → シフトの札
         var r = AiInput.parseWishes(st, "山本|?|休").rejected.single()
-        assertEquals(AiInput.Ask(1, "何日ですか？", AiInput.AskType.NUMBER, min = 1, max = 31, unit = "日"), r.ask)
+        assertEquals(AiInput.Ask(1, "何日ですか？", AiInput.AskType.NUMBER, min = 1, max = 31, unit = "日", of = AiInput.NumberOf.DAY), r.ask)
         assertEquals(listOf(2), AiInput.parseWishes(st, AiInput.fill(r, "3")).items.map { it.day })
         r = AiInput.parseWishes(st, "佐藤|5").rejected.single()   // 佐藤は 2 人＝職員を聞く。佐藤の 2 人が先に並ぶ
         assertEquals(0 to AiInput.AskType.CHOICE, r.ask!!.slot to r.ask!!.type)
@@ -186,7 +187,7 @@ class AiInputTest {
         assertEquals(4, ask.slot)
         assertEquals(7, ask.max)
         assertTrue(AiInput.rulePrompt(st, "第3週は全員出勤します").contains("全員|"))
-        assertEquals("全員がそろう日: G の全員が 第3週 に 休 以外の日を 1 日以上", AiInput.describe(st, p.items[0]))
+        assertEquals("全員がそろう日（できるだけ守る）: G の全員が 第3週 に 休 以外の日を 1 日以上", AiInput.describe(st, p.items[0]))
     }
 
     /** AI による分析の事実（3.727.148）: 分析タブの結論と、違反が集まる職員・日。ログの行は残りの字数に足す。 */
@@ -265,9 +266,16 @@ class AiInputTest {
         p = AiInput.parseWishes(st, all, AiInput.Heard(st, "山本さんは12日に休み"))
         assertEquals(listOf(1), p.items.map { it.staff })
         assertTrue(p.rejected.all { it.ask == null } && p.rejected.size == 2)
-        // 日を作った: 日を聞く。文に出た数（漢数字も）を札に
+        // 日を作った: 日を聞く。文に出た日（漢数字も）を札に。2 日以上あれば「とも」の札も付ける（「か」で並べた日は 1 日ずつが先）
         val day = AiInput.parseWishes(st, "山本|12|休", AiInput.Heard(st, "山本さんは三日か4日に休み")).rejected.single().ask!!
-        assertEquals(1, day.slot); assertEquals(listOf("3日", "4日"), day.options.map { it.label })
+        assertEquals(AiInput.WHOLE, day.slot); assertEquals(listOf("12/3(木)", "12/4(金)", "文の 2 日とも（3・4日）"), day.options.map { it.label })
+        // 「か」で並べた日から選んだ行は「どちらか」だけ済み（選んだ日が答え＝もう一度は聞かない。打ち消しは続けて確かめる）
+        assertEquals("確e|山本昌幸|12/3|休\n確e|山本昌幸|12/4|休", day.options.last().value)
+        val neg = AiInput.Heard(st, "山本さんは3日か4日は夜勤以外で", check = false)
+        assertEquals("希望「Dﾃ」として入れますか？", AiInput.parseWishes(st, "確e|山本昌幸|12/3|夜勤", neg).rejected.single().ask!!.question)
+        val either = AiInput.Heard(st, "山本さんは3日か4日のどちらかに休み", check = false)
+        assertEquals(1, AiInput.parseWishes(st, "確e|山本昌幸|12/3|休", either).items.size)
+        assertEquals("どの日を希望「休」として入れますか？", AiInput.parseWishes(st, "山本昌幸|12/3|休", either).rejected.single().ask!!.question)
         // 答えを入れた行は文と照らさない（答えは文に無くてよい）
         val filled = AiInput.parseWishes(st, AiInput.fill(r, "佐藤 花子"), AiInput.Heard(st, "12日は休みでお願いします", check = false))
         assertEquals(listOf(Triple(2, 11, 0)), filled.items.map { Triple(it.staff, it.day, it.shift) })
@@ -288,9 +296,55 @@ class AiInputTest {
         assertEquals(1, q.ask!!.slot)
     }
 
+    @Test fun theDaySearchAsksWhenTheSentenceDoesNotExcludeTheShift() {
+        fun ask(text: String, ai: String) = AiInput.parseQuery(st, ai, AiInput.Heard(st, text))
+        fun pick(text: String, r: AiInput.Rejected, n: Int) = AiInput.parseQuery(st, AiInput.fill(r, r.ask!!.options[n].value), AiInput.Heard(st, text, check = false))
+        // この入口が探すのは「○○以外にできる日」だけ＝「夜勤に入れる日」を、黙って夜勤以外の日で答えない
+        for (text in listOf("山本さんが14日から20日で夜勤に入れる日", "山本さんが14日から20日で夜勤が取れる日")) for (ai in listOf("探す|山本|14|20|夜勤", "探す|山本|14|20|")) {
+            val q = ask(text, ai).rejected.single()
+            assertEquals(text, "Dﾃ 以外にできる日を探しますか？", q.ask!!.question)
+            assertEquals(text, setOf(1), pick(text, q, 0).items.single().exclude)
+            assertTrue(text, pick(text, q, 1).rejected.single().reason.contains("以外にできる日"))
+        }
+        for (text in listOf("山本さんが14日から20日で夜勤以外にできる日", "山本さんが夜勤じゃない日、14日から20日", "夜勤の無い日、山本さん、14日から20日", "山本さんが夜勤を除いて14日から20日で空いている日"))
+            assertEquals(text, 1, ask(text, "探す|山本|14|20|夜勤").items.size)
+        // 並べて言った 2 人目・2 つ目のシフトは聞く（1 枚目は文のとおり）
+        "山本さんと佐藤直美さんが14日から20日で休みと夜勤以外にできる日".let { text ->
+            val q = ask(text, "探す|山本|14|20|夜勤").rejected.single()
+            assertEquals("どのシフト以外にできる日を探しますか？", q.ask!!.question)
+            val w = pick(text, q, 0).rejected.single()
+            assertEquals("誰について探しますか？" to "佐藤 直美・山本昌幸（いっしょに）", w.ask!!.question to w.ask!!.options.first().label)
+            assertEquals(listOf(0, 1) to setOf(0, 1), pick(text, w, 0).items.single().let { it.staff.sorted() to it.exclude })
+        }
+        // 「以外」で除いた人は対象にしない。別の人の「以外」は混ぜない
+        assertEquals("誰について探しますか？", ask("山本さん以外で14日から20日に夜勤以外にできる日", "探す|山本|14|20|夜勤").rejected.single().ask!!.question)
+        assertEquals(1, ask("山本さんが14日から20日で夜勤以外にできる日、佐藤直美さんが1日から7日で休み以外にできる日", "探す|山本|14|20|夜勤").items.size)
+    }
+
     @Test fun spokenNumbersAndVariantKanjiAreRecognised() {
         assertTrue(AiInput.numbersIn("十二日と二十四日、2週間、三十日").containsAll(listOf(12, 24, 2, 14, 30)))
         assertEquals(AiInput.fold("福澤俊陽"), AiInput.fold("福沢俊陽"))
+    }
+
+    @Test fun namesThatDifferOnlyByAVariantCharacterAreNotMixedUp() {
+        // 名簿に異体字だけが違う 2 人: 書いた字どおりの人に当て、どちらとも取れる書き方は決めない（＝札で聞く。札の値は名簿の名前そのもの）
+        val two = st.copy(staff = listOf(Staff("テスト髙", 0), Staff("テスト高", 0)), schedule = List(2) { List(31) { 0 } })
+        assertEquals(1, AiInput.matchStaff(two, "テスト高さん"))
+        assertEquals(0, AiInput.matchStaff(two, "テスト髙"))
+        assertEquals(null, AiInput.matchStaff(two, "テスト"))
+        val p = AiInput.parseWishes(two, "テスト高|3|休", AiInput.Heard(two, "テスト高さんは3日に休み"))
+        assertEquals(listOf(Triple(1, 2, 0)), p.items.map { Triple(it.staff, it.day, it.shift) })
+        // 1 人だけなら、音声の字（高）で名簿の字（髙）に当てる
+        assertEquals(0, AiInput.matchStaff(two.copy(staff = two.staff.take(1), schedule = List(1) { List(31) { 0 } }), "テスト高"))
+    }
+
+    @Test fun theAnswerToADayQuestionNamesWhoWasSearched() {
+        val found = listOf(com.magi.app.v6.DayFinder.DayResult(0, listOf(com.magi.app.v6.DayFinder.Cell(1, com.magi.app.v6.DayFinder.Kind.ALREADY, 1))))
+        fun head(label: String) = AiInput.describeDays(st, AiInput.DayQuery(label, listOf(1), 0..0, setOf(0)), found).lineSequence().first()
+        // 「さん」を付けるのは職員だけ（職員が 1 人だけのグループを「G グループさん」と呼ばない）
+        assertEquals("山本昌幸さんを 休 以外 にできる日: 1日", head("山本昌幸"))
+        assertEquals("Gグループの全員を 休 以外 にできる日: 1日", head("Gグループ"))
+        assertEquals("全員を 休 以外 にできる日: 1日", head("全員"))
     }
 
     @Test fun spokenDayWordsAndShiftSynonymsAreResolvedBeforeTheAi() {
@@ -335,6 +389,22 @@ class AiInputTest {
         val re = AiInput.ruleEdits(st, r)
         assertEquals(listOf("日数", "シフト", "最低回数"), re.map { it.label })
         assertEquals(AiInput.RuleDraft.Period(14, "休", 2, "期間|14|休|2"), AiInput.parseRules(st, AiInput.fill(re[0].r, "14")).items.single())
+    }
+
+    @Test fun namesWithParenthesesAreKeptAndEditsCarryOnlyWhatWasSaid() {
+        // 括弧つきの名前（同姓を括弧で分けた職員・括弧つきのグループ）は括弧ごと照らす（札で選んだ名前が「見つかりません」に戻らない）
+        val paren = st.copy(groups = listOf(Group("新人(1年目)", "NE")), staff = listOf(Staff("佐藤 直美", 0), Staff("山本昌幸(A)", 0), Staff("山本昌幸(B)", 0)))
+        val q = AiInput.parseWishes(paren, "山本|24|休", AiInput.Heard(paren, "山本さんは24日休み")).rejected.single()
+        assertEquals(listOf("山本昌幸(A)", "山本昌幸(B)"), q.ask!!.options.take(2).map { it.label })
+        assertEquals(listOf(2), AiInput.parseWishes(paren, AiInput.fill(q, "山本昌幸(B)"), AiInput.Heard(paren, "山本さんは24日休み", check = false)).items.map { it.staff })
+        val g = AiInput.parseRules(paren, "以外|?|毎週|夜勤|2", AiInput.Heard(paren, "新人は毎週、夜勤以外を2日以上")).rejected.single()
+        assertEquals("新人(1年目)", g.ask!!.options.first().label)
+        assertEquals(1, AiInput.parseRules(paren, AiInput.fill(g, g.ask!!.options.first().value), AiInput.Heard(paren, "新人は毎週、夜勤以外を2日以上", check = false)).items.size)
+        // ［直す］の行は言った側の数だけを持つ（今の設定の下限を、直した先の職員・シフトへ持ち越さない）
+        val now = st.copy(staffRange = mapOf("1,1" to Range("4", "5")))
+        val r = AiInput.parseRules(now, "回数|山本|夜勤||6").items.single() as AiInput.RuleDraft.StaffRange
+        assertEquals("4" to "6", r.lo to r.hi)
+        assertEquals(listOf("回数", "山本昌幸", "Dﾃ", "", "6"), AiInput.ruleEdits(now, r).first().r.cells)
     }
 
     /** 生成の失敗は理由ごとに次の行動が分かる文にする（理由の分からない一律の文にしない）。 */

@@ -3226,6 +3226,18 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         autoSave()
     }
 
+    /** 制約（cons*）と設定（個人の回数）にまたがる変更を、元に戻す 1 回で入れる。[mutateConstraints] と [applyStructure] を続けて呼ぶと、元に戻すが 2 回要り、通知も最後の 1 件しか残らない。入れたら true。 */
+    internal fun applyRuleSet(ns: MagiState, constraints: Boolean, structure: Boolean, notice: String): Boolean {
+        if (structuralEditBlocked()) return false
+        val undoable = pushUndo("ルールの追加")
+        state = ns
+        _ui.update { it.copy(constraintsEdited = it.constraintsEdited || constraints, structureEdited = it.structureEdited || structure, editRev = it.editRev + 1) }
+        postOpNotice(notice, undoable)
+        refreshCheck()
+        autoSave()
+        return true
+    }
+
     /** 表示だけの変更（shiftColors はエンジンに影響しない＝`StateFingerprint` も読まない）。他の案・改善提案を消さず
      *  検査も回さない。直前の undo が**同じ色の対象**への変更で差が表示色だけなら積み増さない（見本色の試行を1つの「元に戻す」に）。 */
     internal fun applyDisplayOnly(ns: MagiState) {
@@ -3459,8 +3471,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
-    /** 反映前の確認待ちの取込（結果と、作った時点の設定・盤面の指紋）。ui.csvImportPrompt と同時に立て外す。保存しない。 */
-    internal class CsvImportPending(val result: ScheduleRunResult, val stateKey: Long, val boardKey: Long)
+    /** 反映前の確認待ちの取込（結果と、作った時点の設定・盤面の指紋。[image]＝画像からの取込）。ui.csvImportPrompt と同時に立て外す。保存しない。 */
+    internal class CsvImportPending(val result: ScheduleRunResult, val stateKey: Long, val boardKey: Long, val image: ImageImport? = null)
     internal var csvImportPending: CsvImportPending? = null
     /** 確認待ちの部分取込。ui.csvPartialPrompt と同時に立て外す（[dropCsvPartial]）。保存しない＝プロセスが死ねば消える。 */
     internal var csvPartialPending: CsvPartialImport.Pending? = null

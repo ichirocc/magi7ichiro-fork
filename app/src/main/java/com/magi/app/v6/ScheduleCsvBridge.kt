@@ -430,7 +430,8 @@ object ScheduleCsvBridge {
                     var j = 0
                     while (j < last) {
                         val sym = r[j + 1].trim()
-                        val k = kigouToK[sym]
+                        // 空欄は今の値のまま（記号が空のシフトを持つ読込データでも、空欄をそのシフトにしない）。
+                        val k = if (sym.isEmpty()) null else kigouToK[sym]
                         if (k != null) schedule[staffIndex][j] = k
                         else if (sym.isNotEmpty()) unknown[sym] = (unknown[sym] ?: 0) + 1
                         j++
