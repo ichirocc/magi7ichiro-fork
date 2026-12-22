@@ -276,8 +276,11 @@ object GroupCountEqualizer {
         return Result(work, swaps, before, totalDev(p, elig, cnt))
     }
 
-    /** ［そろえて組み直す］の結果。[board]＝組み直した盤面（改善が無ければ開始の盤面）、[accepted]＝CP-SAT で採った部分の数。 */
-    class Resolved(val board: Array<IntArray>, val before: ViolationReport, val after: ViolationReport, val accepted: Long, val wallMs: Long)
+    /** ［そろえて組み直す］の結果。[board]＝組み直した盤面（改善が無ければ開始の盤面）、[accepted]＝CP-SAT で採った部分の数。
+     *  [ran]＝組み直し（CP-SAT）を実際に走らせたか。固定する回数が 1 件も無くて走らせなかったときだけ false
+     *  （呼び出し側が「組み直しました」と言わないための印）。 */
+    class Resolved(val board: Array<IntArray>, val before: ViolationReport, val after: ViolationReport, val accepted: Long, val wallMs: Long,
+                   val ran: Boolean = true)
 
     /** [board] の [shifts]（null は全シフト）の各人の回数を固定して CP-SAT で解き直す（`magi_cpsat::Options::fixCounts`）。
      *  開始の盤面より悪くはならない。CP-SAT が使えないビルド・作れない問題では null。 */
@@ -302,7 +305,7 @@ object GroupCountEqualizer {
         val before = UnifiedViolationChecker.check(state, start)
         // 固定する回数が 1 件も無い（そろえる対象なし・全員に空きマス）ときは組み直さない: 固定なしで解くと
         //   「回数を固定して組み直す」の約束に反する全面の組み直しになる。開始の盤面をそのまま返す（CP-SAT は呼ばない）。
-        if (fix.all { it < 0 }) return Resolved(start, before, before, 0L, 0L)
+        if (fix.all { it < 0 }) return Resolved(start, before, before, 0L, 0L, ran = false)
         val t0 = EngineClock.nowMs()
         val out = CpsatResolve.run(p, start, maxSeconds, threads, seed, fixCounts = fix, shouldStop = shouldStop) ?: return null
         val cand = out.board

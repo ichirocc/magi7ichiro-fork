@@ -2268,6 +2268,10 @@ internal const val GROUP_EQUALIZE_RESOLVE_FAILED = "回数をそろえて組み�
 internal fun groupEqualizeResolveText(swaps: Int, beforeTotal: Int, finalTotal: Int, resolved: Boolean): String =
     if (!resolved) "グループ内の回数をそろえました: 入れ替え ${swaps}件（この端末では組み直しを使えません）"
     else "回数をそろえて組み直しました: 入れ替え ${swaps}件・違反の合計 ${beforeTotal}→${finalTotal}（元に戻せます）"
+/** そろえる入れ替えは当たったが、組み直しを走らせなかったとき（固定する回数が 1 件も無い＝そろえる対象の全員に空きマスがある）の文。
+ *  組み直しを使えない端末の文（[groupEqualizeResolveText] の resolved＝false）とは理由が違うので別の文。 */
+internal fun groupEqualizeSkippedResolveText(swaps: Int): String =
+    "グループ内の回数をそろえました: 入れ替え ${swaps}件（空きマスのある人がいるため、組み直しはしていません）"
 /** 勤務表が変わらなかったときの文。対象なし → 専用の文、組み直しを走らせていない（[resolved]＝false）→ そろえられない旨だけ、
  *  組み直しまで走って変わらない → [GROUP_EQUALIZE_RESOLVE_UNCHANGED]（走らせていないのに「組み直しましたが」と言わない）。 */
 internal fun groupEqualizeUnchangedText(noTarget: Boolean, resolved: Boolean): String = when {

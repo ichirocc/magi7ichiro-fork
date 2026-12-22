@@ -63,6 +63,8 @@ class Review3707Test {
         assertEquals("回数をそろえて組み直しました: 入れ替え 3件・違反の合計 12→9（元に戻せます）", groupEqualizeResolveText(3, 12, 9, resolved = true))
         assertEquals("回数をそろえて組み直しました: 入れ替え 0件・違反の合計 12→9（元に戻せます）", groupEqualizeResolveText(0, 12, 9, resolved = true))
         assertEquals("グループ内の回数をそろえました: 入れ替え 3件（この端末では組み直しを使えません）", groupEqualizeResolveText(3, 12, 9, resolved = false))
+        // 入れ替えは当たったが組み直しを走らせなかった（固定する回数が無い）ときは「組み直しました」とも「使えません」とも言わない。
+        assertEquals("グループ内の回数をそろえました: 入れ替え 3件（空きマスのある人がいるため、組み直しはしていません）", groupEqualizeSkippedResolveText(3))
         // 勤務表が変わらなかったとき: 対象なしは専用の文、組み直しを走らせていなければ「組み直しましたが」と言わない。
         assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = true))
         assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = false))

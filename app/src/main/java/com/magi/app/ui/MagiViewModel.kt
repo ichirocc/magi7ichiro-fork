@@ -2810,13 +2810,15 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     com.magi.app.v6.GroupCountEqualizer.resolveKeepingCounts(st0, eq.schedule, shifts, GROUP_EQUALIZE_RESOLVE_SEC, threads) { !ctx.isActive }
                 }
                 val finalSched = (res?.board ?: eq.schedule).copy2D()
+                // 組み直し（CP-SAT）を実際に走らせたか。固定する回数が無くて走らせなかった（res.ran＝false）ときは「組み直しました」と言わない。
+                val ranResolve = res?.ran == true
                 val before0 = com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0))
                 // 何も変わらなかったら当てない＝「組み直しました X→X」と空の元に戻す段を残さない（積んだ段は外す）。
                 if (finalSched.contentDeepEquals(before0)) {
                     revertToBefore()
-                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = false, resolved = res != null)) }
+                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = false, resolved = ranResolve)) }
                     logOp("I", "回数をそろえて組み直す 完了（$which）: 変化なし（" +
-                        (if (res == null) "CP-SAT が使えない" else "採った部分 ${res.accepted}・${res.wallMs / 1000}秒") + "）")
+                        (if (res == null) "CP-SAT が使えない" else if (!res.ran) "固定する回数が無いため組み直しなし" else "採った部分 ${res.accepted}・${res.wallMs / 1000}秒") + "）")
                     terminalLogged = true
                     return@launch
                 }
@@ -2832,11 +2834,12 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 pushReport(state ?: st0, finalSched, finalReport, runLabel = "回数をそろえて組み直す") { it.copy(
                     messageIsError = false, running = false, hasResult = true,
                     relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false,
-                    message = groupEqualizeResolveText(eq.swaps, beforeReport.total, finalReport.total, res != null),
+                    message = if (res != null && !res.ran) groupEqualizeSkippedResolveText(eq.swaps)
+                        else groupEqualizeResolveText(eq.swaps, beforeReport.total, finalReport.total, res != null),
                 ) }
                 logOp("I", "回数をそろえて組み直す 完了（$which）: 入れ替え ${eq.swaps}件（グループ内の偏り ${eq.spreadBefore}→${eq.spreadAfter}）・" +
                     "押す前の合計 ${beforeReport.total}・" +
-                    (if (res == null) "CP-SAT が使えないため組み直しなし" else "組み直し 合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）") +
+                    (if (res == null) "CP-SAT が使えないため組み直しなし" else if (!res.ran) "固定する回数が無いため組み直しなし" else "組み直し 合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）") +
                     " 必須=${finalReport.hard}")
                 terminalLogged = true
             } catch (e: CancellationException) {

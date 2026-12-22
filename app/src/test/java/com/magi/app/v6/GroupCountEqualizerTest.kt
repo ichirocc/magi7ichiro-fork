@@ -60,7 +60,10 @@ class GroupCountEqualizerTest {
             assertEquals(tag, listOf(7, 7), (0..1).map { i -> boosted.schedule[i].count { it == 0 } })
             assertEquals(tag, 14, boosted.schedule[2].count { it == 2 })
             assertEquals(tag, dayCounts(b, 14), dayCounts(boosted.schedule, 14))
-            // boost なしは種が同じなら何度でも同じ盤面（既定の段の乱数の使い方は boost の有無で変わらない）
+            // boost ありは既定の結果を候補に含む＝既定と同じ盤面か、それより厳密にそろった盤面（同点で別の盤面へは替えない）
+            assertTrue("$tag 既定と同じ盤面か厳密にそろう", boosted.spreadAfter < base.spreadAfter ||
+                boosted.schedule.map { it.toList() } == base.schedule.map { it.toList() })
+            // boost なしは種が同じなら何度でも同じ盤面（決定的）
             val again = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = iters, seed = seed)
             assertEquals(tag, base.schedule.map { it.toList() }, again.schedule.map { it.toList() })
         }
@@ -95,6 +98,7 @@ class GroupCountEqualizerTest {
         assertEquals(b.map { it.toList() }, r!!.board.map { it.toList() })
         assertEquals(0L, r.accepted)
         assertEquals(r.before.total, r.after.total)
+        assertTrue("走らせていない印", !r.ran)
     }
 
     /** ずれがすでに 0（全員同じ回数）なら探さない＝盤面は変わらない（ブーストでも）。 */
@@ -103,7 +107,10 @@ class GroupCountEqualizerTest {
         val st = state(sched.map { it.take(12) + listOf(0, 0) })   // 12 日は 3 人で回し、残り 2 日は全員休＝3 人とも 休 6・D 4・A 4
         val b = st.schedule.map { it.toIntArray() }.toTypedArray()
         for (boost in listOf(false, true)) {
-            val r = GroupCountEqualizer.apply(st, b, boost = boost)
+            // 探さない＝焼きなましの走りに入らない: 停止の合図を見るのは 1 組ずつの段の 1 回だけ（走りに入れば走りごとに見る）
+            var asked = 0
+            val r = GroupCountEqualizer.apply(st, b, boost = boost) { asked++; false }
+            assertTrue("boost=$boost 停止の合図を見た回数 $asked", asked <= 2)
             assertEquals(0L, r.spreadBefore); assertEquals(0L, r.spreadAfter)
             assertEquals(0, r.swaps)
             assertTrue(!r.noTarget)
