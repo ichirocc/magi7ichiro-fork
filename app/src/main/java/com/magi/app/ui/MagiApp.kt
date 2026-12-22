@@ -901,7 +901,8 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         val oos = vm.wishOutOfScopeCount()
                         if (oos > 0) wishConfirm = oos else vm.applyWishes(false)
                     }, onBulk = { wishBulkOpen = true })
-                    var equalizeOpen by rememberSaveable { mutableStateOf(false) }
+                    // remember＝画面の再生成（回転など）でシートごと閉じる。旧: rememberSaveable で、シートは開いたまま中の選択（remember）だけ全選択へ黙って戻っていた。
+                    var equalizeOpen by remember { mutableStateOf(false) }
                     GroupEqualizeRow(ui, onEqualize = { equalizeOpen = true })
                     // 1 つのボタン＝そろえたあと回数を固定して日を組み直す。CP-SAT が使えないビルドはそろえるだけ。
                     val canResolve = com.magi.app.v6.CpsatBridge.available

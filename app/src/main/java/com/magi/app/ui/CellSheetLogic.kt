@@ -2243,6 +2243,11 @@ internal const val CLEAR_SELECTION_BUTTON = "選択を外す"
 internal const val GROUP_EQUALIZE_BUTTON = "グループ内の回数をそろえる"
 internal const val GROUP_EQUALIZE_NOTE = "グループ内の回数（同じグループの人どうし・シフトごと）を、同じ日の入れ替え（別のグループの人も使います）でそろえます。個人の範囲や適切回数の目標がある人は、その範囲の中の位置でそろえます（範囲が少なめの人は少なめのまま）。個人の下限・上限は外さず、必須違反は増やしません。要調整は増えることがあります。元に戻せます"
 internal const val GROUP_EQUALIZE_NONE = "グループ内の回数はこれ以上そろえられません（希望・固定・個人の上下限・必須違反の増加で入れ替えられません）"
+/** そろえる対象なし（選んだシフトに 2 人以上で比べるグループが無い）。[GROUP_EQUALIZE_NONE] の理由（希望・固定…）は当たらないので別の文。 */
+internal const val GROUP_EQUALIZE_NO_TARGET = "選んだシフトには、回数をそろえるグループ（2人以上が担当）がありません"
+/** そろえるだけの経路（組み直しを使えない端末）の計算の開始と、計算中にもう一度押したときの知らせ。 */
+internal const val GROUP_EQUALIZE_COMPUTING = "グループ内の回数をそろえています…"
+internal const val GROUP_EQUALIZE_BUSY = "グループ内の回数をそろえている途中です。終わるまでお待ちください"
 internal const val GROUP_EQUALIZE_STALE = "計算中に勤務表が変わったか作成が始まったので、回数はそろえませんでした。もう一度押してください"
 internal fun groupEqualizeDoneText(swaps: Int): String = "グループ内の回数をそろえました: 入れ替え ${swaps}件"
 internal const val GROUP_EQUALIZE_PICK_NOTE = "回数をそろえるシフトを選びます（複数選べます）。選んでいないシフトの回数は入れ替えで動くことがありますが、個人の下限・上限は守ります"
@@ -2258,10 +2263,17 @@ internal const val GROUP_EQUALIZE_RESOLVING = "回数をそろえて組み直し
 internal const val GROUP_EQUALIZE_RESOLVE_UNCHANGED = "回数をそろえて組み直しましたが、勤務表は変わりませんでした（そろえる入れ替えも、回数を保ったままの組み直しも見つかりませんでした）"
 internal const val GROUP_EQUALIZE_RESOLVE_STOPPED = "停止しました。そろえる前の勤務表に戻しています"
 internal const val GROUP_EQUALIZE_RESOLVE_FAILED = "回数をそろえて組み直せませんでした。そろえる前の勤務表に戻しています（詳しくは設定＞詳細設定＞ログ）"
-internal fun groupEqualizeResolveText(swaps: Int, eqTotal: Int, finalTotal: Int, resolved: Boolean): String = when {
-    swaps == 0 && !resolved -> GROUP_EQUALIZE_NONE
-    !resolved -> "グループ内の回数をそろえました: 入れ替え ${swaps}件（この端末では組み直しを使えません）"
-    else -> "回数をそろえて組み直しました: 入れ替え ${swaps}件・違反の合計 ${eqTotal}→${finalTotal}（元に戻せます）"
+/** 勤務表が変わったときの結果の文。[beforeTotal] は押す前の勤務表の違反の合計（そろえた直後ではない＝そろえる段で増えた分も見える）。
+ *  勤務表が変わらなかったときは [groupEqualizeUnchangedText]（入れ替え 0 件で組み直しなし、はそちらだけ）。 */
+internal fun groupEqualizeResolveText(swaps: Int, beforeTotal: Int, finalTotal: Int, resolved: Boolean): String =
+    if (!resolved) "グループ内の回数をそろえました: 入れ替え ${swaps}件（この端末では組み直しを使えません）"
+    else "回数をそろえて組み直しました: 入れ替え ${swaps}件・違反の合計 ${beforeTotal}→${finalTotal}（元に戻せます）"
+/** 勤務表が変わらなかったときの文。対象なし → 専用の文、組み直しを走らせていない（[resolved]＝false）→ そろえられない旨だけ、
+ *  組み直しまで走って変わらない → [GROUP_EQUALIZE_RESOLVE_UNCHANGED]（走らせていないのに「組み直しましたが」と言わない）。 */
+internal fun groupEqualizeUnchangedText(noTarget: Boolean, resolved: Boolean): String = when {
+    noTarget -> GROUP_EQUALIZE_NO_TARGET
+    !resolved -> GROUP_EQUALIZE_NONE
+    else -> GROUP_EQUALIZE_RESOLVE_UNCHANGED
 }
 internal fun needApplyButton(days: Int): String = "${days}日に適用する"
 

@@ -2747,13 +2747,17 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     fun equalizeGroupCounts(shifts: Set<Int>? = null, boost: Boolean = false) {
         val st = state ?: return
         if (optimizeInFlight()) { _ui.update { it.copy(message = busyEditMessage(), messageIsError = true) }; return }
-        // 計算中にもう一度押されたら新しく始めない（同じ盤面から計算が重なるだけ＝後の結果は古さの検査で捨てられる）。
-        if (equalizeJob?.isActive == true) return
+        // 計算中にもう一度押されたら新しく始めない（同じ盤面から計算が重なるだけ＝後の結果は古さの検査で捨てられる）。黙って捨てず知らせる。
+        if (equalizeJob?.isActive == true) { postOpNotice(GROUP_EQUALIZE_BUSY, undoable = false); return }
         val sched = currentSchedule ?: return
         val snap = sched.map { it.copyOf() }.toTypedArray()
+        postOpNotice(GROUP_EQUALIZE_COMPUTING, undoable = false)
         // 月全体の焼きなましで 1〜数秒かかるので画面を止めない。計算中に勤務表が変わったら当てない。
         equalizeJob = viewModelScope.launch {
-            val r = withContext(Dispatchers.Default) { com.magi.app.v6.GroupCountEqualizer.apply(st, snap, shifts, boost = boost) }
+            val r = withContext(Dispatchers.Default) {
+                val ctx = coroutineContext
+                com.magi.app.v6.GroupCountEqualizer.apply(st, snap, shifts, boost = boost) { !ctx.isActive }
+            }
             // 計算中（1〜数秒）に作成が始まっていたら当てない＝作成中の盤面をその場で書き換えない。
             if (optimizeInFlight() || state !== st || currentSchedule !== sched || !sched.indices.all { sched[it].contentEquals(snap[it]) }) {
                 postOpNotice(GROUP_EQUALIZE_STALE, undoable = false); return@launch
@@ -2763,7 +2767,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** ［そろえて組み直す］そろえたあと選んだシフトの各人の回数を固定して CP-SAT で解き直す（[GroupCountEqualizer.resolveKeepingCounts]）。
-     *  停止は [stop]（[job] の取り消し）で、止めたらそろえる前の盤面へ戻す。 */
+     *  停止は [stop]（[job] の取り消し）で、止めたらそろえる前の盤面へ戻す。対象なし・変化なし・停止・失敗は元に戻すの段を残さない。 */
     fun equalizeAndResolve(shifts: Set<Int>? = null, boost: Boolean = false) {
         val st0 = state ?: return
         val sched0 = currentSchedule ?: return
@@ -2772,8 +2776,15 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         val which = shifts?.sorted()?.joinToString("・") { st0.shifts.getOrNull(it)?.kigou ?: "$it" } ?: "全シフト"
         val ui0 = _ui.value; val result0 = resultSchedule
         pushUndo("回数をそろえて組み直す")
+        val undoSerial = undoStack.lastOrNull()?.serial
+        // 当てなかった・止めた・失敗したときは押す前へ戻す: 積んだ段を外し、pushUndo が外した表示（完了要約・直し方など）も戻す
+        //   （[rollbackBoardCommit]＝下書きづくりの停止・失敗と同じ）。いちばん上の段が自分のものでなければ段は触らず盤面だけ戻す。
+        fun revertToBefore() {
+            if (undoSerial != null && undoStack.lastOrNull()?.serial == undoSerial) rollbackBoardCommit(st0, sched0, result0, ui0)
+            else { currentSchedule = sched0; resultSchedule = result0; state = st0; autoSave() }
+        }
         _ui.update { it.copy(messageIsError = false, running = true, fixSuggestions = emptyList(), message = GROUP_EQUALIZE_RESOLVING) }
-        logOp("I", "回数をそろえて組み直す 開始（$which${if (boost) "・ブースト" else ""}・最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
+        logOp("I", "回数をそろえて組み直す 開始（$which${if (boost) "・ブースト" else ""}・そろえたあとの組み直しは最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
         val boardToken = beginBoardJob(MagiPhase.Equalizing, engineRun = true)
         beginFgRunGuard("回数をそろえて組み直す")
         startRunClock(System.currentTimeMillis())
@@ -2785,46 +2796,56 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     val ctx = coroutineContext
                     com.magi.app.v6.GroupCountEqualizer.apply(st0, sched0.copy2D(), shifts, boost = boost) { !ctx.isActive }
                 }
+                // そろえる対象なし（選んだシフトに 2 人以上で比べるグループが無い）＝組み直しに入らず、段も残さない。
+                if (eq.noTarget) {
+                    revertToBefore()
+                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = true, resolved = false)) }
+                    logOp("I", "回数をそろえて組み直す 完了（$which）: そろえる対象なし（組み直しなし）")
+                    terminalLogged = true
+                    return@launch
+                }
                 val threads = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 7)
                 val res = withContext(Dispatchers.Default) {
                     val ctx = coroutineContext
                     com.magi.app.v6.GroupCountEqualizer.resolveKeepingCounts(st0, eq.schedule, shifts, GROUP_EQUALIZE_RESOLVE_SEC, threads) { !ctx.isActive }
                 }
                 val finalSched = (res?.board ?: eq.schedule).copy2D()
+                val before0 = com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0))
                 // 何も変わらなかったら当てない＝「組み直しました X→X」と空の元に戻す段を残さない（積んだ段は外す）。
-                if (finalSched.contentDeepEquals(com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0)))) {
-                    rollbackBoardCommit(st0, sched0, result0, ui0)
-                    _ui.update { it.copy(messageIsError = false, running = false, message = GROUP_EQUALIZE_RESOLVE_UNCHANGED) }
+                if (finalSched.contentDeepEquals(before0)) {
+                    revertToBefore()
+                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = false, resolved = res != null)) }
                     logOp("I", "回数をそろえて組み直す 完了（$which）: 変化なし（" +
                         (if (res == null) "CP-SAT が使えない" else "採った部分 ${res.accepted}・${res.wallMs / 1000}秒") + "）")
                     terminalLogged = true
                     return@launch
                 }
-                val finalReport = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st0, finalSched) }
+                // 結果の文の「違反の合計 X→Y」の X は押す前の勤務表（旧: そろえた直後＝そろえる段で増えた分が消えていた）。
+                val (beforeReport, finalReport) = withContext(Dispatchers.Default) {
+                    UnifiedViolationChecker.check(st0, before0) to UnifiedViolationChecker.check(st0, finalSched)
+                }
                 currentSchedule = finalSched
                 resultSchedule = finalSched
                 state = st0.withSchedule(finalSched)
                 agentSkipBoardKey = boardKey(finalSched)
                 autoSave()
-                val eqTotal = res?.before?.total ?: finalReport.total
                 pushReport(state ?: st0, finalSched, finalReport, runLabel = "回数をそろえて組み直す") { it.copy(
                     messageIsError = false, running = false, hasResult = true,
                     relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false,
-                    message = groupEqualizeResolveText(eq.swaps, eqTotal, finalReport.total, res != null),
+                    message = groupEqualizeResolveText(eq.swaps, beforeReport.total, finalReport.total, res != null),
                 ) }
                 logOp("I", "回数をそろえて組み直す 完了（$which）: 入れ替え ${eq.swaps}件（グループ内の偏り ${eq.spreadBefore}→${eq.spreadAfter}）・" +
+                    "押す前の合計 ${beforeReport.total}・" +
                     (if (res == null) "CP-SAT が使えないため組み直しなし" else "組み直し 合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）") +
                     " 必須=${finalReport.hard}")
                 terminalLogged = true
             } catch (e: CancellationException) {
                 withContext(NonCancellable) {
-                    val kept = sched0.copy2D()
-                    currentSchedule = kept
-                    resultSchedule = kept
-                    state = st0.withSchedule(kept)
+                    // 押す前へ戻す（空の元に戻すの段を残さない・外した表示も戻す）。そのあと戻した盤面を数え直して表示をそろえる。
+                    revertToBefore()
                     runCatching {
-                        val rep = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st0, kept) }
-                        pushReport(state ?: st0, kept, rep, nonCancellable = true) { it.copy(messageIsError = false, running = false, message = GROUP_EQUALIZE_RESOLVE_STOPPED) }
+                        val rep = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st0, sched0) }
+                        pushReport(st0, sched0, rep, nonCancellable = true) { it.copy(messageIsError = false, running = false, message = GROUP_EQUALIZE_RESOLVE_STOPPED) }
                     }.onFailure { _ui.update { it.copy(running = false, messageIsError = false, message = GROUP_EQUALIZE_RESOLVE_STOPPED) } }
                     logOp("I", "回数をそろえて組み直す 停止: そろえる前の勤務表へ戻した")
                     terminalLogged = true
@@ -2834,8 +2855,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 logOp("W", "回数をそろえて組み直す 失敗: ${e.javaClass.simpleName}: ${e.message}")
                 terminalLogged = true
                 withContext(NonCancellable) {
-                    val kept = sched0.copy2D()
-                    currentSchedule = kept; resultSchedule = kept; state = st0.withSchedule(kept)
+                    revertToBefore()
                     _ui.update { it.copy(running = false, messageIsError = true, message = GROUP_EQUALIZE_RESOLVE_FAILED,
                         schedule = sched0.map { r -> r.toList() }) }
                 }
@@ -2849,7 +2869,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun applyGroupEqualize(st: MagiState, sched: Array<IntArray>, shifts: Set<Int>?, r: com.magi.app.v6.GroupCountEqualizer.Result) {
-        if (r.swaps == 0) { postOpNotice(GROUP_EQUALIZE_NONE, undoable = false); return }
+        if (r.swaps == 0) { postOpNotice(if (r.noTarget) GROUP_EQUALIZE_NO_TARGET else GROUP_EQUALIZE_NONE, undoable = false); return }
         pushUndo("グループ内の回数をそろえる")
         for (i in sched.indices) for (j in sched[i].indices) sched[i][j] = r.schedule[i][j]
         currentSchedule = sched

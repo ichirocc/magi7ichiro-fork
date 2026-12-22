@@ -59,6 +59,16 @@ class Review3707Test {
         assertEquals("2日を選んだシフト以外にする", extWishApplyButton(2))
         assertEquals("すべてのシフトをそろえる", groupEqualizeConfirmText(10, 10))
         assertEquals("選んだ 2種類をそろえる", groupEqualizeConfirmText(2, 10))
+        // 結果の文の左の数字は押す前の合計。入れ替え 0 件でも組み直しで変われば同じ形。
+        assertEquals("回数をそろえて組み直しました: 入れ替え 3件・違反の合計 12→9（元に戻せます）", groupEqualizeResolveText(3, 12, 9, resolved = true))
+        assertEquals("回数をそろえて組み直しました: 入れ替え 0件・違反の合計 12→9（元に戻せます）", groupEqualizeResolveText(0, 12, 9, resolved = true))
+        assertEquals("グループ内の回数をそろえました: 入れ替え 3件（この端末では組み直しを使えません）", groupEqualizeResolveText(3, 12, 9, resolved = false))
+        // 勤務表が変わらなかったとき: 対象なしは専用の文、組み直しを走らせていなければ「組み直しましたが」と言わない。
+        assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = true))
+        assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = false))
+        assertEquals(GROUP_EQUALIZE_NONE, groupEqualizeUnchangedText(noTarget = false, resolved = false))
+        assertEquals(GROUP_EQUALIZE_RESOLVE_UNCHANGED, groupEqualizeUnchangedText(noTarget = false, resolved = true))
+        assertTrue(!GROUP_EQUALIZE_NONE.contains("組み直し") && !GROUP_EQUALIZE_NO_TARGET.contains("組み直し"))
         assertEquals(null, extWishRemainText(listOf("休", "日", "夜"), emptySet()))
         assertEquals("この日に入れるのは 日 だけ（×のシフトは入りません）", extWishRemainText(listOf("休", "日", "夜"), setOf(0, 2)))
         assertEquals("すべて選ぶと、この日に入れるシフトがなくなります", extWishRemainText(listOf("休", "日"), setOf(0, 1)))
