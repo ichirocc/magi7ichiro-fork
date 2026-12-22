@@ -709,7 +709,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                             EditReturn.ANALYSIS -> tab = 3
                             else -> { tab = 1; ret.cell?.let { c -> editingCell = c; sheetMode = 0 } }
                         }
-                    }, modifier = Modifier.heightIn(min = 48.dp)) { Text(EDIT_RETURN_BUTTON) }
+                    }, modifier = Modifier.heightIn(min = 48.dp), contentColor = MaterialTheme.colorScheme.onSecondaryContainer) { Text(EDIT_RETURN_BUTTON) }
                 }
             }
         }
@@ -1698,7 +1698,7 @@ internal fun ProblemListPanel(count: String, rows: List<ProblemRow>, staffNames:
             LazyColumn(Modifier.weight(1f, fill = false), state = listState) {
                 itemsIndexed(rows.take(hardCount)) { idx, r ->
                     val (name, reason) = parts(r)
-                    ProblemItemRow(name, reason, if (r.wishOnly) WISH_ONLY_TAG else null, MagiAccent.orange, selected = idx == picked,
+                    ProblemItemRow(name, reason, if (r.wishOnly) WISH_ONLY_TAG else null, magiWarnColors().second, selected = idx == picked,
                         lead = { HardMark() }, trailing = { openButton(r) }) { onRow(idx, r) }
                 }
                 if (softCount > 0) item {

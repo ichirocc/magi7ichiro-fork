@@ -60,7 +60,7 @@ import androidx.compose.ui.semantics.contentDescription
 /**
  * MAGI 共通コンポーネント（docs/magi_design_system.md §4）。
  * Material3 を一次ソースとし、添付テイスト（角丸・余白・大数値・セグメント）を素直に表現する。
- * 指1本操作前提: タップ標的は最小 48dp、セグメントは最小 44dp 高。
+ * 指1本操作前提: タップ標的は最小 48dp、セグメントは最小 48dp 高。
  */
 
 /** §4.5 セグメントコントロール（外観モード / 制約レベル / カレンダー表示切替）。 */

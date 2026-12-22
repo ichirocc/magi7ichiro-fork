@@ -127,7 +127,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 本文・ラベル層は実機の「文字が小さい」指摘を受けて +1sp 底上げ済み（最小 tier=14sp）。そのとき見出し層は据え置き、
 のちリデザイン A段で `displaySmall` 34→40・`titleLarge` 20→22・`headlineMedium` 28 新設・`titleMedium` 17→18＝**この2層は同じ数字にならない**。
 数値を担う `displaySmall`・`headlineSmall` は等幅数字（`fontFeatureSettings = "tnum"`）。本文・ラベルの中の数値をそろえるときは `MagiTokens.kt` の `TextStyle.tabular()` を使う。
-大数値は `displaySmall`（40）を基準にし、特に強調する箇所のみ `fontSize=44.sp` をローカル指定。
+大数値は `displaySmall`（40）を使う。
 
 ---
 
@@ -175,7 +175,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiSegmentedControl(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier)
 ```
-- Material3 `SingleChoiceSegmentedButtonRow` を採用（自前描画より堅牢）。
+- `Surface` を並べた自前の描画（溝＝`surfaceVariant` のカプセル、各セグメントは `Surface(onClick)`）。
 - 選択中=白いピル（`surface`）＋`outline` 1dp の輪郭＋太字（リデザイン B段 手順15。淡い面だけでは溝と見分けられない）、各セグメント最小高 48dp。
 - 用途: 勤務表の 月/週/スタッフ別 切替、設定の実行モード、編集の制約レベル（標準/強い/弱い）。
 

@@ -65,7 +65,7 @@
 | 入出力 | 💾保存/CSV出力（ブラウザDL） | **OSファイルピッカー(SAF)**＋ログ出力 |
 
 ### Native のみ（Webに無い操作）
-ボトムシート選択編集・触覚・スワイプ・片手モード・テーマ4種・**背景最適化＋完了通知＋kill復帰バナー**・**月カレンダー**・**非色手がかり(HARD実線/SOFT破線)**・**covU原因診断**・**HF63配線**・**文字化け自動修復**・クイックアクションタイル・操作監査ログ。
+ボトムシート選択編集・触覚・スワイプ・片手モード・**背景最適化＋完了通知＋kill復帰バナー**・**月カレンダー**・**非色手がかり(HARD実線/SOFT破線)**・**covU原因診断**・**HF63配線**・**文字化け自動修復**・クイックアクションタイル・操作監査ログ。
 
 ### Web のみ（Native 未対応＝残課題）
 - 🟡 **ws6/ws7（結果/編集中）の明示分離** … 勤務表タブに「結果(読取)／編集中」モードの追加が候補。
@@ -464,7 +464,7 @@
 - **共通部品への置き換え（リデザイン 手順12a）**: 編集タブのエディタ 4 つ（`ConstraintEditor.kt`・`Ws1Editor.kt`・`NeedDayEditor.kt`・`WishEditor.kt`）の入れ物だけ替えた（文言・色・配線は不変）。カード見出し「必要人数設定」「日別の必要人数（例外）一覧」「希望シフト登録」と制約一覧の題は `MagiCardHeader`（`titleMedium`、読み上げでは見出し）。選択した日の下に出る 2 択（選択を解除＝`MagiOutlinedButton`／適用＝`MagiPrimaryButton`。必要人数・希望・拡張希望の 3 か所）と、数値の −／＋（`NumberStepper`、高さ 48dp のまま）は共通ボタン（capsule・横余白 20dp）。暦と「N日選択中」の間の区切り線はやめ、余白 16dp にした。暦の週の間の細い線、島の行の間の線（`Ws1Editor.kt`）、担当表の格子（文字サイズ直書き 4 件）、月の見出し（`MonthHeaderStatic`）、`MagiTextButton`、ダイアログの共通ボタンは従来のまま。`Ws1Editor.kt` は直呼びのボタン・カード見出しが無いので変更なし。
 - **共通部品への置き換え（リデザイン 手順12b）**: 残りのエディタと AI 入力（`StaffShiftMatrix.kt`・`AiInputViews.kt`・`AiImageViews.kt`）の入れ物だけ替えた（文言・色・配線は不変）。カード見出し「回数マトリクス（職員 × シフト：月に何回か）」は `MagiCardHeader`。色指定なしの外枠ボタン 11 か所（AI 入力・AI に聞く の入口、音声で入れる、読み取る／探す、聞き返しの「Nつで決める」「次へ」、思考誘導の「ほかの候補」と AI に選んでもらう、勤務表の画像を選ぶ）は `MagiOutlinedButton`（capsule・最小 48dp・横余白 20dp）。思考誘導の主ボタン（`FilledTonalButton`、56dp）と次の一手の題、ダイアログ内の `TextButton`、選択肢のチップ、回数マトリクスの格子、職員の一覧の行の間の線は従来のまま。`ShiftColorEditor.kt`・`StaffRangeEditor.kt`・`SkillGroupEditor.kt`・`StaffManageCard.kt` は直呼びのボタン・カード見出しが無いので変更なし、`AiInput.kt` は純 Kotlin なので対象外。
 - **目的**: 計算パラメータ・通知・外観・データ入出力を一括管理。**開発/上級向けは折りたたみで隔離**。**設定の操作は重複させない**（同一設定を複数カードに置かない）。
-- **主要オブジェクト**: 外観(`AppearanceCard`：自動/明/暗/UD・片手モード・かんたん/プロ)、**最適化設定(`SettingsCard`)＝並列ワーカー・時間予算・計算方式(おまかせ/高速/…、6 択は幅 390dp で折り返す＝3.657.0)・仕上げ最適化・バージョン表示**（閉じても続ける実行のボタンは「閉じてもつくり続ける」）、データ(`DataActionsCard`：JSON開く/保存・問題チェック・CSV取込/出力・コンポーネント別出力)。
+- **主要オブジェクト**: 外観(`AppearanceCard`：片手モード・かんたん/プロ)、**最適化設定(`SettingsCard`)＝並列ワーカー・時間予算・計算方式(おまかせ/高速/…、6 択は幅 390dp で折り返す＝3.657.0)・仕上げ最適化・バージョン表示**（閉じても続ける実行のボタンは「閉じてもつくり続ける」）、データ(`DataActionsCard`：JSON開く/保存・問題チェック・CSV取込/出力・コンポーネント別出力)。
 - **探索の強さ（最適化設定の末尾、3.615.0・2026-10-04 ユーザー決定）**: 旧来の探索スイッチ群（交換探索を粘り強く／公平化・適切回数の研磨をもう一歩広げる／回数の超過を数日がかりで減らす／禁止の並びの崩し範囲／期間の制約の一括見直しを速く試す／追加の見直しを省く／希望どうしの衝突で止める）を 2 択ボタン「ふつう／じっくり」1 つに置き換えた（計算方式と同じ Button/OutlinedButton の並び）。ふつう＝既定値のまま（従来と同じ出力）。じっくり＝`SearchStrength.apply` で `PolishGate.combineExhaustPairs`・`wideC3nBreakDays`・`countChainPolish`・`aptFairSoftTolerance` を ON。`C1JointLnsPolish.deltaChildEvalDefault` は常に ON、`wishConflictFloorMode`・`extraRefineRequirePostHardDrop` は常に OFF（フラグ自体は A/B 用にコードへ残す）。実行中は操作不可・保存しない。説明文は「じっくり: 時間いっぱい粘り、細かい違反をもう一歩減らします。結果が良くなるとは限りません。」
 - **期間の制約の入れ替えで、できた禁止の並びも直す（探索の強さの下、3.616.0・2026-10-04 ユーザー決定）**: `PolishGate.c1MoveARepair` の単独スイッチ（じっくりには含めない）。既定 OFF・保存しない・実行中は操作不可。説明文「試験中。測定では効果は確認できていません（既定はOFF）」。
 - **玉突きで直す（月全体）（探索の強さの下、3.617.0・2026-10-04 ユーザー指示、3.618.1 で 3 択に統合、3.656.0 で 4 択）**: しない／見込みのある所だけ／期間の制約から／すべての違反から のボタン 1 つ（`EjectionChainMode`→`PolishGate.ejectionPipelineFocus`（見込みのある所だけ＝`EjectionChainPipeline` の BOTH）／`c1EjectionChain`／`allFamilyEjectionChain`、`C1EjectionChainPolish`）。同じ後処理で重複実行しないので排他の 4 択（旧: 2 スイッチ＋「両方ONならこちらだけ」の注記、design-review 3.396.0 で形に置換）。既定「見込みのある所だけ」（3.656.0。旧既定「しない」）・保存しない・実行中は操作不可・幅 390dp では折り返す。説明文は `EJECTION_CHAIN_NOTE`。
@@ -574,7 +574,7 @@
 ### A.1 アプリシェルとナビゲーション
 - **構成**: 最上部 `MagiTopBar`（ロゴ＋状態チップ＝未読込／実行中(青)／配布可(緑)／要確認(黄)。リデザイン A段 手順3: 影なし・地は background、ロゴは文字だけ、画面名は本文の先頭の `MagiScreenTitle`＝headlineMedium に移し、上部バーは薄い帯のときだけ画面名を出す。タブ切替は本文の 150ms フェードイン）（2026-10-27: 下へ送るとロゴと自動作成の状態の行を隠した薄い帯に縮む＝下部タブの縮みと同じ合図・読み上げ中は縮めない。下から出るシートは半分で開き、上端のつまみのタップで全体⇄半分＝`MagiSheetGrabber`）（同日: ホームに「日ごとのようす」＝問題のある日だけの印・押すとその日へ、作成中は経過の輪、配布前の確認は丸い印で要対応を上＝iOS の天気・時計・リマインダー）、本文、最下部に **コマンドバー** `BottomCommandBar`（主操作「最適化する」＋控えめな補助1つ。**実行中は「■ やめる」(赤)** に差し替え）と **5タブ** `MagiBottomNav`（**ホーム / 勤務表 / 編集 / 分析 / 設定** ＝ tab 0..4）。
 - **画面間で共有する状態（`rememberSaveable`）**: `tab`(0–4)、`proMode`(false=かんたん/true=プロ。外観と分析で共有)、`editScope`(0=今月の調整/1=シフト希望/2=基本マスター)、勤務表内 `gridMode`(0=7日/1=カレンダー/2=1ヶ月。proMode時は2が既定)。
-- **テーマ**: `themeMode`=自動/明/暗/UD。`oneHand`(片手モード)で内容を下方寄せ。タップ最小48dp。
+- **テーマ**: 配色は明 1 つ（選ぶ UI は無い、`docs/DESIGN.md` §3.1）。`oneHand`(片手モード)で内容を下方寄せ。タップ最小48dp。
 
 ### A.2 データモデル（＝JSON入出力スキーマ）
 ドメイン状態 `MagiState`（`model/MagiState.kt`）がそのままJSONへ往復（未対応キーは `extras` に保持しロスレス）。
@@ -616,14 +616,14 @@
 **キー規約（重要）**: セル＝`"i,j"`（i=職員index, j=日index, 0始まり）／回数＝`"i,k"`（k=シフトindex）／被覆＝`"k,j"`。`schedule[i][j]` のシフトidx `<0` は未割当（公休）。希望バッジは `wishes["i,j"]` と `schedule[i][j]` の一致で 反映済(緑)/未反映(桃) を判定（§03）。
 
 ### A.3 デザイントークン（具体値・インライン）
-完全版と派生は `magi_design_system.md`。本節だけでも組めるよう主要値を再掲。色は Material3 ColorScheme（システム文字サイズ・ダーク/UDに追従）。
+完全版と派生は `magi_design_system.md`。本節だけでも組めるよう主要値を再掲。色は Material3 ColorScheme（システム文字サイズに追従。配色は明 1 つで端末の暗い設定には追従しない）。
 - **意味色（ライト、MAGI "Ward"＝ディープティール種色）**: background `#F4F7F7`／surface `#FFFFFF`／surfaceVariant `#E8EEEC`／outline `#6F7977`／onSurface `#171D1C`／onSurfaceVariant `#4A5553`／**primary（CTA・実行中＝ディープティール）`#0E6E63`**／**tertiary（成功・配布可＝リーフグリーン）`#2F6B3F`**／**error（重大違反＝濃赤）`#B3261E`**。
 - **意味色（ダーク）**: background `#0E1514`／surface `#161D1B`／primary `#86D6C9`／tertiary `#A3D397`／error `#FFB4AB`。暗は定義のみ・未配線。旧 UD 配色は 2026-12-22 に廃止（B段の明 1 つ、値は `docs/DESIGN.md` §3.1）。
-- **アクセント／シフト既定色（MagiAccent、3.89.0のWard調和後の値）**: blue `#3B6FD4`(実行中/早番)／green `#2E9E62`(成功/日勤)／orange `#E08A1E`(警告/夜勤)／purple `#8A5CD1`(遅番/個人属性)／**pink `#D24D89`(希望・未反映バッジ)**／red `#D23B34`(重大違反/NG制約)／gray `#8A979B`(休み/無効)。シフト色は未設定時この既定、`shiftColors[kigou]→"#rrggbb"` で上書き可。
-  違反の基準色（必須/要調整）はこれらと別系統の既定を持つ：必須違反 `#B71C1C`（深紅）／要調整 `#F59E0B`（アンバー）。色覚多様性(CUD)配慮で明度差を最大化した組合せ（3.543.0）。ColorPickerDialog はシフト色（41色＝背景色系(中立グレー6色、公休)＋早番/日勤/時短パート/遅番/夜勤の5段階グラデーション30色＋事由別「特別枠」5区分)と違反色（30色、必須違反・要調整・族別20種の専用パレット）を別パレットで持つ（3.544.0、背景色系の分離は3.546.0）。いずれも P型/D型二色覚シミュレーション後の最小距離を検証・調整（`tools/palette_shift_families_cud.py`／`tools/palette_bg_family_cud.py`／`tools/palette_violation_cud.py`）。
+- **アクセント／シフト既定色（MagiAccent、3.89.0のWard調和後の値）**: blue `#3B6FD4`(実行中/早番)／green `#2E9E62`(成功/日勤)／orange `#B86E00`(警告/夜勤)／purple `#8A5CD1`(遅番/個人属性)／**pink `#D24D89`(希望・未反映バッジ)**／red `#D23B34`(重大違反/NG制約)／gray `#8A979B`(休み/無効)。シフト色は未設定時この既定、`shiftColors[kigou]→"#rrggbb"` で上書き可。
+  違反の基準色（必須/要調整）はこれらと別系統の既定を持つ：必須違反 `#B71C1C`（深紅）／要調整 `#B86E00`（`SOFT_VIO_DEFAULT_HEX`）。色覚多様性(CUD)配慮で明度差を最大化した組合せ（3.543.0）。ColorPickerDialog はシフト色（41色＝背景色系(中立グレー6色、公休)＋早番/日勤/時短パート/遅番/夜勤の5段階グラデーション30色＋事由別「特別枠」5区分)と違反色（30色、必須違反・要調整・族別20種の専用パレット）を別パレットで持つ（3.544.0、背景色系の分離は3.546.0）。いずれも P型/D型二色覚シミュレーション後の最小距離を検証・調整（`tools/palette_shift_families_cud.py`／`tools/palette_bg_family_cud.py`／`tools/palette_violation_cud.py`）。
 - **角丸(dp)**: extraSmall10／small10／**medium26＝カード**／large18／extraLarge28＝シート／チップ・札＝カプセル（`MagiCorners.capsule`）。
 - **余白(dp・4グリッド)**: xs4／sm8／md12／**lg16＝カード内標準**／xl20／**section20＝カード間**／**screenH16＝画面左右**。
-- **タイポ(sp)**: headlineMedium 28Bold(画面名)／headlineSmall 24Bold(画面タイトル・主数値)／titleLarge 22SemiBold(節・ダイアログの題)／**titleMedium 18SemiBold(カード見出し)**／bodyLarge16・Medium15・Small13／labelLarge15・Medium13／**大数値 displaySmall 40(等幅数字)**(特に強調は `fontSize=44.sp`)。
+- **タイポ(sp)**: headlineMedium 28Bold(画面名)／headlineSmall 24Bold(画面タイトル・主数値)／titleLarge 22SemiBold(節・ダイアログの題)／**titleMedium 18SemiBold(カード見出し)**／bodyLarge17・Medium16・Small14／labelLarge16・Medium14・Small14／**大数値 displaySmall 40(等幅数字)**。
 - **寸法**: タップ最小**48dp**・リスト行**56dp**・シフトタイル**56dp**・カレンダー日セル**64dp**。主操作は下部固定・横スクロール禁止・色＋形の二重符号化。
 - **共通部品API**: `MagiSegmentedControl`／`MagiTagChip`／`MagiListRow`／`CollapsibleSection`／`SectionNote`／**`DialogHeader`＋3ダイアログボタン（§4.14：確定=右/取消=左/危険⚠・48dp）**（詳細は design_system §4）。
 

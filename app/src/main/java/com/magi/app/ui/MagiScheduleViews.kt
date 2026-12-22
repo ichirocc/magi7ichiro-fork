@@ -303,7 +303,8 @@ private fun BucketChip(key: String, label: String, n: Int, on: Boolean, onToggle
         onClick = { onToggle(key) },
         label = { Text("$label $n", style = MaterialTheme.typography.titleSmall, fontWeight = if (zero) FontWeight.Normal else null) },
         colors = if (zero) FilterChipDefaults.filterChipColors(selectedContainerColor = cs.surfaceVariant) else FilterChipDefaults.filterChipColors(),
-        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, borderColor = cs.outline),   // 0 件でも押せる部品＝輪郭は outline（0 件は文字の太さで見分ける）
+        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = on, borderColor = cs.outline,   // 0 件でも押せる部品＝輪郭は outline（0 件は文字の太さで見分ける）
+            selectedBorderColor = cs.primary, selectedBorderWidth = 2.dp),   // 選択を淡い面だけで示さない＝MagiFilterChip と同じ primary 2dp
     )
 }
 
@@ -1654,7 +1655,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
             if (covMarks.isNotEmpty()) {
                 val under = covMarks.first().under
                 Text(coverageHeaderLabel(ui, covMarks), fontSize = headFontSize, maxLines = 1, overflow = TextOverflow.Clip,
-                    color = if (under) cs.error else ensureReadable(headerTint ?: cs.surface, vioSoftColor), fontWeight = FontWeight.Bold)
+                    color = if (under) cs.error else ensureReadable(headerTint ?: headerBg, vioSoftColor), fontWeight = FontWeight.Bold)
             }
             // [色覚配慮/3.543.0] 必須=実線・要調整=破線でセル枠(violationBorder)と同じ形状符号化を
             //   下線にも適用（旧: 色だけの違い＝DESIGN.md §2原則4の唯一の未対応箇所だった）。
@@ -1897,7 +1898,7 @@ private fun StaffCountDialog(title: String, sheet: StaffCountSheet, onDismiss: (
                                 modifier = Modifier.weight(1f).padding(vertical = MagiSpacing.xs))
                             if (picked != null && c.shiftIdx >= 0) {
                                 if (pick == c.shiftIdx) Text("選択中", color = fg, style = MaterialTheme.typography.labelMedium)
-                                else MagiTextButton(onClick = { pick = c.shiftIdx }, modifier = Modifier.heightIn(min = 48.dp)) { Text("見る") }
+                                else MagiTextButton(onClick = { pick = c.shiftIdx }, modifier = Modifier.heightIn(min = 48.dp), contentColor = fg) { Text("見る") }
                             }
                         }
                     }
@@ -2141,7 +2142,7 @@ internal fun FixSearchPanel(
                                 changes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer) }
                                 // [3.712.0] 日ごとの人数と回数の影響は確認の画面が言う＝案のカードでは「詳しく」の中だけ。
                                 var more by remember(s) { mutableStateOf(false) }
-                                MagiTextButton(onClick = { more = !more }, modifier = Modifier.heightIn(min = 48.dp)) { DisclosureText(DIAG_DETAILS_LABEL, more) }
+                                MagiTextButton(onClick = { more = !more }, modifier = Modifier.heightIn(min = 48.dp), contentColor = cs.onSecondaryContainer) { DisclosureText(DIAG_DETAILS_LABEL, more) }
                                 // 見ている日のほかの勤務と、別の日へ移る影響を分ける（必要・適正は設定の値で言う）。
                                 val (sameDay, otherDays) = remember(s, ui.schedule, cv) {
                                     headcountImpact(ui.schedule, s.ops, ui.shiftSymbols, ui.startDate, cv?.let { c -> c::needCellLimits }, target?.day?.let { target.shift to it })
@@ -2300,9 +2301,9 @@ private fun AppliedBanner(ui: UiState, cv: ConditionsView?, a: AppliedFix, targe
             // 失敗している間だけ塗り（帯の中の主はこれ 1 つ）。
             if (ui.saveState == SaveState.Failed) MagiPrimaryButton(onClick = onRetrySave) { Text(SAVE_RETRY_BUTTON) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (nextLabel != null) MagiTextButton(onClick = { if (sameRemains) folded = true else onTour?.invoke() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(nextLabel) }
-                MagiTextButton(onClick = { showChanges = !showChanges }, modifier = Modifier.heightIn(min = 48.dp)) { DisclosureText("今回の変更内容", showChanges) }
-                if (ui.canUndo) MagiTextButton(onClick = { onUndo() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("今回の変更を元に戻す") }
+                if (nextLabel != null) MagiTextButton(onClick = { if (sameRemains) folded = true else onTour?.invoke() }, modifier = Modifier.heightIn(min = 48.dp), contentColor = cs.onTertiaryContainer) { Text(nextLabel) }
+                MagiTextButton(onClick = { showChanges = !showChanges }, modifier = Modifier.heightIn(min = 48.dp), contentColor = cs.onTertiaryContainer) { DisclosureText("今回の変更内容", showChanges) }
+                if (ui.canUndo) MagiTextButton(onClick = { onUndo() }, modifier = Modifier.heightIn(min = 48.dp), contentColor = cs.onTertiaryContainer) { Text("今回の変更を元に戻す") }
             }
         }
     }

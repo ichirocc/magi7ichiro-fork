@@ -224,7 +224,7 @@ private fun Swatch(hex: String, sizeDp: androidx.compose.ui.unit.Dp) {
         Modifier
             .size(sizeDp)
             .background(hexToColor(hex), MaterialTheme.shapes.small)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), MaterialTheme.shapes.small),
+            .border(1.dp, MaterialTheme.colorScheme.outline, MaterialTheme.shapes.small)   // 淡い色の見本は枠だけが形を示す＝outline そのまま（白地 4.49:1）,
     )
 }
 

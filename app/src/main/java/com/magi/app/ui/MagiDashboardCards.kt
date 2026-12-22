@@ -691,6 +691,7 @@ internal class OpNextPlan(
 @Composable
 private fun HomeNextList(items: List<HomeNextItem>, total: Int, fg: Color, onOpen: (Int) -> Unit, onOpenAll: () -> Unit) {
     val cs = MaterialTheme.colorScheme
+    val warnTagFg = magiWarnColors().second   // 札「希望のまま」は文字だけで意味を伝える＝4.5:1 が要る（MagiAccent.orange は白地 3.99:1）
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(HOME_NEXT_HEADING, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = fg, modifier = Modifier.semantics { heading() })
@@ -699,7 +700,7 @@ private fun HomeNextList(items: List<HomeNextItem>, total: Int, fg: Color, onOpe
         Surface(color = cs.surface, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
             Column {
                 items.forEach { it ->
-                    val tagColor = when (it.tag) { NEXT_TAG_FIXABLE -> cs.primary; WISH_ONLY_TAG -> MagiAccent.orange; else -> cs.onSurfaceVariant }
+                    val tagColor = when (it.tag) { NEXT_TAG_FIXABLE -> cs.primary; WISH_ONLY_TAG -> warnTagFg; else -> cs.onSurfaceVariant }
                     ProblemItemRow(it.name, it.reason, it.tag, tagColor, lead = {
                         Box(Modifier.size(32.dp).background(cs.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
                             Text("${it.rank}", style = MaterialTheme.typography.labelLarge, color = cs.onPrimaryContainer, fontWeight = FontWeight.Bold)
@@ -1442,11 +1443,11 @@ internal fun PinFixedImpactCard(
                                 //   0 でクランプされて無操作になる（押しても何も起きないボタンだった）。
                                 //   下げられるときだけ出す。
                                 if (t.pinnedCount > 0) {
-                                    MagiTextButton(onClick = { onRelax(t.staff, t.shift, -1, 0) }, enabled = !ui.running) {
+                                    MagiTextButton(onClick = { onRelax(t.staff, t.shift, -1, 0) }, enabled = !ui.running, contentColor = cs.onSecondaryContainer) {
                                         Text("下限を1下げる（${t.pinnedCount - 1}〜${t.pinnedCount}）")
                                     }
                                 }
-                                MagiTextButton(onClick = { onRelax(t.staff, t.shift, 0, 1) }, enabled = !ui.running) {
+                                MagiTextButton(onClick = { onRelax(t.staff, t.shift, 0, 1) }, enabled = !ui.running, contentColor = cs.onSecondaryContainer) {
                                     Text("上限を1上げる（${t.pinnedCount}〜${t.pinnedCount + 1}）")
                                 }
                             }
@@ -1876,21 +1877,17 @@ internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // [リデザイン 手順8] 数値ヒーロー: 件数の一文（「必須3件 · 要調整12件」）は「必須」の側の数字だけ displaySmall（40・等幅）で描く。
-            //   文字列は 1 つのまま（文言・読み上げ・折り返しは不変）。地の文は従来の bodyLarge・SemiBold。件数でない一文は従来どおり。
+            //   文字列は 1 つのまま（文言・読み上げは不変）。地の文は従来の bodyLarge・SemiBold。件数でない一文は従来どおり。
+            //   段落は bodyLarge で行高だけ未指定＝数字のある行だけ高くなり、折り返した 2 行目は 17sp の字なり（段落を displaySmall にすると全行が 46sp になった）。
             val heroDigits = remember(summary.sentence) { analysisHeroDigits(summary.sentence) }
             if (heroDigits.isEmpty()) Text(summary.sentence, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
             else {
-                val plain = MaterialTheme.typography.bodyLarge
-                val small = SpanStyle(fontSize = plain.fontSize, fontWeight = FontWeight.SemiBold, letterSpacing = plain.letterSpacing)
+                val hero = MaterialTheme.typography.displaySmall
+                val big = SpanStyle(fontSize = hero.fontSize, fontWeight = hero.fontWeight, fontFeatureSettings = hero.fontFeatureSettings)
                 Text(buildAnnotatedString {
                     append(summary.sentence)
-                    var pos = 0
-                    heroDigits.forEach { r ->
-                        if (r.first > pos) addStyle(small, pos, r.first)
-                        pos = r.last + 1
-                    }
-                    if (pos < summary.sentence.length) addStyle(small, pos, summary.sentence.length)
-                }, style = MaterialTheme.typography.displaySmall)
+                    heroDigits.forEach { r -> addStyle(big, r.first, r.last + 1) }
+                }, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, lineHeight = androidx.compose.ui.unit.TextUnit.Unspecified))
             }
             summary.points.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
 
@@ -1988,7 +1985,7 @@ internal fun AnalysisCauseCard(
                         Column(Modifier.padding(8.dp)) {
                             Text("${row.label} ${row.count}件", style = MaterialTheme.typography.bodyMedium, color = warnFg, fontWeight = FontWeight.SemiBold)
                             if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.labelMedium, color = warnFg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            MagiTextButton(onClick = { onGoEdit(row.kind) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(issueSettingsLabel(row.kind)) }
+                            MagiTextButton(onClick = { onGoEdit(row.kind) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), contentColor = warnFg) { Text(issueSettingsLabel(row.kind)) }
                         }
                     }
                 }
