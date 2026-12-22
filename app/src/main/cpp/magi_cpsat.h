@@ -923,6 +923,16 @@ inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& i
         if (seconds < 0.2 || stopped()) return sat::CpSolverStatus::UNKNOWN;
         Model m(p, hw);
         m.build(hint, o);
+        // 回数固定（lo==hi）は入力より目標から離さない（Kotlin exactPinRegression で弾かれないため。組の解き直しと同じ縛り）。
+        for (int i = 0; i < p.S; i++) for (int k = 0; k < p.K; k++) {
+            const int lo = p.rangeLo[(size_t)i * p.K + k];
+            if (lo != p.rangeHi[(size_t)i * p.K + k]) continue;
+            int n0 = 0;
+            for (int j = 0; j < p.T; j++) n0 += input[(size_t)i * p.T + j] == k;
+            const int w = std::abs(n0 - lo);
+            m.cp().AddLessOrEqual(m.countOf(i, k), lo + w);
+            m.cp().AddGreaterOrEqual(m.countOf(i, k), lo - w);
+        }
         shape(m);
         sat::Model env;
         env.Add(sat::NewSatParameters(params(o, seconds)));

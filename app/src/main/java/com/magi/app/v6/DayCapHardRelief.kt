@@ -74,7 +74,8 @@ object DayCapHardRelief {
             val r = out ?: return none
             if (r.size != 4 + p.S * p.T || r[0] < 0) return none
             val cand = NativeEval.unflatten(r.copyOfRange(4, r.size), p.S, p.T)
-            if (!p.holdsManualPins(cand) || !p.keepsWishPins(schedule, cand) || !p.keepsExtWishBan(schedule, cand)) return none
+            if (!p.holdsManualPins(cand) || !p.keepsWishPins(schedule, cand) || !p.keepsExtWishBan(schedule, cand) ||
+                exactPinRegression(p, schedule, cand)) return none
             val rep = UnifiedViolationChecker.check(state, cand)
             if (rep.hard >= report.hard) return none
             val placed = ArrayList<Triple<Int, Int, Int>>()

@@ -50,6 +50,15 @@ int main(int argc, char** argv) {
         if (k != board[c]) { changed++; if (p.capBanned(i, j, k)) placed++; if (wishLockedN(p, i, j)) wishBroken++; }
         if (p.extWishBanned(i, j, k) && k != board[c]) extHit++;
     }
+    int pinWorse = 0;   // 回数固定（lo==hi）の後退（Kotlin exactPinRegression と同じ見方）
+    for (int i = 0; i < p.S; i++) for (int k = 0; k < p.K; k++) {
+        const int lo = p.rangeLo[(size_t)i * p.K + k], hi = p.rangeHi[(size_t)i * p.K + k];
+        if (lo != hi) continue;
+        int n0 = 0, n1 = 0;
+        for (int j = 0; j < p.T; j++) { n0 += board[(size_t)i * p.T + j] == k; n1 += r.board[(size_t)i * p.T + j] == k; }
+        if (std::abs(n1 - lo) > std::abs(n0 - lo)) pinWorse++;
+    }
+    printf("回数固定の後退 %d\n", pinWorse);
     printf("RELIEF %.1fs workers=%d | hard %lld -> %lld (model %lld proven=%d) | weighted(fair 込み) %lld -> %lld | 上限0に置いた %d (model %lld) 変更 %d (④の前 %lld) | 拡張希望 %d 希望固定 %d\n",
            r.wallSeconds, workers, h0, h1, r.hard, (int)r.hardProven, w0, w1, placed, r.capPlaced, changed, r.moved, extHit, wishBroken);
     return (h1 == r.hard && h1 < h0 && extHit == 0 && wishBroken == 0) ? 0 : 1;
