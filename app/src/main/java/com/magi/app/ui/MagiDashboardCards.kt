@@ -36,7 +36,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -482,7 +481,7 @@ internal fun ConsultCard(ui: UiState, onOpenCell: (Int, Int) -> Unit, onRemove: 
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val heldN = ui.consults.count { it.held }
-            Text("相談中（${ui.consults.size - heldN}件）" + (if (heldN > 0) "・保留（${heldN}件）" else ""), style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader("相談中（${ui.consults.size - heldN}件）" + (if (heldN > 0) "・保留（${heldN}件）" else ""))
             Text("関係者に確かめてから決める項目です。確認できたら「済」を押してください（アプリを閉じると消えます）。",
                 style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             ui.consults.forEach { c ->
@@ -943,7 +942,16 @@ internal fun OperatorNextActionCard(
                 // [3.483.0 H-2] 必須0のときは残りの単位を調整件数へ。
                 HomeSection.SATISFACTION -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val remainingLabel = homeRemainingLabel(ui.bestHard, shortDays, ui.breakdown, ui.hardWishConflict)
-                    Text("でき具合：${ui.satisfaction}%（${remainingLabel}）", style = body, color = plan.fg, fontWeight = FontWeight.Bold)
+                    // [リデザイン 手順7] 数値ヒーロー: 同じ 1 文を「1 語・大きい数字（displaySmall）・小さい単位」に分けて描く（文言・数値は不変）。
+                    //   読み上げは分けずに元の 1 文のまま。残りの括弧は次の行（文字拡大でも数字が折り返さない）。
+                    Column(Modifier.clearAndSetSemantics { contentDescription = "でき具合：${ui.satisfaction}%（${remainingLabel}）" }) {
+                        Row {
+                            Text("でき具合：", style = body, color = plan.fg, fontWeight = FontWeight.Bold, modifier = Modifier.alignByBaseline())
+                            Text("${ui.satisfaction}", style = MaterialTheme.typography.displaySmall, color = plan.fg, maxLines = 1, modifier = Modifier.alignByBaseline())
+                            Text("%", style = MaterialTheme.typography.titleMedium, color = plan.fg, modifier = Modifier.alignByBaseline())
+                        }
+                        Text("（${remainingLabel}）", style = body, color = plan.fg, fontWeight = FontWeight.Bold)
+                    }
                     LinearProgressIndicator(
                         progress = { ui.satisfaction.coerceIn(0, 100) / 100f },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 8.dp),
@@ -1024,7 +1032,7 @@ internal fun CopilotCard(
                 Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("💡 $it", color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
-                        OutlinedButton(onClick = onGoEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text("編集タブで見直す") }
+                        MagiOutlinedButton(onClick = onGoEdit) { Text("編集タブで見直す") }
                     }
                 }
             }
@@ -1133,10 +1141,10 @@ internal fun CoverageDiagnosisCard(ui: UiState, onCancelWish: (Int, Int) -> Unit
                                 color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodySmall)
                             // [3.492.0] 「希望固定N人」の中身を名指しし、その場で希望を取り消せる（データ修正の導線）。
                             for (i in s.pinnedStaff) {
-                                OutlinedButton(
+                                MagiOutlinedButton(
                                     onClick = { onCancelWish(i, s.dayIndex) },
                                     enabled = !ui.running,
-                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                 ) { Text("${ui.staffNames.getOrNull(i) ?: "#$i"}さんの希望（${s.shiftSymbol}）を外す", color = cs.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                             }
                         }
@@ -1246,7 +1254,7 @@ internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Uni
                 .toList()
                 .sortedByDescending { it.second.size }
             if (walls.isNotEmpty()) {
-                HorizontalDivider()
+                Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
                 Text("崩せない原因の並び", style = MaterialTheme.typography.titleSmall)
                 Text("この並びを禁止するかぎり、必須違反は残ります。ルールを外すとすぐ再チェックします（元に戻せます）。",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
@@ -1419,7 +1427,7 @@ internal fun PinFixedImpactCard(
             //   幅は決め打ちせず下限側・上限側を別々に選ばせる（実測で ±1 と ±3 の優劣が逆転したため）。
             //   押すと設定が変わるので「元に戻す」で戻せることを添える。
             if (ui.pinTargets.isNotEmpty()) {
-                HorizontalDivider()
+                Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
                 Text("止めていた回数固定", style = MaterialTheme.typography.titleSmall)
                 val shown = if (showAll) ui.pinTargets else ui.pinTargets.take(5)
                 for (t in shown) {
@@ -1512,7 +1520,7 @@ internal fun SettingIssuesCard(
                             Text(s.problem, color = warnFg, style = MaterialTheme.typography.bodySmall)
                             Text("→ ${s.fix}", color = warnFg, style = MaterialTheme.typography.bodyMedium)
                             if (s.actionLabel.isNotEmpty()) {
-                                OutlinedButton(onClick = { onFix(s) }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) {
+                                MagiOutlinedButton(onClick = { onFix(s) }, modifier = Modifier.align(Alignment.End)) {
                                     Text(s.actionLabel)
                                 }
                             }
@@ -1521,7 +1529,7 @@ internal fun SettingIssuesCard(
                 }
                 if (shown.size < issues.size) SettingIssuesShowAll(issues.size - shown.size) { showAll = true }
             }
-            OutlinedButton(onClick = { onGoEdit(issues.firstOrNull()?.kind) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("設定・希望を編集する") }
+            MagiOutlinedButton(onClick = { onGoEdit(issues.firstOrNull()?.kind) }) { Text("設定・希望を編集する") }
         }
     }
     if (confirmClear && wishClearCount > 0) {
@@ -2336,7 +2344,7 @@ internal fun AgentCard(ui: UiState, relaxFound: Boolean, onUndo: () -> Unit, bar
                 return@Column
             }
             rec ?: return@Column
-            Text(head ?: return@Column, style = MaterialTheme.typography.titleMedium)
+            MagiCardHeader(head ?: return@Column)
             // 判断待ちは数だけ（承認のボタンはそれぞれのカードに 1 つ＝同じボタンを 2 か所に置かない）。
             pending?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
