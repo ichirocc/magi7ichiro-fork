@@ -616,7 +616,7 @@
   違反の基準色（必須/要調整）はこれらと別系統の既定を持つ：必須違反 `#B71C1C`（深紅）／要調整 `#F59E0B`（アンバー）。色覚多様性(CUD)配慮で明度差を最大化した組合せ（3.543.0）。ColorPickerDialog はシフト色（41色＝背景色系(中立グレー6色、公休)＋早番/日勤/時短パート/遅番/夜勤の5段階グラデーション30色＋事由別「特別枠」5区分)と違反色（30色、必須違反・要調整・族別20種の専用パレット）を別パレットで持つ（3.544.0、背景色系の分離は3.546.0）。いずれも P型/D型二色覚シミュレーション後の最小距離を検証・調整（`tools/palette_shift_families_cud.py`／`tools/palette_bg_family_cud.py`／`tools/palette_violation_cud.py`）。
 - **角丸(dp)**: extraSmall12／small16／**medium20＝カード**／**large24＝タイル**／extraLarge28／チップ・ピル＝円形。
 - **余白(dp・4グリッド)**: xs4／sm8／md12／**lg16＝カード内標準**／xl20／**section20＝カード間**／**screenH16＝画面左右**。
-- **タイポ(sp)**: headlineSmall 24Bold(画面タイトル)／titleLarge 20SemiBold(節)／**titleMedium 17SemiBold(カード見出し)**／bodyLarge16・Medium15・Small13／labelLarge15・Medium13／**大数値 displaySmall 34**(特に強調は `fontSize=44.sp`)。
+- **タイポ(sp)**: headlineMedium 28Bold(画面名)／headlineSmall 24Bold(画面タイトル・主数値)／titleLarge 22SemiBold(節・ダイアログの題)／**titleMedium 17SemiBold(カード見出し)**／bodyLarge16・Medium15・Small13／labelLarge15・Medium13／**大数値 displaySmall 40(等幅数字)**(特に強調は `fontSize=44.sp`)。
 - **寸法**: タップ最小**48dp**・リスト行**56dp**・シフトタイル**56dp**・カレンダー日セル**64dp**。主操作は下部固定・横スクロール禁止・色＋形の二重符号化。
 - **共通部品API**: `MagiSegmentedControl`／`MagiTagChip`／`MagiListRow`／`CollapsibleSection`／`SectionNote`／**`DialogHeader`＋3ダイアログボタン（§4.14：確定=右/取消=左/危険⚠・48dp）**（詳細は design_system §4）。
 

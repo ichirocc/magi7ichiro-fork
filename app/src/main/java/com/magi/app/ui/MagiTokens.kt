@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -95,6 +96,12 @@ object MagiMarks {
     /** [3.651.0] 拡張希望の×（セル上端の中央）。線で描く枠の一辺＝上端の帯（3〜12dp）に収まり、記号（中央 15dp）に接しない。 */
     val extCross: Dp = 9.dp
 }
+
+/**
+ * 本文・ラベルの中の数値を等幅数字（tnum）にする。桁が変わっても幅が揺れない＝縦に並ぶ数がそろう。
+ * displaySmall・headlineSmall は Typography 側で既に等幅（MainActivity）。それ以外の役で数値を並べるときに使う。
+ */
+fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 /** 1 行の操作の札（状態の札・絞り込み・選ぶ札・切替）の形。角の寸法は [CornerMetrics]。 */
 object MagiCorners {

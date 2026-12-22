@@ -176,13 +176,16 @@ internal fun MagiTheme(mode: Int = 0, content: @Composable () -> Unit) {
     )
     // 見出し大・本文静か・数値最大（添付テイスト）。spはシステム文字サイズ設定に追従。
     val t = Typography(
-        displaySmall = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Bold, lineHeight = 40.sp),
-        headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp),
-        titleLarge = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, lineHeight = 26.sp),
+        // [リデザイン A段] 数値ヒーロー=displaySmall 40・画面名=headlineMedium 28（新設）・ダイアログ/シートの題=titleLarge 22。
+        //   数値を担う 2 役（displaySmall・headlineSmall）は等幅数字（tnum）＝桁が変わっても幅が揺れない。
+        displaySmall = TextStyle(fontSize = 40.sp, fontWeight = FontWeight.Bold, lineHeight = 46.sp, fontFeatureSettings = "tnum"),
+        headlineMedium = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.Bold, lineHeight = 34.sp),
+        headlineSmall = TextStyle(fontSize = 24.sp, fontWeight = FontWeight.Bold, lineHeight = 30.sp, fontFeatureSettings = "tnum"),
+        titleLarge = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.SemiBold, lineHeight = 28.sp),
         titleMedium = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 23.sp),
         titleSmall = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp),
         // [判読性・全画面底上げ] 実機で「文字が小さい」との指摘を受け本文/ラベル層を +1sp 底上げ（最小tier=14sp）。
-        //   密な表の折返しを避けるため見出し層(title Medium/Large・headline・display)は据え置き。1箇所で全画面横断。
+        //   密な表の折返しを避けるためこのとき見出し層は据え置いた（のちリデザイン A段で display・titleLarge を上げた。titleMedium は据え置き）。1箇所で全画面横断。
         bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 25.sp),
         bodyMedium = TextStyle(fontSize = 16.sp, lineHeight = 23.sp),
         bodySmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),

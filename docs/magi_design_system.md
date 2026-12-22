@@ -112,9 +112,10 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 
 | ロール | size/weight | 用途 |
 |---|---|---|
-| `displaySmall` | 34 Bold | 大数値（スコア等） |
-| `headlineSmall` | 24 Bold | 画面タイトル |
-| `titleLarge` | 20 SemiBold | セクションタイトル |
+| `displaySmall` | 40 Bold（行高 46・等幅数字） | 大数値（数値ヒーロー・スコア等） |
+| `headlineMedium` | 28 Bold（行高 34） | 各タブの画面名 |
+| `headlineSmall` | 24 Bold（行高 30・等幅数字） | カード内の主数値・画面タイトル |
+| `titleLarge` | 22 SemiBold（行高 28） | ダイアログ・シートの題、セクションタイトル |
 | `titleMedium` | 17 SemiBold | カード見出し |
 | `titleSmall` | 16 SemiBold | 行タイトル |
 | `bodyLarge/Medium/Small` | 17/16/14 | 本文・補助 |
@@ -122,9 +123,10 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 | `labelSmall` | 14 Medium | チップ・凡例・補足の**下限**（11sp→13→14 と継続して底上げ） |
 
 ルール: 画面タイトル大・本文静か・**数値最大**。`sp` はシステム文字サイズに追従。
-本文・ラベル層は実機の「文字が小さい」指摘を受けて +1sp 底上げ済み（最小 tier=14sp）。見出し層
-（title/headline/display）は密な表の折返しを避けるため据え置き＝**この2層は同じ数字にならない**。
-大数値は `displaySmall`（34）を基準にし、特に強調する箇所のみ `fontSize=44.sp` をローカル指定。
+本文・ラベル層は実機の「文字が小さい」指摘を受けて +1sp 底上げ済み（最小 tier=14sp）。そのとき見出し層は据え置き、
+のちリデザイン A段で `displaySmall` 34→40・`titleLarge` 20→22・`headlineMedium` 28 新設（`titleMedium` 17 は据え置き）＝**この2層は同じ数字にならない**。
+数値を担う `displaySmall`・`headlineSmall` は等幅数字（`fontFeatureSettings = "tnum"`）。本文・ラベルの中の数値をそろえるときは `MagiTokens.kt` の `TextStyle.tabular()` を使う。
+大数値は `displaySmall`（40）を基準にし、特に強調する箇所のみ `fontSize=44.sp` をローカル指定。
 
 ---
 
@@ -155,7 +157,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiStatCard(label: String, value: String, accent: Color? = null, modifier: Modifier = Modifier)
 ```
-- value=`displaySmall`(34 Bold)、label=`labelMedium`+`onSurfaceVariant`。
+- value=`displaySmall`(40 Bold)、label=`labelMedium`+`onSurfaceVariant`。
 - accent 指定時は value をその色に。複数並置は `Row{ Modifier.weight(1f) }`。
 
 ### 4.4 MagiQuickActionTile ⬜（`QuickActionTile` は**存在しない**。3.409.10 で ✅ を訂正）
