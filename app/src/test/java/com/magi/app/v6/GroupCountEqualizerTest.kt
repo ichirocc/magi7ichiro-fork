@@ -36,15 +36,79 @@ class GroupCountEqualizerTest {
         // 1 人だけのグループ（s3）は目標を持たないが、別のグループとの入れ替えの相手にはなる＝日ごとの人数だけ確かめる
     }
 
-    /** ［ブースト］（3.727.160）は探索を長くするだけ＝既定よりそろいが悪くならず、日ごとの人数も変えない。 */
+    /** 1 組ずつでは進めない盤面（[monthWideChainWhenSingleSwapsAreBlocked] と同じ＝焼きなましだけが進める）。 */
+    private fun blockedBoard(): Pair<MagiState, Array<IntArray>> {
+        val sched = listOf(List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { if (it % 2 == 0) 0 else 2 }, List(14) { 2 })
+        val range = mapOf("0,0" to Range("7", "7"), "1,0" to Range("7", "7"), "2,1" to Range("0", "0"), "2,2" to Range("14", "14"))
+        return state(sched, range) to sched.map { it.toIntArray() }.toTypedArray()
+    }
+
+    /** ［ブースト］は既定の走りに長い走りを足す＝同じ種の既定よりそろいが悪くならない（構造の保証）。必須・個人の範囲・日ごとの人数も守る。
+     *  既定の手数を小さくして（焼きなましが届かないことがある）、種を変えて確かめる。 */
     @Test fun boostNeverEndsWorseThanDefault() {
+        val (st, b) = blockedBoard()
+        val hard0 = UnifiedViolationChecker.check(st, b).hard
+        var annealed = false
+        for (iters in listOf(30, 3_000)) for (seed in 1L..3L) {
+            val base = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = iters, seed = seed)
+            val boosted = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = iters, seed = seed, boost = true)
+            val tag = "iters=$iters seed=$seed"
+            assertTrue("$tag ${boosted.spreadAfter} <= ${base.spreadAfter}", boosted.spreadAfter <= base.spreadAfter)
+            assertTrue(tag, boosted.spreadAfter < boosted.spreadBefore)   // 長い走りは焼きなましでそろえる（1 組ずつでは 0 件の盤面）
+            if (boosted.swaps > 0) annealed = true
+            assertTrue(tag, UnifiedViolationChecker.check(st, boosted.schedule).hard <= hard0)
+            assertEquals(tag, listOf(7, 7), (0..1).map { i -> boosted.schedule[i].count { it == 0 } })
+            assertEquals(tag, 14, boosted.schedule[2].count { it == 2 })
+            assertEquals(tag, dayCounts(b, 14), dayCounts(boosted.schedule, 14))
+            // boost なしは種が同じなら何度でも同じ盤面（既定の段の乱数の使い方は boost の有無で変わらない）
+            val again = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = iters, seed = seed)
+            assertEquals(tag, base.schedule.map { it.toList() }, again.schedule.map { it.toList() })
+        }
+        assertTrue(annealed)
+    }
+
+    /** そろえる対象なし（選んだシフトに 2 人以上で比べる組が無い）は印 [GroupCountEqualizer.Result.noTarget] で見分けられる。 */
+    @Test fun noTargetIsFlagged() {
         val sched = listOf(List(14) { 1 }, List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 2 })
         val st = state(sched)
         val b = sched.map { it.toIntArray() }.toTypedArray()
-        val base = GroupCountEqualizer.apply(st, b)
-        val boosted = GroupCountEqualizer.apply(st, b, boost = true)
-        assertTrue("${boosted.spreadAfter} <= ${base.spreadAfter}", boosted.spreadAfter <= base.spreadAfter)
-        assertEquals(dayCounts(b, 14), dayCounts(boosted.schedule, 14))
+        val none = GroupCountEqualizer.apply(st, b, emptySet())
+        assertTrue(none.noTarget)
+        assertEquals(0, none.swaps)
+        assertEquals(b.map { it.toList() }, none.schedule.map { it.toList() })
+        assertTrue(!GroupCountEqualizer.apply(st, b).noTarget)
+        // 対象はあるが動かせない（1 組ずつでは進めず、焼きなましもしない）＝対象なしではない
+        val (st2, b2) = blockedBoard()
+        val stuck = GroupCountEqualizer.apply(st2, b2, setOf(1), annealIters = 0)
+        assertEquals(0, stuck.swaps)
+        assertTrue(!stuck.noTarget)
+    }
+
+    /** 固定する回数が 1 件も無ければ組み直さず開始の盤面を返す（CP-SAT を呼ばない＝CP-SAT の無いホストでも null にならない）。 */
+    @Test fun resolveWithNothingToFixReturnsTheStartBoard() {
+        val sched = listOf(List(14) { 1 }, List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 2 })
+        val st = state(sched)
+        val b = sched.map { it.toIntArray() }.toTypedArray()
+        assertTrue(GroupCountEqualizer.fixedCounts(Problem(st), b, emptySet()).all { it < 0 })
+        val r = GroupCountEqualizer.resolveKeepingCounts(st, b, emptySet(), 1.0, 1) { false }
+        assertTrue(r != null)
+        assertEquals(b.map { it.toList() }, r!!.board.map { it.toList() })
+        assertEquals(0L, r.accepted)
+        assertEquals(r.before.total, r.after.total)
+    }
+
+    /** ずれがすでに 0（全員同じ回数）なら探さない＝盤面は変わらない（ブーストでも）。 */
+    @Test fun zeroSpreadLeavesTheBoardAlone() {
+        val sched = listOf(List(14) { it % 3 }, List(14) { (it + 1) % 3 }, List(14) { (it + 2) % 3 }, List(14) { 2 })
+        val st = state(sched.map { it.take(12) + listOf(0, 0) })   // 12 日は 3 人で回し、残り 2 日は全員休＝3 人とも 休 6・D 4・A 4
+        val b = st.schedule.map { it.toIntArray() }.toTypedArray()
+        for (boost in listOf(false, true)) {
+            val r = GroupCountEqualizer.apply(st, b, boost = boost)
+            assertEquals(0L, r.spreadBefore); assertEquals(0L, r.spreadAfter)
+            assertEquals(0, r.swaps)
+            assertTrue(!r.noTarget)
+            assertEquals(b.map { it.toList() }, r.schedule.map { it.toList() })
+        }
     }
 
     @Test fun onlyPickedShiftsAreTargeted() {

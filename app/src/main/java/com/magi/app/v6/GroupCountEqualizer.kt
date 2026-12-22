@@ -13,7 +13,9 @@ import com.magi.app.model.MagiState
  * 別のグループの人との入れ替えも使う＝グループの合計が動くので、ずれは毎回数え直す [groupDev]）。
  */
 object GroupCountEqualizer {
-    data class Result(val schedule: Array<IntArray>, val swaps: Int, val spreadBefore: Long, val spreadAfter: Long)
+    /** [noTarget]＝選んだシフトにそろえる対象の (グループ,シフト) が 1 つも無かった（2 人以上で比べる組が無い＝何もしていない）。
+     *  「対象はあるがこれ以上そろえられない」（swaps=0）と呼び出し側が見分けるための印。 */
+    data class Result(val schedule: Array<IntArray>, val swaps: Int, val spreadBefore: Long, val spreadAfter: Long, val noTarget: Boolean = false)
 
     /** グループ×シフトごとの対象（2 人以上）。母集団は採点の fair と同じ「置ける人、またはいまそのシフトに入っている人」
      *  （`fairDevOfBucket`。旧: 置ける人だけ＝上限 0 なのに入っている人と置ける人の 2 人の組を、fair は数えるのにそろえる側が外していた）。
@@ -183,13 +185,15 @@ object GroupCountEqualizer {
 
     fun apply(state: MagiState, schedule: Array<IntArray>, shifts: Set<Int>? = null, maxSwaps: Int = 2_000,
               annealIters: Int = ANNEAL_ITERS, seed: Long = 1L, boost: Boolean = false, shouldStop: () -> Boolean = { false }): Result {
-        @Suppress("NAME_SHADOWING") val annealIters = if (boost && annealIters > 0) maxOf(annealIters, BOOST_ANNEAL_ITERS) else annealIters
+        // ［ブースト］は既定の手数の走りに「足す」（置き換えない）。旧: 既定の 6 本を手数の違う別の 6 本へ置き換えていた＝
+        //   同じ種でも既定より悪く終わりえた。既定の走りを先に同じ種で行い、長い走りは厳密によいときだけ採る＝既定より悪くならない。
+        val boostIters = if (boost && annealIters > 0) maxOf(annealIters, BOOST_ANNEAL_ITERS) else 0
         val p = Problem(state)
         val work = normalizeSchedule(schedule, p)
         val cnt = counts(p, work)
         val elig = eligible(p, shifts, cnt)
         val before = totalDev(p, elig, cnt)
-        if (elig.all { row -> row.all { it == null } }) return Result(work, 0, before, before)   // そろえる (グループ,シフト) が無い
+        if (elig.all { row -> row.all { it == null } }) return Result(work, 0, before, before, noTarget = true)   // そろえる (グループ,シフト) が無い
         fun movable(i: Int, j: Int) = !p.wishLocked(i, j)   // 希望固定と手動固定
         /** 回数 n→n+d で、個人の範囲からの外れ量が増えないか。 */
         fun rangeOk(i: Int, k: Int, d: Int): Boolean {
@@ -251,10 +255,14 @@ object GroupCountEqualizer {
         // 焼きなましは乱数で行き着く先が揺れるので、種を変えて ANNEAL_RUNS 回走らせ、いちばんそろった盤面を採る。冷やし方は 2 通り
         //   （速く冷やす＝有効な手で 2 回、ゆっくり＝1 手 1 回で t1 に届く）を両方走らせる。速いほうを先に走らせ同点は先を残す＝速いほうだけより悪くならない。
         var bestRun: Array<IntArray>? = null; var bestRunDev = totalDev(p, elig, cnt)
-        if (annealIters > 0) for (run in 0 until ANNEAL_RUNS) for (fastCool in listOf(true, false)) {
-            if (shouldStop()) break
+        //   ずれがすでに 0 なら探さない（採るのは厳密に小さいときだけ＝0 より良い盤面は無く、結果は変わらない）。
+        //   手数の段は既定 → ブースト（boost のときだけ、既定と同じ手数なら重ねない）。既定の段は boost の有無で同じ種・同じ順＝
+        //   boost なしの結果は変わらず、boost ありは既定の結果を候補に含む。
+        val phases = if (annealIters <= 0) emptyList() else if (boostIters > annealIters) listOf(annealIters, boostIters) else listOf(annealIters)
+        search@ for (iters in phases) for (run in 0 until ANNEAL_RUNS) for (fastCool in listOf(true, false)) {
+            if (bestRunDev <= 0L || shouldStop()) break@search
             val w = work.copy2D()
-            if (!anneal(p, w, cnt, elig, annealIters, seed + run, fastCool, shouldStop)) continue
+            if (!anneal(p, w, cnt, elig, iters, seed + run, fastCool, shouldStop)) continue
             val dv = totalDev(p, elig, counts(p, w))
             if (dv < bestRunDev) { bestRunDev = dv; bestRun = w }
         }
@@ -292,6 +300,9 @@ object GroupCountEqualizer {
         val start = normalizeSchedule(board, p)
         val fix = fixedCounts(p, start, shifts)
         val before = UnifiedViolationChecker.check(state, start)
+        // 固定する回数が 1 件も無い（そろえる対象なし・全員に空きマス）ときは組み直さない: 固定なしで解くと
+        //   「回数を固定して組み直す」の約束に反する全面の組み直しになる。開始の盤面をそのまま返す（CP-SAT は呼ばない）。
+        if (fix.all { it < 0 }) return Resolved(start, before, before, 0L, 0L)
         val t0 = EngineClock.nowMs()
         val out = CpsatResolve.run(p, start, maxSeconds, threads, seed, fixCounts = fix, shouldStop = shouldStop) ?: return null
         val cand = out.board
