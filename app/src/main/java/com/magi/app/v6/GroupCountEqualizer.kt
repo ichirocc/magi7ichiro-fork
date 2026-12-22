@@ -38,6 +38,8 @@ object GroupCountEqualizer {
     }
 
     private const val ANNEAL_ITERS = 400_000
+    /** ［ブースト］の焼きなましの手数（3.727.160）。実データ 2027-01 で既定 40 万手より偏りが 1〜6 減り、時間は約 4 倍（1→4〜5 秒）。 */
+    const val BOOST_ANNEAL_ITERS = 2_000_000
     private const val ANNEAL_RUNS = 3
 
     /**
@@ -180,7 +182,8 @@ object GroupCountEqualizer {
 
 
     fun apply(state: MagiState, schedule: Array<IntArray>, shifts: Set<Int>? = null, maxSwaps: Int = 2_000,
-              annealIters: Int = ANNEAL_ITERS, seed: Long = 1L, shouldStop: () -> Boolean = { false }): Result {
+              annealIters: Int = ANNEAL_ITERS, seed: Long = 1L, boost: Boolean = false, shouldStop: () -> Boolean = { false }): Result {
+        @Suppress("NAME_SHADOWING") val annealIters = if (boost && annealIters > 0) maxOf(annealIters, BOOST_ANNEAL_ITERS) else annealIters
         val p = Problem(state)
         val work = normalizeSchedule(schedule, p)
         val cnt = counts(p, work)

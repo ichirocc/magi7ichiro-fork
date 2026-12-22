@@ -2744,7 +2744,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
      * グループ内の回数をそろえる（[GroupCountEqualizer]）。希望の反映と同じく利用者が押して勤務表を上書きする操作＝採点で採否を決めない。
      * 必須違反は増やさず、個人の下限・上限は外さない。要調整は悪くなってもよい（利用者決定）。月全体の入れ替えを裏で計算する。Undo・操作ログ付き。
      */
-    fun equalizeGroupCounts(shifts: Set<Int>? = null) {
+    fun equalizeGroupCounts(shifts: Set<Int>? = null, boost: Boolean = false) {
         val st = state ?: return
         if (optimizeInFlight()) { _ui.update { it.copy(message = busyEditMessage(), messageIsError = true) }; return }
         // 計算中にもう一度押されたら新しく始めない（同じ盤面から計算が重なるだけ＝後の結果は古さの検査で捨てられる）。
@@ -2753,7 +2753,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         val snap = sched.map { it.copyOf() }.toTypedArray()
         // 月全体の焼きなましで 1〜数秒かかるので画面を止めない。計算中に勤務表が変わったら当てない。
         equalizeJob = viewModelScope.launch {
-            val r = withContext(Dispatchers.Default) { com.magi.app.v6.GroupCountEqualizer.apply(st, snap, shifts) }
+            val r = withContext(Dispatchers.Default) { com.magi.app.v6.GroupCountEqualizer.apply(st, snap, shifts, boost = boost) }
             // 計算中（1〜数秒）に作成が始まっていたら当てない＝作成中の盤面をその場で書き換えない。
             if (optimizeInFlight() || state !== st || currentSchedule !== sched || !sched.indices.all { sched[it].contentEquals(snap[it]) }) {
                 postOpNotice(GROUP_EQUALIZE_STALE, undoable = false); return@launch
@@ -2764,7 +2764,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ［そろえて組み直す］そろえたあと選んだシフトの各人の回数を固定して CP-SAT で解き直す（[GroupCountEqualizer.resolveKeepingCounts]）。
      *  停止は [stop]（[job] の取り消し）で、止めたらそろえる前の盤面へ戻す。 */
-    fun equalizeAndResolve(shifts: Set<Int>? = null) {
+    fun equalizeAndResolve(shifts: Set<Int>? = null, boost: Boolean = false) {
         val st0 = state ?: return
         val sched0 = currentSchedule ?: return
         if (runBlockedByInFlight("回数をそろえて組み直す")) return
@@ -2773,7 +2773,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         val ui0 = _ui.value; val result0 = resultSchedule
         pushUndo("回数をそろえて組み直す")
         _ui.update { it.copy(messageIsError = false, running = true, fixSuggestions = emptyList(), message = GROUP_EQUALIZE_RESOLVING) }
-        logOp("I", "回数をそろえて組み直す 開始（$which・最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
+        logOp("I", "回数をそろえて組み直す 開始（$which${if (boost) "・ブースト" else ""}・最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
         val boardToken = beginBoardJob(MagiPhase.Equalizing, engineRun = true)
         beginFgRunGuard("回数をそろえて組み直す")
         startRunClock(System.currentTimeMillis())
@@ -2783,7 +2783,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 // 停止の合図をそろえる段にも渡す（旧: 焼きなましを終えるまで停止が効かなかった）。
                 val eq = withContext(Dispatchers.Default) {
                     val ctx = coroutineContext
-                    com.magi.app.v6.GroupCountEqualizer.apply(st0, sched0.copy2D(), shifts) { !ctx.isActive }
+                    com.magi.app.v6.GroupCountEqualizer.apply(st0, sched0.copy2D(), shifts, boost = boost) { !ctx.isActive }
                 }
                 val threads = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 7)
                 val res = withContext(Dispatchers.Default) {

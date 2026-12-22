@@ -1,6 +1,9 @@
 package com.magi.app.ui
 
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -2210,10 +2213,11 @@ internal fun GroupEqualizeRow(ui: UiState, onEqualize: () -> Unit) {
 /** どのシフトの回数をそろえるかを選ぶ（3.727.116）。最初は全シフト。選んだシフトは ✓ と濃い色、外したシフトは薄い色。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun GroupEqualizeDialog(ui: UiState, onConfirm: (Set<Int>) -> Unit, onDismiss: () -> Unit, resolves: Boolean = false) {
+internal fun GroupEqualizeDialog(ui: UiState, onConfirm: (Set<Int>, Boolean) -> Unit, onDismiss: () -> Unit, resolves: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val all = ui.shiftSymbols.indices.toSet()
     var sel by remember { mutableStateOf(all) }
+    var boost by remember { mutableStateOf(false) }   // 一時的な指定＝開くたびに OFF
     MagiAlertDialog(
         onDismissRequest = onDismiss,
         title = { DialogHeader(GROUP_EQUALIZE_BUTTON, onDismiss) },
@@ -2241,12 +2245,19 @@ internal fun GroupEqualizeDialog(ui: UiState, onConfirm: (Set<Int>) -> Unit, onD
                 TextButton(onClick = { sel = if (sel.size == all.size) emptySet() else all }) {
                     Text(if (sel.size == all.size) GROUP_EQUALIZE_NONE_PICK else GROUP_EQUALIZE_ALL_PICK)
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = boost, role = Role.Checkbox, onValueChange = { boost = it }),
+                ) {
+                    Checkbox(checked = boost, onCheckedChange = null)
+                    Text(GROUP_EQUALIZE_BOOST, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                }
                 if (resolves) Text(GROUP_EQUALIZE_RESOLVE_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onConfirm(sel) }, enabled = sel.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text(groupEqualizeConfirmText(sel.size, all.size)) }
+                Button(onClick = { onConfirm(sel, boost) }, enabled = sel.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp)) { Text(groupEqualizeConfirmText(sel.size, all.size)) }
                 DialogDismissButton(onClick = onDismiss, text = "やめる")
             }
         },

@@ -36,6 +36,17 @@ class GroupCountEqualizerTest {
         // 1 人だけのグループ（s3）は目標を持たないが、別のグループとの入れ替えの相手にはなる＝日ごとの人数だけ確かめる
     }
 
+    /** ［ブースト］（3.727.160）は探索を長くするだけ＝既定よりそろいが悪くならず、日ごとの人数も変えない。 */
+    @Test fun boostNeverEndsWorseThanDefault() {
+        val sched = listOf(List(14) { 1 }, List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 2 })
+        val st = state(sched)
+        val b = sched.map { it.toIntArray() }.toTypedArray()
+        val base = GroupCountEqualizer.apply(st, b)
+        val boosted = GroupCountEqualizer.apply(st, b, boost = true)
+        assertTrue("${boosted.spreadAfter} <= ${base.spreadAfter}", boosted.spreadAfter <= base.spreadAfter)
+        assertEquals(dayCounts(b, 14), dayCounts(boosted.schedule, 14))
+    }
+
     @Test fun onlyPickedShiftsAreTargeted() {
         // D だけ選ぶ: D の差は縮むが、A だけの偏りのための入れ替えはしない
         val sched = listOf(List(14) { 1 }, List(14) { 0 }, List(14) { 2 }, List(14) { 0 })

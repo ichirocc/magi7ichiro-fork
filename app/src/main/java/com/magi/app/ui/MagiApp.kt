@@ -893,10 +893,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     GroupEqualizeRow(ui, onEqualize = { equalizeOpen = true })
                     // 1 つのボタン＝そろえたあと回数を固定して日を組み直す。CP-SAT が使えないビルドはそろえるだけ。
                     val canResolve = com.magi.app.v6.CpsatBridge.available
-                    if (equalizeOpen) GroupEqualizeDialog(ui, onConfirm = { sel ->
+                    if (equalizeOpen) GroupEqualizeDialog(ui, onConfirm = { sel, boost ->
                         equalizeOpen = false
                         val picked = sel.takeIf { it.size < ui.shiftSymbols.size }
-                        if (canResolve) vm.equalizeAndResolve(picked) else vm.equalizeGroupCounts(picked)
+                        if (canResolve) vm.equalizeAndResolve(picked, boost) else vm.equalizeGroupCounts(picked, boost)
                     }, onDismiss = { equalizeOpen = false }, resolves = canResolve)
                     // [3.193.0 シンプル化] 「職員別カレンダー」（StaffCalendarCard）を撤去。既存コメントが
                     //   自認していたとおり全職員グリッドと同じ盤面の二重表示＝密度/冗長の主因だった。撤去。
