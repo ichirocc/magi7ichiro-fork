@@ -1,10 +1,12 @@
 package com.magi.app.ai
 
+import android.graphics.Bitmap
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.GenerateContentRequest
 import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
+import com.google.mlkit.genai.prompt.ImagePart
 import com.google.mlkit.genai.prompt.TextPart
 import com.google.mlkit.genai.prompt.generateContentRequest
 import kotlin.coroutines.cancellation.CancellationException
@@ -58,12 +60,13 @@ object OnDeviceAi {
         data class Failed(val code: Int, val retryAfterMs: Long?, val detail: String) : Result
     }
 
-    /** 生成。温度は低め（読み取りは決まった形が欲しい）。混雑（BUSY）だけは待って [BUSY_TRIES] 回まで試す（公式の案内）。 */
-    suspend fun generate(prompt: String, temperature: Float = 0.1f): Result {
-        val req = generateContentRequest(TextPart(prompt)) {
+    /** 生成（[image] があれば画像と文を一緒に渡す）。温度は低め（読み取りは決まった形が欲しい）。混雑（BUSY）だけは待って [BUSY_TRIES] 回まで試す（公式の案内）。 */
+    suspend fun generate(prompt: String, temperature: Float = 0.1f, image: Bitmap? = null): Result {
+        val config: GenerateContentRequest.Builder.() -> Unit = {
             this.temperature = temperature
             topK = 10
         }
+        val req = if (image != null) generateContentRequest(ImagePart(image), TextPart(prompt), config) else generateContentRequest(TextPart(prompt), config)
         var wait = 1_000L
         for (attempt in 1..BUSY_TRIES) {
             val r = once(req)
