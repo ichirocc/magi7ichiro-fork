@@ -55,6 +55,7 @@ private fun BubbleContent(
     val running by OptimizationRepository.running.collectAsStateWithLifecycle()
     val progress by OptimizationRepository.progress.collectAsStateWithLifecycle()
     val result by OptimizationRepository.result.collectAsStateWithLifecycle()
+    val failure by OptimizationRepository.failure.collectAsStateWithLifecycle()
 
     Column(
         Modifier.fillMaxSize().padding(20.dp),
@@ -66,8 +67,8 @@ private fun BubbleContent(
         }
         val r = result
         val p = progress
-        when {
-            r != null && !running -> {
+        when (bubbleStage(running, p != null, r != null, failure != null)) {
+            BubbleStage.Done -> if (r != null) {
                 Text(
                     if (r.report.hard == 0) "設定した必須条件を満たしています。配布前の確認に進んでください"
                     else "必須違反 ${r.report.hard}件",
@@ -77,16 +78,25 @@ private fun BubbleContent(
                 Text("違反の合計 ${r.report.total}件")
                 TextButton(onClick = onDismissBubble) { Text("閉じる") }
             }
-            p != null -> {
+            BubbleStage.Running -> if (p != null) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("勤務表をつくっています ・ 経過 ${fmtElapsed(p.elapsedMs)}")
                 Text("違反 ${p.total}（必須 ${p.hard}）")
             }
-            running -> {
+            BubbleStage.Starting -> {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("勤務表をつくり始めています…")
             }
-            else -> Text("待機中…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            BubbleStage.Failed -> {
+                Text("勤務表をつくれませんでした", fontSize = 16.sp)
+                failure?.second?.let { Text(it) }
+                TextButton(onClick = onDismissBubble) { Text("閉じる") }
+            }
+            BubbleStage.Ended -> {
+                Text("勤務表づくりは終わりました。結果はアプリの画面で見られます")
+                TextButton(onClick = onDismissBubble) { Text("閉じる") }
+            }
+            BubbleStage.Idle -> Text("待機中…", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

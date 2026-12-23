@@ -116,6 +116,8 @@ object AiImage {
     private const val BARS = "|｜"
     /** 見出しの行（曜日・日付）を読んだ答えと見なす、順に並んだ語の数（1 週間ぶん）。 */
     private const val HEADER_RUN = 7
+    /** 2 人の行が同じかを見る最少のセル数（1 週間ぶん。それより少なければ、ふつうの勤務でも重なる）。 */
+    private const val TWIN_CELLS = 7
     private val marks = charArrayOf('*', '＊')
     private val separator = Regex("[,、，|｜\\t]")
     private val blanks = Regex("[\\s　]+")
@@ -272,6 +274,8 @@ object AiImage {
             if (blank > 0) "空のセル ${blank}個は今の値のままにします" else null,
             shifted("最後の日", read.rows.filter { it.tailBlank }.map { it.staff }),
             shifted(" 1 日目", read.rows.filter { it.headBlank }.map { it.staff }),
+        ) + read.rows.filter { r -> r.cells.count { it.shift >= 0 } >= TWIN_CELLS }.groupBy { r -> r.cells.map { it.shift } }.values.filter { it.size > 1 }
+            .map { g -> "⚠ ${names(g.map { it.staff })}の行がすべて同じです。同じ勤務の人でなければ、1 人の行を${g.size}人ぶんに読んでいます（取り込む前に確かめてください）" } + listOfNotNull(
             if (blocked > 0) "拡張希望の指定日にある色つきのセル ${blocked}個は、希望に入れません" else null,
             if (replaced > 0) "⚠ 色つきのセル ${replaced}個は今の希望と違います（希望として入れると置き換えます）" else null,
         )

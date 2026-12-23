@@ -49,6 +49,18 @@ class BgHandoffTest {
         assertFalse("状態が差し替わった", snap.unchanged(7L, Any(), 99L, board))
     }
 
+    /** 会話バブル: 終わった実行の進捗が残っていても「つくっています」と言わない。 */
+    @Test
+    fun theBubbleSaysBuildingOnlyWhileTheRunIsAlive() {
+        assertEquals(BubbleStage.Starting, bubbleStage(running = true, progress = false, result = false, failed = false))
+        assertEquals(BubbleStage.Running, bubbleStage(running = true, progress = true, result = false, failed = false))
+        assertEquals("前の実行の結果が残っていても、今の実行を言う", BubbleStage.Running, bubbleStage(running = true, progress = true, result = true, failed = false))
+        assertEquals(BubbleStage.Done, bubbleStage(running = false, progress = true, result = true, failed = false))
+        assertEquals(BubbleStage.Failed, bubbleStage(running = false, progress = true, result = false, failed = true))
+        assertEquals("結果をアプリの画面が受け取った後は進捗だけが残る", BubbleStage.Ended, bubbleStage(running = false, progress = true, result = false, failed = false))
+        assertEquals(BubbleStage.Idle, bubbleStage(running = false, progress = false, result = false, failed = false))
+    }
+
     @Test
     fun theGuardClosesAtEnqueueAndOnlyItsOwnRunOpensIt() {
         val g = BgEditGuard()

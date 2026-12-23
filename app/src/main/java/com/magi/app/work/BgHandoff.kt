@@ -56,5 +56,17 @@ internal class RunningHolds {
     fun clear() { held.clear() }
 }
 
+/** 会話バブルの画面の段階（[bubbleStage]）。[Ended]＝進捗だけが残っている（結果はアプリの画面が受け取った・途中で終わった）。 */
+internal enum class BubbleStage { Starting, Running, Done, Failed, Ended, Idle }
+
+/** 実行中の印を先に見る＝終わった実行の進捗が残っていても「つくっています」と言わない。 */
+internal fun bubbleStage(running: Boolean, progress: Boolean, result: Boolean, failed: Boolean): BubbleStage = when {
+    running -> if (progress) BubbleStage.Running else BubbleStage.Starting
+    result -> BubbleStage.Done
+    failed -> BubbleStage.Failed
+    progress -> BubbleStage.Ended
+    else -> BubbleStage.Idle
+}
+
 /** [3.592.0] 非同期の enqueue 失敗を片付けるか。置き換え済み（別の runId が進行中）なら新しい実行に触れない。 */
 internal fun asyncEnqueueFailureCleansUp(failed: Boolean, currentRunId: Long, runId: Long): Boolean = failed && currentRunId == runId

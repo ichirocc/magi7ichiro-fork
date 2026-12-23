@@ -921,7 +921,7 @@ inline Result solve(const MagiProblem& p, const std::vector<int>& hint, const Op
 struct ReliefResult {
     std::vector<int> board;          // 必須が減った盤面（減らなければ空）
     long long hard = -1, capPlaced = -1, moved = -1;
-    bool hardProven = false;         // ①が最適まで解けた
+    bool hardProven = false;         // ①が最適まで解けた（board が空なら、必須はもう減らないと分かった）
     bool capProven = false;          // ②が最適まで解けた（その必須の件数で、置いた数が最少）
     double wallSeconds = 0.0;
 };
@@ -934,7 +934,8 @@ inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& i
     Options opt = base; opt.allowDayCap = true; opt.capBase = input; opt.keepInputValues = true; opt.hardCap = -1;
     opt.onSolution = nullptr; opt.onBound = nullptr; opt.onHard = nullptr;
     Options hardOnly = opt; hardOnly.families = 16u | 32u | 256u;
-    // 1 段ぶんを解く。shape は付け足す制約と最小にする式。解が無ければ false（res は変えない）。
+    bool noFewer = false;   // 最適まで解いても、必須が減らなかった
+    // 1 段ぶんを解く。shape は付け足す制約と最小にする式。解が無ければ OPTIMAL・FEASIBLE 以外を返す（res は変えない）。
     auto run = [&](const Options& o, const std::vector<int>& hint, double seconds, bool complete, const std::function<void(Model&)>& shape) {
         if (seconds < 0.2 || stopped()) return sat::CpSolverStatus::UNKNOWN;
         Model m(p, hw);
@@ -959,14 +960,14 @@ inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& i
         const auto r = sat::SolveCpModel(proto, &env);
         if (r.status() != sat::OPTIMAL && r.status() != sat::FEASIBLE) return r.status();
         const long long h = sat::SolutionIntegerValue(r, m.hardCount());
-        if (h >= inputHard || (res.hard >= 0 && h > res.hard)) return sat::CpSolverStatus::UNKNOWN;
+        if (h >= inputHard || (res.hard >= 0 && h > res.hard)) { noFewer = r.status() == sat::OPTIMAL; return sat::CpSolverStatus::UNKNOWN; }
         res.board = m.boardFrom(r); res.hard = h;
         res.capPlaced = sat::SolutionIntegerValue(r, m.capPlaced()); res.moved = sat::SolutionIntegerValue(r, m.moved());
         return r.status();
     };
     const auto s1 = run(hardOnly, input, std::min(base.maxSeconds * 0.3, 6.0), false, [](Model& m) { m.cp().Minimize(m.hardCount()); });
+    res.hardProven = s1 == sat::OPTIMAL || noFewer;
     if (res.board.empty()) { res.wallSeconds = elapsed(); return res; }
-    res.hardProven = s1 == sat::OPTIMAL;
     // 前の段までに届いた必須・置いた数を上限にする（②③が必須をさらに減らしたら、その件数が次の段の上限）。
     auto keep = [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), res.hard); m.cp().AddLessOrEqual(m.capPlaced(), res.capPlaced); };
     res.capProven = run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,

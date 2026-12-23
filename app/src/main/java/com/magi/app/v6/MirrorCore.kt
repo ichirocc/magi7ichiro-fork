@@ -122,6 +122,13 @@ data class ScheduleRunResult(
     val ambiguousNames: List<String> = emptyList(),
     /** 1人に解決する氏名の行が CSV に2行以上あった職員（後の行が前の行を上書きした）。 */
     val duplicateRowNames: List<String> = emptyList(),
+    /** CSV にいて今のデータにいない職員（CSV の表記のまま）。この人の行は取り込まない。 */
+    val unlistedNames: List<String> = emptyList(),
+    /** 途中の空行で読み終えたとき、その行（1 始まり）と、その後ろにだけ行があった職員の数。どちらも無ければ 0。 */
+    val blankRow: Int = 0,
+    val staffAfterBlank: Int = 0,
+    /** 期間の最後の日より後ろの列にあった勤務のセル数（取り込まない）。 */
+    val cellsBeyondPeriod: Int = 0,
 )
 
 data class LightOptimizeResult(

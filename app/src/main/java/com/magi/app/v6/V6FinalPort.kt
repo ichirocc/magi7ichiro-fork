@@ -1292,7 +1292,7 @@ object V6FinalPort {
         )
         val reliefLog = listOfNotNull(
             DayCapHardRelief.logLine(state, bestStage.sched, bestStage.report.hard, finalSched, finalReport.hard,
-                reliefCp.leastPlaced && (relief === relief1 || relief.placed.isEmpty()), reliefCp.leastHard),
+                reliefCp.leastPlaced && relief.placed.isEmpty(), reliefCp.leastHard),
             relief.pinHold?.let { DayCapHardRelief.pinHoldLine(finalReport.hard, it) },
         ).map { MirrorLog(level = "W", tag = "上限0の日", message = it) }
         // [MAGI-021/022] 採否は必須の「件数」で比べる（docs/adoption.md）＝人員不足 1 を解いて禁止連続 1 を作る入れ替わりは件数では見えない。
@@ -1614,11 +1614,13 @@ object V6FinalPort {
             // 発火しても探索が締切まで走った（発火が締切の直前で、離脱の確認窓のあいだに締切が来た）なら時間は節約されていない＝締切どおりの終わり方。
             // 解き直しが停滞で打ち切られて締切より早く終えたときも、停滞で早めに終えた（通常の停滞）として数える（旧: DEADLINE と出ていた）。
             val resolveStalledEarly = resolveOut != null && CpsatResolve.stalledOut && tResolve1 < searchDeadlineMs - 1_000L
-            val fired = (wd.stagnationFired.get() && tChain1 < searchDeadlineMs - 1_000L) || resolveStalledEarly
+            // ギャップが 1% 以下になって探索を終えた回も早く終えた回。必須は証明済みの最少と同じ件数（[cpsatGapReached]）＝説明は証明の床。
+            val gapEnded = cpsatGapHit && tChain1 < searchDeadlineMs - 1_000L
+            val fired = (wd.stagnationFired.get() && tChain1 < searchDeadlineMs - 1_000L) || resolveStalledEarly || gapEnded
             // 壁で止まったときだけ最終盤面を診断する（約 20 ms）。残存分析の `wallProof.diagnoseBoard` とは別＝そちらは変えない。
             fun wallCertified() = runCatching { V6PortAnalyzer.diagnoseForbiddenRuns(state, finalSched).allBlockedCertified }.getOrDefault(false)
             val kind = stopKindOf(fired, reliefCut = finalReport.hard < bestStage.report.hard,
-                floorProven = config.floorShortStall && cpsatHardFloorReached.get(),
+                floorProven = gapEnded || (config.floorShortStall && cpsatHardFloorReached.get()),
                 covUFloor = config.floorShortStall && wd.bestHard.get() <= hardFloor && nonCovU == 0,
                 wishFloor = wishReachedEnd, wall = wd.stagnationWall.get() && wd.bestNonCovUAllC3n.get(), wallCertified = ::wallCertified)
             StopSummary(
@@ -1633,7 +1635,7 @@ object V6FinalPort {
             )
         }
         val stopLog = listOf(MirrorLog(level = "I", tag = "StopSummary",
-            message = "終わり方: ${stopSummary.kind}（停滞で早期終了=${if (stopSummary.earlyStop) "あり" else "なし"}）・使用${stopSummary.usedSec}s／予算${stopSummary.budgetSec}s" +
+            message = "終わり方: ${stopSummary.kind}（早期終了=${if (!stopSummary.earlyStop) "なし" else if (cpsatGapHit) "あり・ギャップ ${(CPSAT_GAP_STOP * 100).toInt()}% 以下" else "あり・停滞"}）・使用${stopSummary.usedSec}s／予算${stopSummary.budgetSec}s" +
                 "・探索終了時の無改善${stopSummary.stalledSec}s・必須${stopSummary.remainingHard}件" + (stopSummary.provenHard?.let { "（上限 0 の日に置かない範囲の最少 ${it}件を証明）" } ?: "")))
         val logs = listOf(timingLog, budgetPlanLog, nativeLog, tuningLog) + toleratedLogs + cappedLog + pinLog + extLog + wishLog + identityLog + reliefLog + cpsatLog + adoptedLog + sentinelLog + integrationLog + seesawLog + cohortLog + extraLog + watchdogLog + contentionLog + ledgerLog + residualLog + stagnationLog + stopLog + gate.logs + first.phaseLogs + (if (chained !== first) chained.phaseLogs else emptyList()) + postReportLogs
         // [3.327.0/外部レビュー High1] `post` の診断（C1頭打ち・回数固定の却下記録）は **post.schedule を

@@ -112,6 +112,7 @@ class OptimizationWorker(
             //   「中断された・再開できます」と案内するのに入力が無く、再開のたび同じ失敗に戻る
             //   （実行中フラグは未設定なので触らない。経緯: history 3.567.0）。
             reportClear("入力復元の失敗")
+            OptimizationRepository.publishFailure(inputData.getLong(KEY_RUN_ID, 0L), "作る前の勤務表を読み戻せませんでした")
             terminal("入力を復元できず開始できませんでした（メモリにも退避ファイルにも無い）", "W")
             return Result.failure()
         }
@@ -279,6 +280,7 @@ class OptimizationWorker(
                             res.schedule, res.report, res.phase, inputData.getLong(KEY_RUN_ID, 0L),
                             stateKey = com.magi.app.v6.StateFingerprint.of(req.first),   // [3.475.0] 入力の指紋
                             alternatives = res.alternatives,   // [3.592.0] 前景と同じ候補群を背景結果にも載せる
+                            notes = OptimizationRepository.RunNotes(res.stop, res.bound, res.time, res.post?.c1Plateau, res.pinBlocks),
                         ),
                     )
                     notifyDone(res.report.hard, res.report.breakdown)
@@ -337,7 +339,9 @@ class OptimizationWorker(
             //   WorkManager が再実行しない＝入力を残す意味も無い。所有者なら片付けてから返す。
             val owned = reportClear("失敗")
             terminal("失敗: ${e.javaClass.simpleName}: ${e.message}" + if (owned) "（片付け済み）" else "（所有権なし）", "W")
-            notify("勤務表をつくれませんでした", com.magi.app.ui.failureWords(e, com.magi.app.ui.FailureKind.ENGINE))   // 例外名は終端ログだけ（画面は利用者の言葉）
+            val words = com.magi.app.ui.failureWords(e, com.magi.app.ui.FailureKind.ENGINE)   // 例外名は終端ログだけ（画面は利用者の言葉）
+            OptimizationRepository.publishFailure(inputData.getLong(KEY_RUN_ID, 0L), words)
+            notify("勤務表をつくれませんでした", words)
             runCatching { BubbleSupport.postDone(ctx, "勤務表をつくれませんでした", autoExpand = true) }
             Result.failure()
         } finally {

@@ -192,6 +192,19 @@ class AiImageTest {
         assertTrue(AiImage.summary(novData, AiImage.Read(emptyList(), emptyList(), emptyList(), java.time.YearMonth.of(2026, 12))).contains("今のデータは 30 日までなので、画像の 31 日は取り込みません"))
     }
 
+    /** 2 人にまったく同じ行が返ったら知らせる（別の人の行を読んだ疑い）。取り込みは止めない＝同じ勤務の人もいる。 */
+    @Test fun twoPeopleWithTheSameRowAreFlagged() {
+        val dec = st.copy(endDate = "2026-12-31", schedule = List(2) { List(31) { 2 } })
+        fun row(staff: Int, head: List<String>) = (AiImage.parseRow(dec, staff, (head + List(31 - head.size) { "休" }).joinToString(","), 31) as AiImage.RowRead.Ok).row
+        fun twins(rows: List<AiImage.Row>) = AiImage.summary(dec, AiImage.Read(rows, emptyList(), emptyList())).filter { "すべて同じ" in it }
+        assertEquals(listOf("⚠ 佐藤 直美・山本昌幸の行がすべて同じです。同じ勤務の人でなければ、1 人の行を2人ぶんに読んでいます（取り込む前に確かめてください）"),
+            twins(listOf(row(0, listOf("Dﾃ", "Aｱ")), row(1, listOf("Dﾃ", "Aｱ")))))
+        // 1 マスでも違う・読めたセルが少ない行には付けない
+        assertEquals(emptyList<String>(), twins(listOf(row(0, listOf("Dﾃ", "Aｱ")), row(1, listOf("Dﾃ", "休")))))
+        val few = List(3) { "休" } + List(28) { "?" }
+        assertEquals(emptyList<String>(), twins(listOf(row(0, few), row(1, few))))
+    }
+
     @Test fun tableRowsHeaderRowsAndUnsureCellsAreHandled() {
         // 表の行の形（両端に縦棒）: 個数の合う行は通し、1 個足りない行は通さない
         assertEquals(listOf(0, 1, 2, 0, 0), ok(0, "| 休 | Dﾃ | Aｱ | 休 | 休 |").cells.map { it.shift })

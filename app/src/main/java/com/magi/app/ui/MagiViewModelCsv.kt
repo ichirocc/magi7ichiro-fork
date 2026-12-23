@@ -159,19 +159,22 @@ internal fun MagiViewModel.runCsvImport(
                 "｜⚠ CSVヘッダの日付が今の期間と${res.headerDateMismatches}列ズレています（列の位置で取り込みました）" else ""
             val dupWarn = (if (res.ambiguousNames.isNotEmpty()) "｜⚠ ${csvAmbiguousText(res.ambiguousNames)}" else "") +
                 (if (res.duplicateRowNames.isNotEmpty()) "｜⚠ 同じ職員の行が複数あり、後の行で上書きしました: ${res.duplicateRowNames.joinToString("・")}" else "")
+            val lost = csvLostNotes(res, "取り込みませんでした")
             val wishNote = if (add.isNotEmpty()) "｜希望 ${add.size}件を入れました" else ""
-            val msg = "${csvImportDoneHead(res.matched, total, image != null)}｜必須=${res.report.hard} 合計=${res.report.total}$wishNote$unk$quoteWarn$dateWarn$dupWarn$pinNote"
+            val msg = "${csvImportDoneHead(res, total, image != null)}｜必須=${res.report.hard} 合計=${res.report.total}$wishNote${lost.joinToString("") { "｜⚠ $it" }}$unk$quoteWarn$dateWarn$dupWarn$pinNote"
             pushReport(state ?: st, res.schedule, res.report) { it.copy(
-                messageIsError = res.unknownCells > 0 || partial || res.headerDateMismatches > 0 || dupWarn.isNotEmpty(),
+                messageIsError = res.unknownCells > 0 || partial || res.headerDateMismatches > 0 || dupWarn.isNotEmpty() || lost.isNotEmpty(),
                 running = false,
                 hasResult = true,
                 relaxedBoard = false, engineRan = false, ranBeforeEdit = false, keptPrevious = false,   // [3.475.0] CSV取込は手操作扱い
                 message = msg,
             ) }
             applied = true
+            dropPreDraft()
             if (res.matched in 1 until total && image == null) {
-                logOp("W", "CSV取込 一部のみ反映: ${res.matched}/${total}名一致（${total - res.matched}名は氏名不一致）")
+                logOp("W", "CSV取込 一部のみ反映: ${res.matched}/${total}名一致" + csvSkipNote(res, total)?.let { "（$it）" }.orEmpty())
             }
+            if (lost.isNotEmpty()) logOp("W", "CSV取込 ${lost.joinToString(" / ")}")
             if (partial) logOp("W", "CSV取込 引用符が閉じていないため、読めた部分だけを取り込みました")
             if (res.unknownCells > 0) {
                 logOp("W", "CSV取込 読めない記号 ${res.unknownCells}セル: ${res.unknownSymbols.joinToString("・")}（シフト一覧に無い記号）")

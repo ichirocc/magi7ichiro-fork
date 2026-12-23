@@ -15,10 +15,10 @@ import com.magi.app.model.MagiState
  * どの段も回数固定（下限＝上限）を入力より目標から離さない。CP-SAT の無いビルド（JVM のテスト・C#）では何もしない。
  */
 object DayCapHardRelief {
-    /** [leastHard]・[leastPlaced]＝false なら、CP-SAT が「必須が最少」「置く数が最少」を証明しきれずに時間が尽きた。
+    /** [leastHard]・[leastPlaced]＝CP-SAT が「必須はこれより減らない」「置く数が最少」を証明した（時間切れ・CP-SAT の無いビルドでは false）。
      *  [pinHold]・[pinBlocks]＝返す盤面から必須を減らせるのに、回数固定が崩れるので採らなかった手（[apply] だけが入れる。必須がいちばん減る 1 つと、固定ごとの数）。 */
     class Result(
-        val schedule: Array<IntArray>, val report: ViolationReport, val placed: List<Triple<Int, Int, Int>>, val leastPlaced: Boolean = true, val leastHard: Boolean = true,
+        val schedule: Array<IntArray>, val report: ViolationReport, val placed: List<Triple<Int, Int, Int>>, val leastPlaced: Boolean = false, val leastHard: Boolean = false,
         val pinHold: PinHold? = null, val pinBlocks: PinBlockAttribution? = null,
     )
 
@@ -107,7 +107,7 @@ object DayCapHardRelief {
             if (moved) placed += Triple(i, j, k) else already++
         }
         val tail = "（必須 $hardBefore→$hardAfter・変えたセル $changed${if (already > 0) "・前から上限 0 の日に在るセル $already" else ""}"
-        fun unsure(what: List<String>) = if (what.isEmpty()) "" else "。時間切れのため、${what.joinToString("も")}${if (what.size > 1) "も" else "は"}最少とは限らない"
+        fun unsure(what: List<String>) = if (what.isEmpty()) "" else "。${what.joinToString("も")}${if (what.size > 1) "も" else "は"}最少とは限らない"
         val hard = if (leastHard) emptyList() else listOf("必須")
         return if (placed.isEmpty()) "必須違反を減らした。上限 0 の日に新しく置いたセルは無い$tail${unsure(hard)}）"
         else "必須違反を避けるため、上限 0 の日に置いた: " + placed.joinToString("、") { cellText(state, it) } + "$tail。上限 0 の日の人員過剰として数える${unsure(if (leastPlaced) hard else hard + "置いた数")}）"
@@ -138,7 +138,8 @@ object DayCapHardRelief {
                 thread.join(200L)
             }
             val r = out ?: return none
-            if (r.size != 4 + p.S * p.T || r[0] < 0) return none
+            if (r[0] < 0) return Result(schedule, report, emptyList(), leastHard = r[2] and 1 != 0)
+            if (r.size != 4 + p.S * p.T) return none
             val cand = NativeEval.unflatten(r.copyOfRange(4, r.size), p.S, p.T)
             if (!p.holdsManualPins(cand) || !p.keepsWishPins(schedule, cand) || !p.keepsExtWishBan(schedule, cand) ||
                 exactPinRegression(p, schedule, cand)) return none

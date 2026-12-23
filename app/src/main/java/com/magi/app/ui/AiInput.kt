@@ -2139,6 +2139,10 @@ object AiInput {
                 val said = Regex("\\d{1,2}").findAll(m.groupValues[3]).any { d -> Regex("(?<!\\d)${d.value}日").containsMatchIn(s.substring(0, m.range.first)) }
                 if (said) m.value else m.groupValues[3] + m.groupValues[2]
             }
+        // 「9日休み。ごめんなさい、10日でした」: 謝ってから言い直した日（「すみません、10日も」は足す話）
+        if (weekdays) s = Regex("(\\d{1,2})日([^。、,\\d]{0,12})[、,。]\\s*(?:ごめん(?:なさい|ね)?|すみません|すいません|申し訳[^。、,\\d]{0,10}|失礼(?:(?:いた)?しました)?)[、,。]?\\s*(\\d{1,2}日)(?:\\2)?(?:です|でした|の(?:間違い|まちがい|誤り)(?:です|でした)?|に(?:して(?:ください|下さい)|変更(?:してください|お願いします|で)?|訂正(?:します)?))(?=\\s*(?:$|[。、,]))").replace(s) { m ->
+            if (Regex("(?<!\\d)${m.groupValues[3]}").containsMatchIn(s.substring(0, m.range.first))) m.value else m.groupValues[3] + m.groupValues[2]
+        }
         // 「27日と言いましたが30日の間違いでした」「28日休み→17日休みに変更」も後の日へ
         if (weekdays) {
             val d = "(?:\\d{1,2}/\\d{1,2}|(?:\\d{1,2}月)?\\d{1,2}日)(?:[ \\t　]*[(（][月火水木金土日][)）]|[月火水木金土日]曜日?)?"
@@ -2198,6 +2202,28 @@ object AiInput {
             (if (m.groupValues[1] == "月末") inMonth.takeLast(n) else inMonth.take(n)).takeIf { n in 1..inMonth.size }?.let { listed(it, OPENED_W) } ?: m.value
         }
         s = s.replace(Regex(if (weekdays) "月末(?!(?:に|で|は)?、?\\s*\\d{1,2}日)" else "月末"), label(lastOfMonth)).replace(Regex("月初め|月はじめ|月初"), label(0))
+        // 「日」の無い数の並び・範囲のすぐ後ろの曜日（「12、13の土日」「9・23の水曜」「9〜20の土日」「9の水曜」）は、その日付の説明か、その範囲の中の曜日＝毎週には開かない。
+        //   並べた数がその曜日の日付でなければ、第何週か（「2・4土曜」）か、決まらない（日を聞く）
+        if (weekdays) s = Regex("(?<![\\dA-Za-zＡ-Ｚａ-ｚ月週第/.．])((?:\\d{1,2}/)?\\d{1,2}日?(?:\\s*(?:と|、|,|・|や|[-‐–−ー－〜~～]|から)\\s*(?:\\d{1,2}/)?\\d{1,2}日?)*)(?<!日)(\\s*の?\\s*)((?:毎週)?(?:$one(?:\\s*(?:と|、|・|や)\\s*$one)*|土日|週末|平日))").replace(s) { m ->
+            val (list, gap, word) = m.destructured
+            val ds = Regex("(?:(\\d{1,2})/)?(\\d{1,2})日?").findAll(list).map { at(it.groupValues[1].toIntOrNull(), it.groupValues[2].toInt()) }.toList()
+            val dows = Regex("([月火水木金土日])曜").findAll(word).map { dow.getValue(it.groupValues[1][0]) }.toList().ifEmpty { if (word.endsWith("平日")) listOf(1, 2, 3, 4, 5) else listOf(6, 7) }
+            val ranged = Regex("[-‐–−ー－〜~～]|から").containsMatchIn(list)
+            when {
+                word.startsWith("毎") -> m.value
+                ranged -> if (!Regex("/\\d+日?$").containsMatchIn(list) && ds.size == 2 && ds[0] != null && ds[1] != null && ds[0]!! < ds[1]!!) "${list}日$gap$word" else m.value
+                ds.all { j -> j != null && days[j].dayOfWeek.value in dows } && (ds.size > 1 || (dows.size == 1 && '曜' in word)) -> list.trimEnd('日') + if (Regex("/\\d+日?$").containsMatchIn(list)) "" else "日"
+                ds.size > 1 && '/' !in list && Regex("\\d+").findAll(list).all { it.value.toInt() in 1..5 } -> "第$list$gap$word"
+                ds.size > 1 -> list + gap + if ('曜' in word) word.replace('曜', KEPT_DOW) else hold(word)
+                else -> m.value
+            }
+        }
+        // 「9日・水曜日」「9/水曜」: 日付と、その日の曜日を印で区切った書き方は 1 つの日付
+        if (weekdays) s = Regex("(?<![\\d/月週第])((?:\\d{1,2}[/月]\\s*)?)(\\d{1,2})(日?)\\s*([・/／:：=＝])\\s*(?=([月火水木金土日])曜)").replace(s) { m ->
+            val (month, d, unit, mark, w) = m.destructured
+            val j = at(month.trim().dropLast(1).toIntOrNull(), d.toInt())
+            if (j == null || days[j].dayOfWeek.value != dow[w[0]] || (unit.isEmpty() && (mark !in "/／" || month.isNotEmpty()))) m.value else "$month${d}日"
+        }
         // 範囲の端の日付に添えた曜日（「15日（月）から19日（金）まで」「12/15(月)〜12/19(金)」「15(月)〜19(金)」）は添え書き＝外してから範囲を読む
         if (expandRanges) {
             val tag = "\\s*[(（]\\s*[月火水木金土日](?:曜日?)?\\s*[)）]"; val link = "\\s*(?:から|[-‐–−ー－〜~～])\\s*"
@@ -2377,16 +2403,19 @@ object AiInput {
                 val js = inWeek(m.groupValues[1]); val upTo = m.groupValues[2] == "まで" || m.groupValues[2] == "以前"
                 if (js.isEmpty()) m.value else label(if (upTo) js.last() else js.first()) + m.groupValues[2]
             }
-            // 「第1・第3水曜」「第2・4水曜」は並べた回の全部。その月に無い回（第5木曜）と「第2・第4土日」（どの土日かが決まらない）は開かずに日を聞く（中の「木曜」「土日」も開かない）
+            // 「第1・第3水曜」「第2・4水曜」は並べた回の全部、「第2土日」は第2土曜の次の日が第2日曜ならその 2 日。その月に無い回（第5木曜）と、1 日が日曜の月の「第2土日」（どの土日かが決まらない）は開かずに日を聞く（中の「木曜」「土日」も開かない）
             val nth = "[1-5一二三四五]"
             s = Regex("第\\s*($nth)((?:\\s*(?:・|と|、|,|や)\\s*第?\\s*$nth)*)\\s*の?\\s*(?:([月火水木金土日])曜(?:日(?!勤))?|土日|週末|平日)$more").replace(s) { m ->
-                val w = m.groupValues[3].firstOrNull() ?: return@replace hold(m.value)
                 val ns = (listOf(m.groupValues[1]) + Regex(nth).findAll(m.groupValues[2]).map { it.value }).map { kan[it[0]] ?: it.toInt() }
+                fun on(n: Int, w: Int) = days.indices.filter { days[it].dayOfWeek.value == w && (days[it].dayOfMonth - 1) / 7 + 1 == n }
+                val w = m.groupValues[3].firstOrNull() ?: return@replace (if ("平日" in m.value) null else ns.distinct().map { n -> on(n, 6).singleOrNull()?.takeIf { it + 1 in on(n, 7) } }).let { sats ->
+                    if (sats == null || sats.any { it == null }) hold(m.value) else listed(sats.flatMap { listOf(it!!, it + 1) }.sorted(), OPENED_W) + m.groupValues[4].replace('曜', KEPT_DOW)
+                }
                 // 暦の N 回目（12/16〜1/15 の表の「第3水曜」は 12/16、「第1日曜」は 1/3）
-                val nth = ns.distinct().associateWith { n -> days.indices.filter { days[it].dayOfWeek.value == dow[w] && (days[it].dayOfMonth - 1) / 7 + 1 == n } }
+                val nth = ns.distinct().associateWith { n -> on(n, dow.getValue(w)) }
                 if (nth.values.any { it.isEmpty() }) hold(m.value) else listed(nth.values.flatten().sorted(), OPENED_W) + m.groupValues[4].replace('曜', KEPT_DOW)
             }
-            val relative = "(?<!来週の|今週の|先週の|次の|前の|今度の|来週|今週|先週|翌週|隔週の|隔週|週の|週目の)"
+            val relative = "(?<!真ん中の|まんなかの|来週の|今週の|先週の|次の|前の|今度の|来週|今週|先週|翌週|隔週の|隔週|週の|週目の)"
             // 同じ文で先に「来週」「今週」と言っていれば、後ろの曜日（「来週の月曜は休みで火曜は夜勤」の火曜）もその週の話＝毎週には開かない（「毎週」と言えば開く）
             val oneWeek = Regex("再来週|来週|今週|先週|翌週|次の週|今度の|隔週")
 
@@ -2692,13 +2721,25 @@ object AiInput {
                 split(m.groupValues[1], m.groupValues[2], m.groupValues[4])?.let { narrow + listed(it.second, OPENED_W) + m.groupValues[3] } ?: m.value
             }
             s = Regex("($dowText)$less(?:は|の|、|,)?\\s*$whole").replace(s) { m -> split(m.groupValues[2], m.groupValues[3], m.groupValues[1])?.let { narrow + listed(it.second, OPENED_W) } ?: m.value }
-            // 「水曜は休み、ただし第3週は除く」「水曜は休み（9日から15日以外）」「第3週以外の水曜は休み」: その期間の中の曜日だけを外す
+            // 「水曜を除く平日は日勤」「平日は日勤、ただし水曜は除く」「平日は日勤（水曜以外）」: 曜日から曜日を外す（「平日は日勤、水曜以外は夜勤でも」は別の話）
+            fun minus(m: MatchResult, of: String, off: String): String? {
+                val js = every(dowsOf(of)); val rest = js.filter { days[it].dayOfWeek.value !in dowsOf(off) }
+                return if (rest.isEmpty() || rest.size == js.size || !dowsOf(of).containsAll(dowsOf(off)) || thatWeek(m)) null else narrow + listed(rest, OPENED_W)
+            }
+            val each = "(?:毎週\\s*の?\\s*|毎)?($dowText)"
+            s = Regex("$relative$midList$each$less(?:の|は|、|,)?\\s*$each").replace(s) { m -> minus(m, m.groupValues[2], m.groupValues[1]) ?: m.value }
+            s = Regex("$relative$midList$each$talk\\s*[（(、,。]?\\s*(?:ただし|但し)?[、,]?\\s*$each$less(?:です|ます|きます|ください|下さい|で(?!す))?[)）]?").replace(s) { m ->
+                val on = says(m.groupValues[2]) && says(s.substring(m.range.last + 1).takeWhile { it !in "。！？!?\n" })
+                if (on) m.value else minus(m, m.groupValues[1], m.groupValues[3])?.plus(m.groupValues[2]) ?: m.value
+            }
+            // 「水曜は休み、ただし第3週は除く」「水曜は休み（9日から15日以外）」「第3週以外の水曜は休み」「土日は第2土日を除いて休み」: その期間の中の曜日だけを外す
+            val some = "(?:[$OPENED_R$OPENED_W]([^$OPENED_END]*)$OPENED_END|($weekText))"
             fun butFor(m: MatchResult, w: String, range: String, week: String): String? {
                 val out = if (range.isNotEmpty()) daysOf(range) else weeksOf(week); val js = every(dowsOf(w)); val rest = js.filter { it !in out }
                 return if (rest.isEmpty() || rest.size == js.size || thatWeek(m)) null else narrow + listed(rest, OPENED_W)
             }
-            s = Regex("$relative$midList(?:毎週\\s*の?\\s*|毎)?($dowText)$talk\\s*[（(、,。]?\\s*(?:ただし|但し)?[、,]?\\s*$whole$less(?:です|ます|きます|ください|下さい)?[)）]?").replace(s) { m -> m.groupValues.let { g -> butFor(m, g[1], g[3], g[4])?.plus(g[2]) } ?: m.value }
-            s = Regex("$whole$less(?:の|は|、|,)?\\s*(?:毎週\\s*の?\\s*|毎)?($dowText)").replace(s) { m -> m.groupValues.let { g -> butFor(m, g[3], g[1], g[2]) } ?: m.value }
+            s = Regex("$relative$midList(?:毎週\\s*の?\\s*|毎)?($dowText)$talk\\s*[（(、,。]?\\s*(?:ただし|但し)?[、,]?\\s*$some$less(?:です|ます|きます|ください|下さい)?[)）]?").replace(s) { m -> m.groupValues.let { g -> butFor(m, g[1], g[3], g[4])?.plus(g[2]) } ?: m.value }
+            s = Regex("$some$less(?:の|は|、|,)?\\s*(?:毎週\\s*の?\\s*|毎)?($dowText)").replace(s) { m -> m.groupValues.let { g -> butFor(m, g[3], g[1], g[2]) } ?: m.value }
             // 「水曜は休み、ただし第3週は夜勤」「水曜は休みですが、第3週は夜勤」: 後ろの週は、その週の水曜の話（週まるごとの夜勤にしない）
             s = Regex("$relative$midList(?:毎週\\s*の?\\s*|毎)?($dowText)$talk((?:[、,。]\\s*(?:ただし|但し|でも|だけど)|(?:です|ます|だ)が|(?:です|だ)?けれ?ど)も?[、,]?)\\s*($weekText)(?=\\s*(?:だけ)?(?:は|が)\\s*[^\\n\\s、。])").replace(s) { m ->
                 val g = m.groupValues; val inside = weeksOf(g[4]); val (on, off) = every(dowsOf(g[1])).partition { it in inside }

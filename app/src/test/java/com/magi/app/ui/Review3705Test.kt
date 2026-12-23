@@ -17,6 +17,10 @@ class Review3705Test {
     @Test fun sentenceFollowsBoardStatusDistinctions() {
         assertEquals("まだ作っていません。", analysisSummary(UiState(loaded = true), null).sentence)
         assertEquals("勤務表をつくっています。表示は途中の値です。", analysisSummary(made.copy(running = true), null).sentence)
+        // 回数をそろえて組み直している間は数え直していない＝押す前の値
+        assertEquals("回数をそろえて組み直しています。表示は押す前の値です。", analysisSummary(made.copy(running = true, equalizing = true), null).sentence)
+        assertEquals("組み直しが終わると、問題の一覧を今の勤務表で調べ直します。", analysisBuildingNote(made.copy(running = true, equalizing = true)))
+        assertEquals("作成が終わると、問題の一覧を今の勤務表で調べ直します。", analysisBuildingNote(made.copy(running = true)))
         assertEquals("手で編集した勤務表です（自動作成はまだ）。", analysisSummary(made.copy(engineRan = false), null).sentence)
         assertEquals("必須2件 · 要調整5件", analysisSummary(made, null).sentence)
         assertEquals("必須0件 · 要調整5件", analysisSummary(made.copy(bestHard = 0L, breakdown = mapOf("c1" to 5)), null).sentence)

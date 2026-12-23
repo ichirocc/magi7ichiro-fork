@@ -5,6 +5,7 @@ import com.magi.app.v6.MirrorKeys
 import com.magi.app.v6.Problem
 import com.magi.app.v6.RelaxTrial
 import com.magi.app.v6.UnifiedViolationChecker
+import com.magi.app.v6.ViolationReport
 import com.magi.app.v6.canDo
 import com.magi.app.v6.lockTo
 import com.magi.app.v6.pinned
@@ -2280,18 +2281,24 @@ internal fun groupEqualizeConfirmText(picked: Int, total: Int): String =
     if (picked >= total) "すべてのシフトをそろえる" else "選んだ ${picked}種類をそろえる"
 /** ［そろえて組み直す］CP-SAT で組み直す持ち時間（秒）。 */
 internal const val GROUP_EQUALIZE_RESOLVE_SEC = 60.0
-internal const val GROUP_EQUALIZE_RESOLVE_NOTE = "そろえたあと、その回数を各人そのままに固定して、どの日に入るかを組み直します（約1分・停止できます）。7日に休2回や並びのズレが減ります"
+internal const val GROUP_EQUALIZE_RESOLVE_NOTE = "そろえたあと、その回数を各人そのままに固定して、どの日に入るかを組み直します（約1分・停止できます）。7日に休2回や並びのズレが減ります。グループに1人だけの人の回数は固定しません（個人の下限・上限は守ります）。空きマスは埋めます"
 /** ［そろえて組み直す］の実行中の短い語（上部の札・勤務表タブの状態の 1 行。作成中の「組んでいます」の代わり）。 */
 internal const val EQUALIZE_RUNNING_WORD = "回数をそろえて組み直しています"
 internal const val GROUP_EQUALIZE_RESOLVING = "回数をそろえて組み直しています…（約1分）"
 internal const val GROUP_EQUALIZE_RESOLVE_UNCHANGED = "回数をそろえて組み直しましたが、勤務表は変わりませんでした（そろえる入れ替えも、回数を保ったままの組み直しも見つかりませんでした）"
 internal const val GROUP_EQUALIZE_RESOLVE_STOPPED = "停止しました。そろえる前の勤務表に戻しています"
 internal const val GROUP_EQUALIZE_RESOLVE_FAILED = "回数をそろえて組み直せませんでした。そろえる前の勤務表に戻しています（詳しくは設定＞詳細設定＞ログ）"
-/** 勤務表が変わったときの結果の文。[beforeTotal] は押す前の勤務表の違反の合計（そろえた直後ではない＝そろえる段で増えた分も見える）。
+/** 結果の文の違反の前後。単位の違う数は足さない（INV-07）。必須は、前後とも無ければ言わない。 */
+private fun equalizeChange(before: ViolationReport, after: ViolationReport): String {
+    fun soft(r: ViolationReport) = unitTotals(r.breakdown, MirrorKeys.soft) ?: "0件"
+    val hard = if (before.hard == 0 && after.hard == 0) "" else "必須 ${hardText(before.breakdown, before.hard.toLong())}→${hardText(after.breakdown, after.hard.toLong())}・"
+    return "${hard}要調整 ${soft(before)}→${soft(after)}"
+}
+/** 勤務表が変わったときの結果の文。[before] は押す前の勤務表の検査（そろえた直後ではない＝そろえる段で増えた分も見える）、[filled] は埋めた空きマスの数。
  *  勤務表が変わらなかったときは [groupEqualizeUnchangedText]（入れ替え 0 件で組み直しなし、はそちらだけ）。 */
-internal fun groupEqualizeResolveText(swaps: Int, beforeTotal: Int, finalTotal: Int, resolved: Boolean, unfixedStaff: Int = 0): String =
+internal fun groupEqualizeResolveText(swaps: Int, before: ViolationReport, after: ViolationReport, resolved: Boolean, unfixedStaff: Int = 0, filled: Int = 0): String =
     if (!resolved) "グループ内の回数をそろえました: 入れ替え ${swaps}件（この端末では組み直しを使えません）"
-    else "回数をそろえて組み直しました: 入れ替え ${swaps}件・違反の合計 ${beforeTotal}→${finalTotal}（元に戻せます）" + groupEqualizeUnfixedNote(unfixedStaff)
+    else "回数をそろえて組み直しました: 入れ替え ${swaps}件・${equalizeChange(before, after)}（元に戻せます）" + (if (filled > 0) "。空きマス ${filled}個も埋めました" else "") + groupEqualizeUnfixedNote(unfixedStaff)
 /** 組み直しを走らせた結果の文の後ろに添える一言: 空きマスのある人は回数を固定していない（[GroupCountEqualizer.fixedCounts]）。0 人なら空。
  *  全員が空きマスで組み直しを走らせなかったときは [groupEqualizeSkippedResolveText] が言うので、そちらには重ねない。 */
 internal fun groupEqualizeUnfixedNote(unfixedStaff: Int): String =

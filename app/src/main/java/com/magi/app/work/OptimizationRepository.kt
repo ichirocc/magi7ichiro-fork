@@ -1,7 +1,10 @@
 package com.magi.app.work
 
 import com.magi.app.model.MagiState
+import com.magi.app.v6.C1PlateauDiagnosis
+import com.magi.app.v6.PinBlockAttribution
 import com.magi.app.v6.V6Algorithm
+import com.magi.app.v6.V6FinalPort
 import com.magi.app.v6.ViolationReport
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -68,6 +71,14 @@ object OptimizationRepository {
         val stateKey: Long = 0L,
         /** [3.592.0] 前景の`captureAlternatives`と同じ候補群。背景実行はこれまで捨てており「他の案」が出なかった。 */
         val alternatives: List<Array<IntArray>> = emptyList(),
+        /** 前景と同じ、結果に付く説明（終わり方・根拠・所要・直せなかった窓・回数の固定が止めた手）。ファイルから戻した結果では null。 */
+        val notes: RunNotes? = null,
+    )
+
+    /** エンジンの結果のうち、盤面と採点のほかに画面が使うもの（[V6FinalPort.ActionResult] から写す）。 */
+    class RunNotes(
+        val stop: V6FinalPort.StopSummary?, val bound: V6FinalPort.BoundSummary?, val time: V6FinalPort.TimeSummary?,
+        val plateau: C1PlateauDiagnosis?, val pinBlocks: PinBlockAttribution?,
     )
 
     /**
@@ -155,13 +166,19 @@ object OptimizationRepository {
     /** 停止: どの実行の印も下ろす。 */
     fun clearRunning() = synchronized(holds) { holds.clear(); _running.value = false }
 
+    /** 失敗で終わった実行の ID と、画面に出す理由。次の実行の開始（[clear]）で消える。 */
+    private val _failure = MutableStateFlow<Pair<Long, String>?>(null)
+    val failure: StateFlow<Pair<Long, String>?> = _failure.asStateFlow()
+    fun publishFailure(runId: Long, words: String) { _failure.value = runId to words }
+    fun failureOf(runId: Long): String? = _failure.value?.takeIf { it.first == runId }?.second
+
     private val _ended = MutableStateFlow(0L)
     /** 最後に `doWork` を抜けた実行の ID。開始前に降りた実行も含む＝画面の編集ガード（BgEditGuard）を結果なしで開ける合図。 */
     val ended: StateFlow<Long> = _ended.asStateFlow()
     fun markEnded(runId: Long) { _ended.value = runId }
     fun publishProgress(p: BgProgress) { _progress.value = p }
     fun publishResult(r: BgResult?) { _result.value = r }
-    fun clear() { _progress.value = null; _result.value = null }
+    fun clear() { _progress.value = null; _result.value = null; _failure.value = null }
 
     /** 受け取らずに捨てた結果を下ろす。そのあとに新しい結果が公開されていたら触らない。 */
     fun dropResult(r: BgResult) { _result.compareAndSet(r, null) }

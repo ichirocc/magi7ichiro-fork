@@ -1672,7 +1672,7 @@ internal fun WeightTableCard(method: ObjectiveMethod = ObjectiveMethod.WEIGHTS) 
  * [分析→場所] 内訳の家族キー(low/covO/c42 等)から、その違反の「場所」と関係スタッフindexを返す。
  *  - count系(low/high/c2)   : スタッフ名「シフト」 / staff=i        (countViolations: i,k)
  *  - 被覆系(covU/covO/c41/c41s): 日付「シフト」 / staff=null         (needViolations: k,j)
- *  - セル系(c1/c3/c3n/c3m/c3mn/c42/c42s/pref/groupViol): スタッフ名 日付=実シフト / staff=i (violationCells: i,j)
+ *  - セル系(c1/c3/c3n/c3w/c3m/c3mn/c42/c42s/pref/groupViol/extWish/gap/freeDay/allHands): スタッフ名 日付=実シフト / staff=i (violationCells: i,j)
  * staff!=null の項目はタップで「そのスタッフが関わる交換」を探せる。
  */
 internal fun breakdownLocations(famKey: String, ui: UiState): List<Pair<String, Int?>> {
@@ -1899,7 +1899,7 @@ internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
 
             // 作成中の診断・場所は作成前の盤面のもの＝並べると今の数と食い違う（2026-10-27 実機画面）。終われば調べ直す。
             if (engineBuilding(ui)) {
-                Text(ANALYSIS_BUILDING_NOTE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                Text(analysisBuildingNote(ui), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 return@Column
             }
 

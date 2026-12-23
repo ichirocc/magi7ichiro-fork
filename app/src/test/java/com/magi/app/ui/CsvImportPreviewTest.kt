@@ -43,8 +43,28 @@ class CsvImportPreviewTest {
     @Test fun imageImportDoesNotCallUnreadStaffANameMismatch() {
         val res = ScheduleRunResult(base, rep(0), matched = 1)
         assertEquals(listOf("1/3名の勤務を取り込みます（変わるセル 0）", "必須違反：0 → 0"), csvImportPreviewLines(res, 3, base, 0, fromImage = true))
-        assertEquals("画像の取込完了: 1/3名を更新", csvImportDoneHead(1, 3, fromImage = true))
-        assertEquals("CSV取込完了: 1/3名を更新（2名は氏名不一致でスキップ）", csvImportDoneHead(1, 3, fromImage = false))
-        assertEquals("CSV取込完了: 3名を更新", csvImportDoneHead(3, 3, fromImage = false))
+        assertEquals("画像の取込完了: 1/3名を更新", csvImportDoneHead(res, 3, fromImage = true))
+        assertEquals("CSV取込完了: 3名を更新", csvImportDoneHead(res.copy(matched = 3), 3, fromImage = false))
+    }
+
+    /** 名前の違いと言うのは、当てる先の決まらない氏名の行が CSV にあるときだけ。行が無いだけの人は、行が無いと言う。 */
+    @Test fun staffWithoutARowAreNotCalledANameMismatch() {
+        val res = ScheduleRunResult(base, rep(0), matched = 1)
+        assertEquals("⚠ 2名は CSV に行がなく、今の値のまま", csvImportPreviewLines(res, 3, base, 0)[2])
+        assertEquals("CSV取込完了: 1/3名を更新（2名は CSV に行がなく、今の値のまま）", csvImportDoneHead(res, 3, fromImage = false))
+        assertEquals("CSV取込完了: 1/3名を更新（2名は氏名が合わずスキップ）", csvImportDoneHead(res.copy(unlistedNames = listOf("水木 花子")), 3, fromImage = false))
+    }
+
+    /** CSV にあるのに取り込まない行と列は、確認でも完了の知らせでも名前と数を言う。 */
+    @Test fun rowsAndColumnsThatAreLeftOutAreNamed() {
+        val res = ScheduleRunResult(base, rep(0), matched = 3, unlistedNames = listOf("水木 花子"), cellsBeyondPeriod = 3)
+        assertEquals("⚠ 今のデータにいない水木 花子さんの行は取り込まない／期間の最後の日より後ろの列（3セル）は取り込まない", csvImportPreviewLines(res, 3, base, 0)[2])
+        assertEquals(listOf("今のデータにいない水木 花子さんの行は取り込みませんでした", "期間の最後の日より後ろの列（3セル）は取り込みませんでした"), csvLostNotes(res, "取り込みませんでした"))
+        // 空行の後ろの人は「氏名が合わず」にも「行がない」にも数えない
+        val cut = ScheduleRunResult(base, rep(0), matched = 1, blankRow = 3, staffAfterBlank = 2)
+        assertEquals("⚠ CSV の3行目が空行なので、その後ろの2名は取り込まない", csvImportPreviewLines(cut, 3, base, 0)[2])
+        assertEquals("CSV取込完了: 1/3名を更新", csvImportDoneHead(cut, 3, fromImage = false))
+        val many = ScheduleRunResult(base, rep(0), matched = 3, unlistedNames = (1..7).map { "テスト$it" })
+        assertTrue(csvLostNotes(many, "取り込まない")[0], "テスト5さん ほか2名の行" in csvLostNotes(many, "取り込まない")[0])
     }
 }

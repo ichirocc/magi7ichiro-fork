@@ -18,7 +18,7 @@
 
 ---
 
-## 2. 21 種の違反と重み（HARD 6／SOFT 15）
+## 2. 24 種の違反と重み（HARD 6／SOFT 18）
 
 > **keep-best の比較順（3.287.0 統一）**: 候補どうしの優劣は **hard → weightedScore → total** の辞書式
 > （単一ソース `MirrorCore.betterReport`）。旧来は第2キーが total（重み無視の生カウント）で、この重み表の
@@ -124,10 +124,10 @@ CLAUDE.md は現行値と変えない決定だけを持ち、改定の版・旧�
 
 ## 3. 制約族の意味（cons*）
 
-- **C1（窓）**：`C1Row(day1, shiftKigou, day2)` ＝「day1 日の窓で shiftKigou を day2 回」。SOFT(50)。
-- **C2（個人合計）**：`C2Row(shiftKigou, count)` ＝個人の合計目標。SOFT(4)。
+- **C1（窓）**：`C1Row(day1, shiftKigou, day2)` ＝「day1 日の窓で shiftKigou を day2 回」。SOFT（重みは §2 の表。以下同じ）。
+- **C2（個人合計）**：`C2Row(shiftKigou, count)` ＝個人の合計目標。SOFT。
 - **C3 族（連勤の列パターン）**：`C3Row(pattern: List<String>)`。
-  - `cons3` ＝ **MUST**（必須・SOFT 15）／`cons3n` ＝ **FORBIDDEN**（禁止・**HARD 9000**）／`cons3m` ＝ **Want**（推奨・SOFT 6）／`cons3mn` ＝ **Hate**（回避・SOFT 90）。
+  - `cons3` ＝ **MUST**（必須・SOFT）／`cons3n` ＝ **FORBIDDEN**（禁止・**HARD**）／`cons3m` ＝ **Want**（推奨・SOFT）／`cons3mn` ＝ **Hate**（回避・SOFT）。
   - 定義は WS4：MUST=r28c4 / Want=r28c13 / FORBIDDEN=r46c4 / Hate=r46c13。
   - **`ws3`（希望シフト＝`wishes`）と C3 族は別物**。混同しない（希望の採点は `pref`、連勤パターンは c3 系）。
   - **単一シフト連の評価**：非forbidden（`cons3`/`cons3m`）は run-deficit（`C3Run.rowDeficit`＝連続長Lで頭打ち、L以上連続すれば満たす・完成runを罰しない）。forbidden（`cons3n`/`cons3mn`）は窓マッチ（N連続の窓が1つでもあれば発火）。
