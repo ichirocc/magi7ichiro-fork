@@ -60,7 +60,7 @@ int main(int argc, char** argv) {
         if (std::abs(n1 - lo) > std::abs(n0 - lo)) pinWorse++;
     }
     printf("回数固定の後退 %d（手動固定は flat に無いので確かめていない）\n", pinWorse);
-    printf("RELIEF %.1fs workers=%d | hard %lld -> %lld (model %lld proven=%d) 置いた数の証明=%d | weighted(fair 込み) %lld -> %lld | 上限0に置いた %d (model %lld) 変更 %d (④の前 %lld) | 拡張希望 %d 希望固定 %d\n",
+    printf("RELIEF %.1fs workers=%d | hard %lld -> %lld (model %lld proven=%d) 置いた数の証明=%d | weighted(fair 込み) %lld -> %lld | 上限0に置いた %d (model %lld) 変更 %d (最小にした値 %lld) | 拡張希望 %d 希望固定 %d\n",
            r.wallSeconds, workers, h0, h1, r.hard, (int)r.hardProven, (int)r.capProven, w0, w1, placed, r.capPlaced, changed, r.moved, extHit, wishBroken);
     return (h1 == r.hard && h1 < h0 && extHit == 0 && wishBroken == 0 && pinWorse == 0) ? 0 : 1;
 }

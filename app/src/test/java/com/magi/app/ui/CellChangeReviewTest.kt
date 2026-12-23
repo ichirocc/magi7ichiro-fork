@@ -88,6 +88,17 @@ class CellChangeReviewTest {
         assertEquals(false, resolvesAtCell(st, s, rep, listOf(com.magi.app.v6.FixCell(clean.first, clean.second, s[clean.first][clean.second])), clean.first, clean.second, null))
     }
 
+    // 勤務表全体の効き目では後ろにいる案でも、このセルの問題が消えるなら先に出す。残りは元の順のまま、全部で 8 件。
+    @Test fun cellFixesFirstPutsMovesForThisCellBeforeTheRest() {
+        val (i, j) = rep.cellFamilies.entries.first { "vio-c3n" in it.value }.key.split(",").map { it.toInt() }
+        fun fix(d: Int, k: Int) = com.magi.app.v6.FixSuggestion(com.magi.app.v6.FixKind.CHANGE, listOf(com.magi.app.v6.FixCell(i, d, k)), "", 0, 0, emptyList())
+        val far = (0 until st.dayCount).filter { kotlin.math.abs(it - j) > 7 }.map { fix(it, s[i][it]) }.take(12)
+        assertEquals(12, far.size)
+        val here = (0 until st.shiftCount).map { fix(j, it) }.first { resolvesAtCell(st, s, rep, it.ops, i, j, null) }
+        assertEquals(listOf(here) + far.take(7), cellFixesFirst(st, s, far + here, i, j))
+        assertEquals(far.take(8), cellFixesFirst(st, s, far, i, j))
+    }
+
     @Test fun newHardLabelsAreTheCheckersNewKeys() {
         val names = st.staff.map { it.name }; val syms = st.shifts.map { it.kigou }
         val (i, j) = 0 to 0

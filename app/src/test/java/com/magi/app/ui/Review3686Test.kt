@@ -69,6 +69,15 @@ class Review3686Test {
         assertTrue(progressSummary(soft), progressSummary(soft).startsWith("要調整 3回（開始7回）"))
     }
 
+    /** 枠（組む時間＋仕上げと玉突き）を使い切ったあとも続く回は「残り 0:00」と言わない（終わったと思って止めないように）。 */
+    @Test
+    fun progressSaysFinishingWhenTheTimeFrameIsUsedUp() {
+        val frame = (300 + com.magi.app.v6.POST_RESERVE_SEC + com.magi.app.v6.CHAIN_RESERVE_SEC) * 1000L
+        val ui = UiState(budgetSec = 300, elapsedMs = frame - 65_000L)
+        assertTrue(progressSummary(ui), progressSummary(ui).endsWith("  ・  残り 1:05"))
+        for (over in listOf(0L, 20_000L)) assertTrue(progressSummary(ui.copy(elapsedMs = frame + over)).endsWith("  ・  仕上げ中"))
+    }
+
     @Test fun topFixResolvedOnlyWhenBoardAndOpsMatch() {
         val ops = listOf(FixCell(1, 1, 0))
         val sch = listOf(listOf(1, 1))

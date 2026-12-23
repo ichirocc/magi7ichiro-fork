@@ -1498,6 +1498,13 @@ internal fun resolvesAtCell(state: MagiState, s: Array<IntArray>, before: com.ma
     return b.any { it !in after }
 }
 
+/** セルのシートに出す 8 件: このセルの問題が消える案を先に、あとは勤務表全体の効き目の順のまま（並べ替えないと、消える案が 8 件に入らないことがある）。 */
+internal fun cellFixesFirst(state: MagiState, s: Array<IntArray>, found: List<com.magi.app.v6.FixSuggestion>, i: Int, j: Int): List<com.magi.app.v6.FixSuggestion> {
+    val before = UnifiedViolationChecker.check(state, s)
+    val (here, rest) = found.partition { resolvesAtCell(state, s, before, it.ops, i, j, null) }
+    return (here + rest).take(8)
+}
+
 // ===== 自動と担当者の分担（2026-10-14 利用者レビュー「どこまで自動で進み、どこで担当者が判断するか」） =====
 
 /** 組む時間の表記（3.706.0 S2: 作成前の要点と設定タブで共有）。60 の倍数は「N分」、それ以外は「N秒」。 */
@@ -1864,8 +1871,55 @@ internal fun shortageCardLine(days: Int, movable: Boolean): String = "足りな�
 /** 人員過剰の行の理由（「。内訳: …」から先は「詳しく」へ）。 */
 internal fun surplusShortReason(reason: String): String = reason.substringBefore("。内訳: ")
 
-/** 禁止の並びの行の札。 */
-internal fun forbiddenRunTag(escapable: Boolean): String = if (escapable) "崩せる" else "崩せない"
+/** 禁止の並びの行の札。「崩せない」と言い切るのは、並びの全部のマスが希望か手の固定のとき（[certified]）だけ。 */
+internal fun forbiddenRunTag(escapable: Boolean, certified: Boolean): String = when {
+    escapable -> "崩せる"
+    certified -> "崩せない"
+    else -> "試した手では崩せない"
+}
+
+/** 並びの 1 マスの札（「詳しく」の中）。 */
+internal fun forbiddenCellTag(cell: com.magi.app.v6.ForbiddenRunCell): String = when (cell.escape) {
+    com.magi.app.v6.ForbiddenCellEscape.FREE -> "崩せる"
+    com.magi.app.v6.ForbiddenCellEscape.CHAIN -> "玉突きで崩せる"
+    com.magi.app.v6.ForbiddenCellEscape.ADJACENT -> "隣接日調整で崩せる"
+    com.magi.app.v6.ForbiddenCellEscape.REMAKE -> "作り直せば崩せる"
+    com.magi.app.v6.ForbiddenCellEscape.PINNED -> if (cell.alsoWish) "希望と手で固定" else if (cell.byHand) "手で固定" else "本人の希望"
+    com.magi.app.v6.ForbiddenCellEscape.BLOCKED -> "塞がり"
+}
+
+/** 禁止の並びのカードの見出しの下の 1 文。「変えないかぎり崩せない」と言い切るのは、並びの全部のマスが希望か手の固定のときだけ。 */
+internal fun forbiddenHeadline(diag: com.magi.app.v6.ForbiddenRunDiagnosis): String = when {
+    diag.allBlockedCertified -> "残り ${diag.totalRuns} 件は全て塞がっています。希望か手の固定を変えないかぎり崩せません。"
+    diag.allBlocked -> forbiddenMixedWalls(diag)?.let { "残り ${diag.totalRuns} 件のうち、$it" }
+        ?: "残り ${diag.totalRuns} 件は、試した手では崩せませんでした（崩せないと決まったわけではありません）。"
+    else -> "残り ${diag.totalRuns} 件。崩す手が残っている並びがあります。"
+}
+
+/** 塞がった並びに、固定だけでできた並びと試しただけの並びが混ざっているときの文。片方だけなら null。 */
+internal fun forbiddenMixedWalls(diag: com.magi.app.v6.ForbiddenRunDiagnosis): String? {
+    val sure = diag.runs.count { it.certified }
+    if (sure == 0 || sure == diag.runs.size) return null
+    return "$sure 件は希望か手の固定を変えないかぎり崩せません。ほかの ${diag.runs.size - sure} 件は、試した手では崩せませんでした。"
+}
+
+/** 塞がっている並びをルールごとにまとめた節の見出しと、ルールを外す確認の文。 */
+internal const val FORBIDDEN_WALL_HEADING = "崩す手が見つからない並び"
+internal fun forbiddenRelaxText(seqLabel: String, n: Int): String =
+    "「$seqLabel」の禁止を全員について外します（$FORBIDDEN_WALL_HEADING ${n}件）。元に戻せます。"
+
+/** [FORBIDDEN_WALL_HEADING] の節の説明（[proven]＝並ぶ行の全部が、希望か手の固定だけでできている）。 */
+internal fun forbiddenWallNote(proven: Boolean): String =
+    (if (proven) "希望と手の固定がこのままなら、この並びを禁止するかぎり必須違反は残ります。" else "試した手では、この並びの必須違反を減らせませんでした。") +
+        "ルールを外すとすぐ再チェックします（元に戻せます）。"
+
+/** 並びを崩す手を探した結果の 1 行（操作ログ）。[before] のうち探していなかった並びが [after] でどうなったか。 */
+internal fun forbiddenWallCheckLine(before: com.magi.app.v6.ForbiddenRunDiagnosis, after: com.magi.app.v6.ForbiddenRunDiagnosis, ms: Long): String {
+    val asked = before.uncheckedWalls.map { Triple(it.staffIndex, it.startDay, it.seqLabel) }.toSet()
+    val now = after.runs.filter { Triple(it.staffIndex, it.startDay, it.seqLabel) in asked }
+    return "崩す手を探した禁止の並び ${asked.size}件: 変更案で崩せる ${now.count { it.oneMove == true }}件・" +
+        "見つからず ${now.count { it.oneMove == false }}件・時間切れ ${now.count { it.oneMove == null }}件（${"%.1f".format(ms / 1000.0)}秒）"
+}
 
 /** 禁止の並びの行の下の 1 行: 「10/9 Dﾃ · 10/10 Aｱ」（[cells]＝日の表示と記号の組）。 */
 internal fun forbiddenRunCellsLine(cells: List<Pair<String, String>>): String = cells.joinToString(" · ") { "${it.first} ${it.second}" }
@@ -1927,7 +1981,7 @@ internal fun progressSummary(ui: UiState): String {
         else -> "要調整 –"
     }
     val secLeft = (((ui.budgetSec + com.magi.app.v6.POST_RESERVE_SEC + com.magi.app.v6.CHAIN_RESERVE_SEC) * 1000L - ui.elapsedMs).coerceAtLeast(0L) / 1000L)
-    // 枠を使い切ったあとも、上限 0 の日の救済（最大 20 秒）などで続くことがある。「残り 0:00」のままだと、終わったように見えて止めてしまう（止めると結果は残らない）。
+    // 枠を使い切ったあとも、上限 0 の日の救済などで続くことがある。「残り 0:00」のままだと、終わったように見えて止めてしまう（止めると結果は残らない）。
     parts += if (secLeft > 0L) "残り %d:%02d".format(secLeft / 60, secLeft % 60) else RUN_FINISHING
     // [3.396.0] 反復数（「1.2M回」「毎秒40K」）は**作り手の指標**なので操作画面から外した。
     //   初見の人は必ず「これ何の回数？」と聞く＝その時点でこの表示は失敗している。知りたいのは

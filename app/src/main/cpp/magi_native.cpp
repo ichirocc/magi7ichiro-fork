@@ -2469,6 +2469,21 @@ struct PolishState {
     long long bestScore;
     std::vector<int> vioCells;          // 修復 hint（best 盤面の違反セル=Kotlin の bestReport.violations 相当）
     std::vector<int> scratch, diffFlat, diffOld;
+    std::vector<int> pinRoom;           // S*K: 下限＝上限の回数固定が入力の盤面で目標から離れている数（固定でなければ -1）。空＝番なし（Kotlin の PinGuard）
+
+    void keepPins() {
+        pinRoom.assign((size_t)p.S * p.K, -1);
+        for (size_t x = 0; x < pinRoom.size(); x++)
+            if (p.rangeLo[x] == p.rangeHi[x] && p.rangeLo[x] != INT32_MIN && p.rangeHi[x] != INT32_MAX) pinRoom[x] = std::abs(st.ssn[x] - p.rangeLo[x]);
+    }
+    // いまの手（beginMove から）で動いた人の固定が、どれも目標から遠ざかっていないか
+    bool pinsHold() const {
+        if (pinRoom.empty()) return true;
+        for (const auto& c : st.cellTrail)
+            for (size_t x = (size_t)c[0] * p.K, e = x + p.K; x < e; x++)
+                if (pinRoom[x] >= 0 && std::abs(st.ssn[x] - p.rangeLo[x]) > pinRoom[x]) return false;
+        return true;
+    }
 
     PolishState(const MagiProblem& prob, const int* cur, uint64_t seed)
         : p(prob), st(prob, cur, seed),
@@ -2553,7 +2568,7 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
             }
             if (moved) {
                 long long ns = st.score;
-                if (ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
+                if (s.pinsHold() && ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
                     curScore = ns;
                     if (ns < s.bestScore) {
                         std::memcpy(s.bestSol.data(), st.a.data(), sizeof(int) * (size_t)S * T);
@@ -2579,7 +2594,7 @@ void runPolishChunk(PolishState& s, int iters, long long out[5]) {
             if (banHit) nDiffs = 0;
             for (int d = 0; d < nDiffs; d++) { int f = s.diffFlat[d]; st.deltaApply(f / T, f % T, s.scratch[(size_t)f]); }
             long long ns = st.score;
-            if (ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
+            if (s.pinsHold() && ns / SCORE_HARD_UNIT <= bestHard && (ns < curScore || polishAcceptN(ns, curScore, st.nextDouble()))) {
                 curScore = ns;
                 if (ns < s.bestScore) {
                     std::memcpy(s.bestSol.data(), st.a.data(), sizeof(int) * (size_t)S * T);
@@ -2696,7 +2711,7 @@ std::vector<int> readIntArray(JNIEnv* env, jintArray arr) {
 #ifndef MAGI_HOST_TEST
 extern "C" JNIEXPORT jint JNICALL
 Java_com_magi_app_v6_NativeBridge_nativeAbiVersion(JNIEnv*, jclass) {
-    return 15;   // 15＝全員がそろう日（cons 末尾の [nAh,(g,nx,x*,nw,(a,b,req)*)*]・族別の量が 24）。14＝指定シフト以外の日（cons 末尾の [nFd,(g,nx,x*,nw,(a,b,req)*)*]・族別の量が 23）。13＝シフトの間隔（cons 末尾の [nGap,(si,days)*]・族別の量が 22）。12＝日の上限 0 で置かないセル（cons 末尾の [nCap,(i,j,k)*]）。11＝膜の細胞 LNS（nativeMembrane*）。10＝nativeFullEval が族別の量も返す（MAGI-003）
+    return 16;   // 16＝局所研磨の回数の固定の番（nativePolishCreate の keepPins）。15＝全員がそろう日（cons 末尾の [nAh,(g,nx,x*,nw,(a,b,req)*)*]・族別の量が 24）。14＝指定シフト以外の日（cons 末尾の [nFd,(g,nx,x*,nw,(a,b,req)*)*]・族別の量が 23）。13＝シフトの間隔（cons 末尾の [nGap,(si,days)*]・族別の量が 22）。12＝日の上限 0 で置かないセル（cons 末尾の [nCap,(i,j,k)*]）。11＝膜の細胞 LNS（nativeMembrane*）。10＝nativeFullEval が族別の量も返す（MAGI-003）
 }
 
 // 膜の細胞 LNS の 1 細胞ぶん（Kotlin MembraneCellLns.solveCell）。cell＝細胞の職員、rngState＝JavaLcg の内部状態。0=失敗。
@@ -2792,7 +2807,7 @@ Java_com_magi_app_v6_NativeBridge_nativeAlnsRead(
 // [Stage10] Polish チャンク状態の生成（problemHandle＋初期盤面）。0=失敗。
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_magi_app_v6_NativeBridge_nativePolishCreate(
-    JNIEnv* env, jclass, jlong problemHandle, jintArray curArr, jlong seed) {
+    JNIEnv* env, jclass, jlong problemHandle, jintArray curArr, jlong seed, jboolean keepPins) {
     auto* p = reinterpret_cast<MagiProblem*>(problemHandle);
     if (p == nullptr) return 0;
     jsize n = env->GetArrayLength(curArr);
@@ -2800,6 +2815,7 @@ Java_com_magi_app_v6_NativeBridge_nativePolishCreate(
     std::vector<int> cur((size_t)n);
     env->GetIntArrayRegion(curArr, 0, n, reinterpret_cast<jint*>(cur.data()));
     auto* s = new PolishState(*p, cur.data(), (uint64_t)seed);
+    if (keepPins) s->keepPins();
     return reinterpret_cast<jlong>(s);
 }
 

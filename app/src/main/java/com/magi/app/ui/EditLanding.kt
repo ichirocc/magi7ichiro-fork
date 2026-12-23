@@ -3,6 +3,7 @@ package com.magi.app.ui
 import com.magi.app.v6.ConstraintMus
 import com.magi.app.v6.CoverageShortfall
 import com.magi.app.v6.CoverageVerdict
+import com.magi.app.v6.HardCauses
 
 /**
  * [UX監査 中4] 診断の原因に対応する設定の着地先（値で持つ）。null＝原因が分からない＝編集タブの先頭（従来どおり）。
@@ -58,6 +59,26 @@ internal const val SHORTAGE_SKILL_BUTTON = "担当を編集"
 internal fun shortageWishLanding(s: CoverageShortfall): EditLanding =
     EditLanding(scope = 0, section = null, wishStaff = s.wishPinned.firstOrNull(), day = s.dayIndex)
 internal fun shortageSkillLanding(): EditLanding = EditLanding(scope = 2, section = "yr_ws1")
+
+/**
+ * 「必須違反の原因」の 1 件を直す所。手動固定だけは設定でなく勤務表のそのセルで外す＝null。
+ * 「担当外・拡張希望の禁止」の原因は人だけを指すので、拡張希望に当たる日 [extWishDay]（[extWishDayOf]）があればその日の希望へ、無ければ担当（①）へ。
+ */
+internal fun landingForHardCause(c: HardCauses.Cause, extWishDay: Int?): EditLanding? = when (c.kind) {
+    HardCauses.Kind.WISH -> EditLanding(scope = 0, section = null, wishStaff = c.staff, day = c.day)
+    HardCauses.Kind.NEED, HardCauses.Kind.DAY_CAP -> EditLanding(scope = 0, section = null, needShift = c.shift, day = c.day)
+    HardCauses.Kind.FORBIDDEN_SEQ -> EditLanding(scope = 2, section = "yr_cons")
+    HardCauses.Kind.OUTSIDE ->
+        if (extWishDay != null) EditLanding(scope = 0, section = null, wishStaff = c.staff, day = extWishDay) else EditLanding(scope = 2, section = "yr_ws1")
+    HardCauses.Kind.PIN -> null
+}
+
+/** 勤務表 [schedule] のその人の行で、拡張希望（この日はこのシフト以外）に当たるシフトが置かれた最初の日。 */
+internal fun extWishDayOf(staff: Int, schedule: List<List<Int>>, extBanned: Map<String, Set<Int>>): Int? =
+    schedule.getOrNull(staff)?.let { row -> row.indices.firstOrNull { j -> row[j] in extBanned[VioKey.cell(staff, j)].orEmpty() } }
+
+/** 札の 1 件の読み上げに添える行き先。 */
+internal fun hardCauseActionLabel(l: EditLanding?): String = if (l == null) "勤務表のセルを開く" else landingButtonLabel(l)
 
 internal const val LANDING_ZERO_CAP = "入れない指定を見直す"
 internal const val LANDING_WINDOW = "期間の制約を見直す"

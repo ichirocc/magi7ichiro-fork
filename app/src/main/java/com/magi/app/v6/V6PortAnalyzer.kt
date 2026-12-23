@@ -193,6 +193,8 @@ enum class ForbiddenCellEscape {
     CHAIN,
     /** 代替は全て新たな禁止連続を作るが、隣接日調整（tryFixForbiddenRunViaAdjacentDay）で崩せることを実証済み。 */
     ADJACENT,
+    /** 1 マスの変更で必須違反の合計は減るが、抜けた席の人員不足など別の無理が出る（「変更案を探す」は出さない。作り直せば採られる）。 */
+    REMAKE,
     /** 本人の希望で固定（希望セルは wishLocked＝探索が動かさない。HARD 件数で正味改善しないときだけ名乗る）。 */
     PINNED,
     /** 全ての代替が塞がっている（新たな禁止連続・covU受け皿なし・代替シフトなし）。 */
@@ -207,6 +209,12 @@ data class ForbiddenRunCell(
     val escape: ForbiddenCellEscape,
     /** 分類の根拠（代替の内訳件数など）。 */
     val detail: String,
+    /** [ForbiddenCellEscape.PINNED] のうち、手で固定したマス（直すのは本人との相談でなく、勤務表で固定を外すこと）。 */
+    val byHand: Boolean = false,
+    /** [byHand] のうち、固定を外しても本人の希望で残るマス（希望が同じシフトか、希望のシフトへ動いても禁止の並びになる）。 */
+    val alsoWish: Boolean = false,
+    /** [ForbiddenCellEscape.PINNED] のうち、固定を外してもこのマスを変えるだけでは崩せないマス（代わりに入れるシフトか、抜けた席に入る人が要る）。 */
+    val stuck: Boolean = false,
 )
 
 /** 禁止連続(c3n)違反 run 1件の診断（CoverageShortfall/CoverageSurplus と対の存在）。 */
@@ -219,13 +227,22 @@ data class ForbiddenRunDiag(
     val cells: List<ForbiddenRunCell>,
     /** run 全体の判定と次の一手の案内。 */
     val hint: String,
+    /** ほかの人や別の日との組み合わせまで探した結果（[V6PortAnalyzer.confirmForbiddenWalls]）。null＝まだ探していないか時間切れ。 */
+    val oneMove: Boolean? = null,
 ) {
-    val escapable: Boolean get() = cells.any {
-        it.escape == ForbiddenCellEscape.FREE || it.escape == ForbiddenCellEscape.CHAIN ||
-            it.escape == ForbiddenCellEscape.ADJACENT
+    val escapable: Boolean get() = oneMove == true || cells.any {
+        it.escape != ForbiddenCellEscape.PINNED && it.escape != ForbiddenCellEscape.BLOCKED
     }
-    /** 全セルが本人の希望で固定＝辞書式意味論（pref > c3n）の下で証明相当の壁。3.284.0 の区別を値で持つ（3.643.0）。 */
+    /** 見つかっているのは、別の無理が出る手だけ（[ForbiddenCellEscape.REMAKE]）。 */
+    val remakeOnly: Boolean get() = hint == V6PortAnalyzer.FORBIDDEN_REMAKE_HINT
+    /** 全セルが本人の希望か手の固定＝辞書式意味論（pref > c3n）の下で証明相当の壁。3.284.0 の区別を値で持つ（3.643.0）。 */
     val certified: Boolean get() = cells.isNotEmpty() && cells.all { it.escape == ForbiddenCellEscape.PINNED }
+    /** [certified] のうち、希望か手の固定を 1 か所変えれば崩せる run（[ForbiddenRunCell.stuck] でない固定がある）。 */
+    val oneRelease: Boolean get() = certified && cells.any { !it.stuck }
+    /** 希望を 1 件変えるだけで崩せるマスがある。 */
+    val freedByWish: Boolean get() = cells.any { !it.stuck && !it.byHand }
+    /** 手の固定を 1 つ外すだけで崩せるマスがある。 */
+    val freedByUnpin: Boolean get() = cells.any { !it.stuck && it.byHand && !it.alsoWish }
 }
 
 /**
@@ -238,10 +255,12 @@ data class ForbiddenRunDiagnosis(
     val runs: List<ForbiddenRunDiag>,
 ) {
     val hasRuns: Boolean get() = totalRuns > 0
-    /** 全 run が構造的に塞がっている（＝このデータ・希望のままでは c3n を 0 にできない）。 */
+    /** 全 run が塞がっている（固定だけでできた run と、試した手では崩せなかった run）。 */
     val allBlocked: Boolean get() = hasRuns && runs.none { it.escapable }
     /** 全 run が証明相当（全セル希望固定）で塞がっている。それ以外の塞がりは「探索手の全滅」＝経験的な壁（3.643.0）。 */
     val allBlockedCertified: Boolean get() = hasRuns && runs.all { it.certified }
+    /** 塞がっているか、別の無理が出る手しか見つかっていない run のうち、証明相当でなく、組み合わせの手もまだ探していないもの。 */
+    val uncheckedWalls: List<ForbiddenRunDiag> get() = runs.filter { (!it.escapable || it.remakeOnly) && !it.certified && it.oneMove == null }
 
     /** 診断ログ（エクスポートされる「MAGI ログ」に載る形式の文字列）。 */
     fun logLines(): List<String> {
@@ -254,7 +273,8 @@ data class ForbiddenRunDiagnosis(
                     ForbiddenCellEscape.FREE -> "崩せる"
                     ForbiddenCellEscape.CHAIN -> "玉突きで崩せる"
                     ForbiddenCellEscape.ADJACENT -> "隣接日調整で崩せる"
-                    ForbiddenCellEscape.PINNED -> "希望固定"
+                    ForbiddenCellEscape.REMAKE -> "作り直せば崩せる"
+                    ForbiddenCellEscape.PINNED -> if (c.alsoWish) "希望と手で固定" else if (c.byHand) "手で固定" else "希望固定"
                     ForbiddenCellEscape.BLOCKED -> "塞がり"
                 }
                 "${c.dayLabel}=${c.shiftSymbol}:${tag}(${c.detail})"
@@ -284,8 +304,9 @@ object V6PortAnalyzer {
         const val SURPLUS_DEEP_BUDGET_MS = 8000L
         /** 1呼出あたりの上限（総予算を早い者勝ちで使い切らせない）。 */
         const val SURPLUS_DEEP_PER_CALL_MS = 2000L
-        /** [3.643.0] 経験的な c3n 壁を 1 手探索で反証する上限。停滞が短閾値（15 s 以上）を超えた後に最良版ごとに一度だけ走る。 */
-        const val C3N_WALL_DEEP_MS = 2000L
+        /** 禁止の並びの壁を確かめる探索（[confirmForbiddenWalls]）の合計と、職員 1 人あたりの上限。1 人ぶんはセルのシートの「変更案を探す」と同じ。 */
+        const val WALL_BUDGET_MS = 8000L
+        const val WALL_PER_STAFF_MS = 3000L
     }
 
     /** `findCovUChain`（探索本体と同一関数）を [Probe.CHAIN_SEEDS] 通りの rng 順で試し、1 つでも成立すれば真。 */
@@ -333,11 +354,50 @@ object V6PortAnalyzer {
         return FixSuggestion(kind, ops, label, after.hard - before.hard, after.total - before.total, diff)
     }
 
-    /** [3.643.0/根拠の精度] 経験的な c3n 壁（探索手の全滅）を 1 手探索で反証する。`FixSuggester` の手（1 マス変更・同一職員 2 マス・
-     *  同日交換・別日交換・3 人巡回・玉突き・1 日総当たり・多段連鎖）を [Probe.C3N_WALL_DEEP_MS] の上限で探し、必須を厳密に減らす手が
-     *  1 つでもあれば「壁ではない」。見つからないことは不能の証明ではなく、局所手の全滅より強い証拠。 */
-    fun c3nWallRefutedByOneMove(state: MagiState, schedule: Array<IntArray>, budgetMs: Long = Probe.C3N_WALL_DEEP_MS): Boolean =
-        FixSuggester.suggest(state, schedule, maxResults = 4, deadlineMs = budgetMs, ejectionChain = true, strictNewHard = false).any { it.deltaHard < 0 }
+    /**
+     * 塞がっていると出た並び（[ForbiddenRunDiagnosis.uncheckedWalls]）に、画面の「変更案を探す」と同じ探索（[FixSuggester]、同じ規則）を
+     * 職員ごとに 1 回かけて、崩す手が本当に無いかを確かめる。この並びを消して必須違反を減らす手（[breaksForbiddenRun]）があれば
+     * [ForbiddenRunDiag.oneMove]＝true（崩せる側へ移す）、探し終えて無ければ false。時間切れで見つからなかった並びはそのまま（確かめたと言わない）。
+     * 多段の玉突きの段は、残り時間の半分・最長 1.5 秒まで（[FixSuggester] の決まり）＝無いことは不能の証明ではない。
+     * 数秒かかるので、勤務表を待たせない別のジョブから呼ぶ。
+     */
+    fun confirmForbiddenWalls(
+        state: MagiState, schedule: Array<IntArray>, diag: ForbiddenRunDiagnosis, budgetMs: Long = Probe.WALL_BUDGET_MS,
+    ): ForbiddenRunDiagnosis {
+        val p = cachedProblem(state)
+        val norm = normalizeSchedule(schedule, p)
+        val t0 = EngineClock.nowMs()
+        val result = HashMap<ForbiddenRunDiag, Boolean>()
+        for ((staff, runs) in diag.uncheckedWalls.groupBy { it.staffIndex }) {
+            val left = minOf(Probe.WALL_PER_STAFF_MS, budgetMs - (EngineClock.nowMs() - t0))
+            if (left <= 0) break
+            val found = FixSuggester.suggestResult(state, norm, focusStaff = staff, maxResults = Int.MAX_VALUE, deadlineMs = left, ejectionChain = true)
+            for (r in runs) {
+                val breaks = found.suggestions.any { it.deltaHard < 0 && breaksForbiddenRun(p, norm[staff], r, it.ops) }
+                if (breaks || !found.timedOut) result[r] = breaks
+            }
+        }
+        if (result.isEmpty()) return diag
+        val runs = diag.runs.map { r ->
+            when (result[r]) {
+                true -> r.copy(oneMove = true, hint = FORBIDDEN_ONE_MOVE_HINT)
+                false -> r.copy(oneMove = false, hint = r.hint.replace(FORBIDDEN_TRIED_CELLS, FORBIDDEN_TRIED_WIDE))
+                null -> r
+            }
+        }
+        return diag.copy(runs = runs.sortedBy { it.escapable })
+    }
+
+    /** 案 [ops] を当てると、並び [run] の日のどれかが、どの禁止の並びにも入らなくなるか（セルの画面が「このセルの禁止の並びが消える案」と見分けるのと同じ物差し）。
+     *  別の禁止の並びに替わるだけの案は、必須がほかで減っていても崩したと数えない。 */
+    private fun breaksForbiddenRun(p: Problem, row: IntArray, run: ForbiddenRunDiag, ops: List<FixCell>): Boolean {
+        val after = row.copyOf()
+        for (op in ops) if (op.staff == run.staffIndex) after[op.day] = op.toShift
+        val inRun = BooleanArray(p.T)
+        for (c in p.cons3n) for (j0 in 0..p.T - c.seq.size)
+            if (c.seq.indices.all { after[j0 + it] == c.seq[it] }) for (l in c.seq.indices) inRun[j0 + l] = true
+        return run.cells.any { !inRun[it.dayIndex] }
+    }
 
     /**
      * 人員不足(covU)の枠ごとの原因診断。エンジンは変更せず、現在の解だけを読み取り、
@@ -350,6 +410,17 @@ object V6PortAnalyzer {
     /** [3.692.0] 日の証明で充足不可にした枠の説明（設定ミス診断「必要人数と固定希望の衝突」と同じ根拠）。 */
     /** [3.712.0] 禁止の並びを玉突きか隣の日の調整で崩せるときの説明（画面は行に出さず「詳しく」に 1 回）。 */
     const val FORBIDDEN_CHAIN_HINT = "1セルを変えるだけでは崩せませんが、複数人の入れ替え（玉突き）か隣の日の調整で崩せます。もう一度つくると直る場合があります"
+    /** 崩すと別の無理が出るが、必須違反の合計は減るときの説明（希望や手の固定を外した直後、作り直す前にも出る）。 */
+    const val FORBIDDEN_REMAKE_HINT = "崩すと、抜けた席の人員不足など別の無理が出ますが、必須違反の合計は減ります。もう一度つくると直る場合があります"
+
+    /** 全部のマスが固定で、どれを 1 つ外しても崩せないとき（[ForbiddenRunCell.stuck]）の次の一手。 */
+    const val FORBIDDEN_RELEASE_NOT_ENOUGH = "1か所だけ変えても、崩せる手は見つかりませんでした。代わりに入れるシフトか、代わりに入れる人も増やしてください"
+    /** 並びのセルだけでは塞がっているが、ほかの人や別の日と組み合わせると崩せるときの説明（[confirmForbiddenWalls]）。 */
+    const val FORBIDDEN_ONE_MOVE_HINT = "この並びのマスだけでは崩せませんが、ほかの人や別の日と組み合わせると崩せます。勤務表のこの並びのセルから『変更案を探す』で直せます（当てると必須違反が減ります）"
+    /** 塞がっている並びの説明のうち、試した範囲の部分。[confirmForbiddenWalls] が探し終えて無ければ [FORBIDDEN_TRIED_WIDE] に替える。 */
+    const val FORBIDDEN_TRIED_CELLS = "各セルで試したのは 1 セルの変更・そのセルを起点にした人員の玉突き・隣の日の調整までで、" +
+        "いずれも不成立でした（複数日にまたがる 2 人の入れ替えなどは試していません）。"
+    const val FORBIDDEN_TRIED_WIDE = "各セルの変更・人員の玉突き・隣の日の調整のほか、ほかの人や別の日と組み合わせる手も探しましたが、崩せる手は見つかりませんでした。"
 
     const val DAY_PROOF_REASON = "この希望と上限のままでは埋まりません。固定された希望と個人上限0の人を除くと、この日の必要人数を同時に満たせません"
 
@@ -469,7 +540,7 @@ object V6PortAnalyzer {
                     missOnly = blockedNow && cascade > 0
                     forbidN = forbid
                     val hint = when {
-                        free > 0 -> "休みや人数に余裕のある勤務から${free}人を${sym}へ移せば埋まります（勤務表でこのセルの『直し方を探す』から直せます）"
+                        free > 0 -> "休みや人数に余裕のある勤務から${free}人を${sym}へ移せば埋まります（勤務表でこのセルの『変更案を探す』から直せます）"
                         cascade > 0 && chainVerified -> "すぐ移せる人がいないため、複数人を順に入れ替える手（玉突き）が必要です"
                         cascade > 0 -> CHAIN_NOT_FOUND_IN_TRIED
                         else -> "移せる人が本人の希望か禁止の並びで動かせません。希望を1件調整するか、担当を追加すると埋まりやすくなります"
@@ -563,7 +634,7 @@ object V6PortAnalyzer {
                 var pinned = 0; var forbid = 0; var cascade = 0; var free = 0
                 val pinnedIdx = ArrayList<Int>()
                 // [3.406.0] 構造的に動かせる(free)ことと、最適化が採ることは別。実機ログ(2026-08-19)では covO 焦点の修復が
-                //   275秒走ってなお 8件が残り、「『直し方を探す』で解消可」という断言が実測に裏切られていた
+                //   275秒走ってなお 8件が残り、「『変更案を探す』で解消可」という断言が実測に裏切られていた
                 //   （3.401.0 の GuidedFix、3.344.0 の covU 側と同じ「診断が守れない約束をする」型）。
                 var freeImproving = 0
                 var deepImproving = 0
@@ -618,11 +689,11 @@ object V6PortAnalyzer {
                     }
                 }
                 val hint = when {
-                    // 実際に試して改善した＝『直し方を探す』も同じ手を見つける。ここでだけ断言してよい。
-                    freeImproving > 0 -> "在勤${freeImproving}人は他シフトへ移すだけで全体が良くなります（勤務表でこのセルの『直し方を探す』で解消できます）"
-                    // [3.515.0] 同日1手は無いが、他の職員や別日との組合せなら『直し方を探す』が同じ手を見つける。
+                    // 実際に試して改善した＝『変更案を探す』も同じ手を見つける。ここでだけ断言してよい。
+                    freeImproving > 0 -> "在勤${freeImproving}人は他シフトへ移すだけで全体が良くなります（勤務表でこのセルの『変更案を探す』で解消できます）"
+                    // [3.515.0] 同日1手は無いが、他の職員や別日との組合せなら『変更案を探す』が同じ手を見つける。
                     deepImproving > 0 -> "在勤者を1人だけ動かす手はありませんが、他の職員や別日と組み合わせれば全体が良くなります" +
-                        "（勤務表でこのセルの『直し方を探す』で解消できます）"
+                        "（勤務表でこのセルの『変更案を探す』で解消できます）"
                     // [3.515.1/バグ修正] probedAny=false（同日1手の予算 SURPLUS_PROBE_BUDGET を使い切って
                     //   未試行）でも deepTried=true（深追いは別予算で実施済み）なら「確認は打ち切った」と
                     //   言うのは誤り＝実際に試した範囲をそのまま案内する。
@@ -638,7 +709,7 @@ object V6PortAnalyzer {
                 }
                 surplusList.add(
                     CoverageSurplus(j, dayLabel(state.startDate, j), k, sym, need, got, excess,
-                        blockedFamily = if (freeImproving == 0 && deepImproving == 0 && probedAny) famHits.maxByOrNull { it.value }?.key else null,
+                        blockedFamily = if (freeImproving == 0 && deepImproving == 0 && probedAny) MirrorKeys.all.filter { it in famHits }.maxByOrNull { famHits.getValue(it) } else null,
                         reason = "$hint。内訳: ${sym}の${got}人のうち 動かせる${free}人・玉突き必要${cascade}人・本人の希望${pinned}人・禁止の並び${forbid}人",
                         pinnedStaff = pinnedIdx)
                 )
@@ -652,10 +723,11 @@ object V6PortAnalyzer {
      * [3.280.0] 禁止連続(c3n)の「なぜ崩せないか」診断。CoverageDiag と同じ設計思想:
      * エンジンは変更せず現在の解だけを読み取り、違反 run の各セルについて「単一セル変更で崩せるか」を
      * HARD 意味論（c3n 正味減・pref・covU 離脱穴）で厳密に分類する。
-     *  - FREE: 安全な代替あり＝適用すれば HARD が厳密に減る（isBetter は必ず採用）＝探索未到達の可能性。
+     *  - FREE: 安全な代替あり＝適用すれば HARD が厳密に減り、「変更案を探す」もその案を出す＝探索未到達の可能性。
      *  - CHAIN: 離脱元が covU 化するが findCovUChain（探索本体と同一関数・8 seed）で埋め直せることを実証。
      *  - ADJACENT: 代替は全て新たな禁止連続を作るが、隣接日調整（tryFixForbiddenRunViaAdjacentDay=
      *    探索本体と同一関数）で崩せることを実証。
+     *  - REMAKE: 代替へ動かすと必須の合計は減るが、別の無理が出るので「変更案を探す」は出さない＝作り直せば採られる。
      *  - PINNED: 本人希望どおりのセルで、かつどの代替も**正味の HARD を減らせない**＝isBetter が正しく却下。
      *    （3.311.0 で厳密化。旧実装は希望が一致した時点で無条件に固定扱いしており、1セルが複数の
      *    禁止連続 fire に関与する局面で偽の壁を作っていた。）
@@ -671,6 +743,7 @@ object V6PortAnalyzer {
         val norm = normalizeSchedule(schedule, p)
         val cov = coverage(p, norm)
         fun sym(k: Int) = state.shifts.getOrNull(k)?.kigou ?: k.toString()
+        val before = lazy { UnifiedViolationChecker.check(state, norm) }
         val runs = ArrayList<ForbiddenRunDiag>()
         val seen = HashSet<String>()   // 重複ルール（DuplicateSeq）由来の同一 run を1件に集約
         for (c in p.cons3n) {
@@ -690,18 +763,18 @@ object V6PortAnalyzer {
                     for (l in 0 until d) {
                         val j = j0 + l
                         val cur = norm[i][j]
-                        cells.add(diagnoseForbiddenCell(state, p, norm, cov, i, j, cur))
+                        cells.add(diagnoseForbiddenCell(state, p, norm, cov, i, j, cur, before))
                     }
-                    // 手で固定したマスは希望と別に言う（直すのは本人との相談でなく、勤務表で固定を外すこと）。
                     val pinnedCells = cells.filter { it.escape == ForbiddenCellEscape.PINNED }
-                    val byHand = pinnedCells.filter { p.pinned(i, it.dayIndex) }
-                    val pinnedDays = (pinnedCells - byHand.toSet()).joinToString("・") { it.dayLabel }
+                    val byHand = pinnedCells.filter { it.byHand }
+                    val pinnedDays = pinnedCells.filter { !it.byHand || it.alsoWish }.joinToString("・") { it.dayLabel }
                     val handDays = byHand.joinToString("・") { it.dayLabel }
                     val hint = when {
                         cells.any { it.escape == ForbiddenCellEscape.FREE } ->
-                            "安全に崩せる手があります。勤務表のこの並びのセルから『直し方を探す』で直せます（当てると必須違反が減ります）"
+                            "安全に崩せる手があります。勤務表のこの並びのセルから『変更案を探す』で直せます（当てると必須違反が減ります）"
                         cells.any { it.escape == ForbiddenCellEscape.CHAIN || it.escape == ForbiddenCellEscape.ADJACENT } ->
                             FORBIDDEN_CHAIN_HINT
+                        cells.any { it.escape == ForbiddenCellEscape.REMAKE } -> FORBIDDEN_REMAKE_HINT
                         // [3.284.0/外部レビュー] 「証明」の強さを分ける: 全セル希望固定は「本人希望どおりの並びが
                         //   禁止パターンを構成」＝辞書式意味論(pref9000>c3n7000)の下で証明相当。それ以外の塞がり
                         //   (受け皿なし等)は「現在の探索手(単独変更・玉突き連鎖・隣接日調整)を検証して全て不成立」
@@ -709,18 +782,17 @@ object V6PortAnalyzer {
                         cells.all { it.escape == ForbiddenCellEscape.PINNED } && byHand.isNotEmpty() ->
                             "固定どおりに入れると禁止の並びになります（" +
                                 listOfNotNull(pinnedDays.ifEmpty { null }?.let { "本人の希望: $it" }, "手で固定したマス: $handDays").joinToString(" / ") + "）。" +
-                                "固定を変えない限り、どう組んでもこの禁止の並びは残ります。勤務表で手の固定を外す" +
-                                (if (pinnedDays.isNotEmpty()) "か、本人と相談して希望を1件調整" else "") + "してください" + scoreHintOf(cells)
+                                "固定を変えない限り、どう組んでもこの禁止の並びは残ります。" +
+                                forbiddenReleaseText(cells) + scoreHintOf(cells)
                         cells.all { it.escape == ForbiddenCellEscape.PINNED } ->
                             "本人の希望どおりに入れると禁止の並びになります（本人の希望: $pinnedDays）。" +
-                                "希望を変えない限り、どう組んでもこの禁止の並びは残ります。本人と相談して、どちらか1件の希望を調整してください" +
-                                scoreHintOf(cells)
+                                "希望を変えない限り、どう組んでもこの禁止の並びは残ります。" +
+                                forbiddenReleaseText(cells) + scoreHintOf(cells)
                         else ->
                             "全セルが塞がっています" +
                                 (if (pinnedDays.isNotEmpty()) "（本人の希望: $pinnedDays）" else "") +
                                 (if (handDays.isNotEmpty()) "（手で固定したマス: $handDays）" else "") +
-                                "。各セルで試したのは 1 セルの変更・そのセルを起点にした人員の玉突き・隣の日の調整までで、" +
-                                "いずれも不成立でした（複数日にまたがる 2 人の入れ替えなどは試していません）。" +
+                                "。" + FORBIDDEN_TRIED_CELLS +
                                 "周辺の希望を1件調整するか、担当を追加してください" + scoreHintOf(cells)
                     }
                     runs.add(ForbiddenRunDiag(i, state.staff.getOrNull(i)?.name ?: "#$i", j0, seqLabel, cells, hint))
@@ -768,24 +840,65 @@ object V6PortAnalyzer {
     private fun prefMissesOf(p: Problem, board: Array<IntArray>, i: Int): Int =
         (0 until p.T).count { d -> p.wishFixed(i, d) && p.wish[i][d] != board[i][d] }
 
-    private fun diagnoseForbiddenCell(
-        state: MagiState, p: Problem, norm: Array<IntArray>, cov: Array<IntArray>,
-        i: Int, j: Int, cur: Int,
-    ): ForbiddenRunCell {
-        val cell = diagnoseForbiddenCellMoves(state, p, norm, cov, i, j, cur)
-        // 希望固定の徹底（wishPinStrict）の間、探索・研磨は希望どおりのセルを動かさない。崩せる手が見つかっても
-        //   それは希望を変える手＝利用者の操作なので、「探索未到達」に見せず希望固定として返す。
-        val wishHeld = p.wishLocked(i, j) && p.lockTo(i, j) == cur
-        return if (wishHeld && cell.escape in setOf(ForbiddenCellEscape.FREE, ForbiddenCellEscape.CHAIN, ForbiddenCellEscape.ADJACENT))
-            cell.copy(escape = ForbiddenCellEscape.PINNED,
-                detail = if (p.pinned(i, j)) "手で固定=${cell.shiftSymbol}（勤務表づくりは固定を動かしません。勤務表で固定を外せば崩せます）"
-                    else "本人希望=${cell.shiftSymbol}（勤務表づくりは希望を動かしません。この希望を1件変えれば崩せます）")
-        else cell
+    /** 全部のマスが希望か手の固定でできた禁止の並びの直し方。案内に並べた日の一部しか効かないときは、効く日を名指しする。 */
+    private fun forbiddenReleaseText(cells: List<ForbiddenRunCell>): String {
+        val open = cells.filter { !it.stuck }
+        val wish = open.filter { !it.byHand }
+        val unpin = open.filter { it.byHand && !it.alsoWish }
+        fun days(works: List<ForbiddenRunCell>) = works.joinToString("か") { it.dayLabel } + "の"
+        val wishAsk = if (wish.size < cells.count { !it.byHand || it.alsoWish }) days(wish) + "希望を調整" else "希望を1件調整"
+        val unpinAsk = (if (unpin.size < cells.count { it.byHand }) days(unpin) else "") + "手の固定を外"
+        return when {
+            open.isEmpty() -> FORBIDDEN_RELEASE_NOT_ENOUGH
+            wish.size == cells.size -> "本人と相談して、どちらか1件の希望を調整してください"
+            wish.isNotEmpty() && unpin.isNotEmpty() -> "勤務表で${unpinAsk}すか、本人と相談して${wishAsk}してください"
+            wish.isNotEmpty() -> "本人と相談して${wishAsk}してください"
+            unpin.isNotEmpty() -> "勤務表で${unpinAsk}してください"
+            else -> "勤務表で${if (open.size < cells.size) days(open) else ""}手の固定を外し、本人と相談してその日の希望も調整してください"
+        }
     }
 
+    private fun diagnoseForbiddenCell(
+        state: MagiState, p: Problem, norm: Array<IntArray>, cov: Array<IntArray>,
+        i: Int, j: Int, cur: Int, before: Lazy<ViolationReport>,
+    ): ForbiddenRunCell {
+        // 縛った値が今の値と違うマスは、勤務表づくりも「変更案を探す」も、その値へしか動かさない。
+        val lock = if (p.wishLocked(i, j)) p.lockTo(i, j) else -1
+        val cell = diagnoseForbiddenCellMoves(state, p, norm, cov, i, j, cur, lock.takeIf { it >= 0 && it != cur }, if (lock == cur) null else before.value)
+        // 探索・研磨は希望どおりのセルを動かさない（wishPinStrict）。崩せる手が見つかってもそれは固定を変える手＝利用者の操作なので
+        //   「探索未到達」に見せず、手が無いセルも「試した手では」に入れず、希望か手の固定として返す。
+        if (lock != cur) return cell
+        val byHand = p.pinned(i, j)
+        val wish = if (p.wishFixed(i, j)) p.wish[i][j] else null
+        // 固定や希望を外した設定で、同じ判定をもう一度行う（抜けた席に入る人がいなければ、外しても崩せない）。言ったとおりに外した直後の画面も同じ答えになる。
+        fun without(s: MagiState, only: Int? = null) = diagnoseForbiddenCellMoves(s, Problem(s), norm, cov, i, j, cur, only)
+        val unpinned = if (byHand) state.copy(manualPins = state.manualPins.filterNot { it.staff == i && it.day == j }) else state
+        // 固定を外すと、本人の希望があるマスは希望のシフトへ動く。
+        val toWish = byHand && wish != null && wish != cur && without(unpinned, only = wish).escape != ForbiddenCellEscape.BLOCKED
+        val free = if (toWish) cell else without(if (wish != null) unpinned.copy(wishes = unpinned.wishes - "$i,$j") else unpinned)
+        val stuck = !toWish && free.escape == ForbiddenCellEscape.BLOCKED
+        if (cell.escape == ForbiddenCellEscape.PINNED && !stuck && !byHand) return cell
+        val alsoWish = byHand && wish != null && !toWish && (wish == cur || !stuck)
+        val held = when {
+            byHand && wish == cur -> "本人希望と手の固定=${cell.shiftSymbol}（勤務表づくりはどちらも動かしません。"
+            byHand -> "手で固定=${cell.shiftSymbol}（勤務表づくりは固定を動かしません。"
+            else -> "本人希望=${cell.shiftSymbol}（勤務表づくりは希望を動かしません。"
+        }
+        val then = when {
+            stuck -> "${if (alsoWish) "固定を外して希望を変えて" else if (byHand) "固定を外して" else "この希望を変えて"}も、このマスだけでは崩せません: ${free.detail}）"
+            alsoWish -> "勤務表で固定を外し、希望も変えれば崩せます）"
+            byHand -> "勤務表で固定を外せば崩せます）"
+            else -> "この希望を1件変えれば崩せます）"
+        }
+        return cell.copy(escape = ForbiddenCellEscape.PINNED, detail = held + then, byHand = byHand, alsoWish = alsoWish, stuck = stuck)
+    }
+
+    /** [only]＝このシフトへ動かす手だけを見る（縛った値は、上限 0 でふだんは置かないシフトでも反映する）。
+     *  [before]＝いまの盤面の検査結果。渡すと、必須が減る手のうち「変更案を探す」が出す手（別の所に必須違反を作らず、固定した回数も崩さない＝[FixSuggester] と
+     *  同じ規則）だけを FREE、ほかを REMAKE と呼ぶ。固定や希望を外した設定での見立てでは分けない。 */
     private fun diagnoseForbiddenCellMoves(
         state: MagiState, p: Problem, norm: Array<IntArray>, cov: Array<IntArray>,
-        i: Int, j: Int, cur: Int,
+        i: Int, j: Int, cur: Int, only: Int? = null, before: ViolationReport? = null,
     ): ForbiddenRunCell {
         val label = dayLabel(state.startDate, j)
         val curSym = state.shifts.getOrNull(cur)?.kigou ?: cur.toString()
@@ -809,8 +922,13 @@ object V6PortAnalyzer {
         }
         // 離脱で (cur, j) に covU 穴が空くか。空くなら findCovUChain（探索本体と同一関数）で埋まるか実証する。
         val cnt = if (cur in 0 until p.K) cov[j][cur] else 0
-        val departureHole = cur in 0 until p.K && p.covUCell(cur, j, cnt - 1) > p.covUCell(cur, j, cnt)
+        val hole = if (cur in 0 until p.K) p.covUCell(cur, j, cnt - 1) - p.covUCell(cur, j, cnt) else 0
+        val departureHole = hole > 0
         fun chainFills(board: Array<IntArray>): Boolean = chainFills(p, board, cur, j, exclude = i)
+        fun offered(m: Int): Boolean {
+            val tmp = norm.copy2D().also { it[i][j] = m }
+            return before == null || !introducesHardViolation(before, UnifiedViolationChecker.check(state, tmp)) && !exactPinRegression(p, norm, tmp)
+        }
         var c3nBlocked = 0
         var noReceiver = 0
         var prefBlocked = 0   // c3n は減るが、希望を破る代金（pref +1）を払えない代替の数
@@ -822,8 +940,9 @@ object V6PortAnalyzer {
         val extGain = if (p.extWishBanned(i, j, cur)) 1 else 0
         var chainOk: Int? = null      // CHAIN が成立した代替シフト
         var adjOk: Int? = null        // ADJACENT が成立した代替シフト
+        var remake: Int? = null       // 必須の合計は減るが「変更案を探す」が出さない代替シフト
         var alts = 0
-        for (m in p.allowedShiftsForStaff(i)) {
+        for (m in if (only != null) intArrayOf(only) else p.allowedShiftsForStaff(i)) {
             if (m == cur || p.extBanned(i, j, m)) continue   // 拡張希望の禁止へは最適化も置かない
             alts++
             val after = c3nAfter(m)
@@ -834,11 +953,15 @@ object V6PortAnalyzer {
             // 「新たな禁止連続を作る（＝そもそも c3n が減らない）」かどうかは pref 代とは別問題。
             //   両者を混ぜると、c3n は減るのに pref 代を払えないだけの代替まで隣接日調整へ流れてしまう。
             val createsNewRun = after >= firesBefore
+            // 必須の合計が減るか。抜けた席が不足しても、着いた先の不足・2 本以上の並び・担当外・希望外れが直れば減ることがある。
+            val mends = p.covUCell(m, j, cov[j][m]) - p.covUCell(m, j, cov[j][m] + 1) + (if (p.canDo(i, cur)) 0 else 1) +
+                (if (p.wishFixed(i, j) && p.wish[i][j] == m) 1 else 0)
+            if (netOk && !departureHole || !createsNewRun && after + prefCost + otherHard + hole - mends < firesBefore) {
+                if (offered(m)) return ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.FREE, "代替「${state.shifts.getOrNull(m)?.kigou ?: m}」へ変更可")
+                if (remake == null) remake = m
+                if (!departureHole) continue
+            }
             if (netOk) {
-                if (!departureHole) {
-                    return ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.FREE,
-                        "代替「${state.shifts.getOrNull(m)?.kigou ?: m}」へ変更可")
-                }
                 // 離脱穴あり → 実際に動かした盤面で連鎖が埋まるかを実証。
                 if (chainOk == null) {
                     val tmp = Array(p.S) { norm[it].clone() }
@@ -857,11 +980,11 @@ object V6PortAnalyzer {
                 // この代替は新たな禁止連続を作る → 隣接日調整（探索本体と同一関数）で崩せるか実証。
                 if (adjOk == null && chainOk == null) {
                     val tmp = Array(p.S) { norm[it].clone() }
+                    tmp[i][j] = m   // 隣の日の並びは、このマスを変えたあとの形で見る
                     val extra = tryFixForbiddenRunViaAdjacentDay(p, tmp, i, j, m, java.util.Random(Probe.ADJACENT_SEED), EngineConfig.currentWideC3nBreakDays())
                     if (extra != null) {
                         // 隣接日の手＋本セルの変更を適用し、本セルの離脱穴が残るなら連鎖で埋まるかまで確認。
                         for (mv in extra) tmp[mv[0]][mv[1]] = mv[2]
-                        tmp[i][j] = m
                         // [3.343.0] **多段手でも正味の HARD が減るかまで見る**。3.311.0 で PINNED 判定へ
                         //   `prefCost` を入れたとき、この分岐（隣接日調整）には入れ忘れていた。隣接日調整は
                         //   この職員の複数日を動かすので、本セルだけでなく**行全体の希望違反**が増えうる。
@@ -888,6 +1011,8 @@ object V6PortAnalyzer {
                 "「${state.shifts.getOrNull(chainOk)?.kigou ?: chainOk}」へ変更＋玉突き連鎖で成立")
             adjOk != null -> ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.ADJACENT,
                 "「${state.shifts.getOrNull(adjOk)?.kigou ?: adjOk}」へ変更＋隣接日調整で成立")
+            remake != null -> ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.REMAKE,
+                "「${state.shifts.getOrNull(remake)?.kigou ?: remake}」へ変更すると必須違反の合計は減る（代わりに別の無理が出る）")
             alts == 0 -> ForbiddenRunCell(j, label, curSym, ForbiddenCellEscape.BLOCKED, "代替シフトなし")
             // [3.311.0] 希望どおりのセルで、かつどの代替も正味 HARD を減らせなかったときだけ
             //   「希望固定」と名乗る（旧: 希望が一致した時点で無条件に固定扱い）。

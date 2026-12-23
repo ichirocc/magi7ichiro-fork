@@ -9,7 +9,6 @@ data class EngineConfig(
     val normalStallFraction: Double = 0.9,
     // 停滞・床・壁（`docs/stall_escape.md`。意味は PolishGate の同名の KDoc）
     val floorShortStall: Boolean = true,
-    val c3nWallDeepCheck: Boolean = false,
     // 後処理（PostOptimizationParams へ渡す。じっくりで ON になる 3 つを含む）
     val combineExhaustPairs: Boolean = false,
     val aptFairSoftTolerance: Boolean = false,
@@ -20,16 +19,10 @@ data class EngineConfig(
     val seesawRelink: Boolean = false,
     /** CP-SAT の併走（[PolishGate.cpsatCoRun] の写し）。 */
     val cpsatCoRun: Boolean = true,
-    /** 探索が頭打ちになったあとの解き直し（[PolishGate.cpsatResolve] の写し）。 */
-    val cpsatResolve: Boolean = false,
     /** 最終盤面への組の解き直し（[PolishGate.cpsatCohortPolish] の写し）。 */
     val cpsatCohortPolish: Boolean = true,
-    /** 解き直しの改善が止まったら打ち切る試験（[PolishGate.mafs2Enabled] の写し）。 */
-    val mafs2Enabled: Boolean = false,
     /** 禁止連続の崩し範囲を広げる（探索の強さ「じっくり」。探索の奥 `breakableDaysFor` まで引数で渡す）。 */
     val wideC3nBreakDays: Boolean = false,
-    /** PORTFOLIO の役割を残り違反に合わせて選ぶ（[PolishGate.rogsController] の写し、[OpportunityController]）。 */
-    val rogsController: Boolean = false,
     val ejection: EjectionFlags = EjectionFlags(),
 ) {
     fun postParams() = V6HotfixPasses.PostOptimizationParams(
@@ -50,7 +43,6 @@ data class EngineConfig(
         fun snapshot(): EngineConfig = EngineConfig(
             normalStallFraction = PolishGate.normalStallFraction,
             floorShortStall = PolishGate.floorShortStall,
-            c3nWallDeepCheck = PolishGate.c3nWallDeepCheck,
             combineExhaustPairs = PolishGate.combineExhaustPairs,
             aptFairSoftTolerance = PolishGate.aptFairSoftTolerance && ObjectiveWeights.allowsAptFairTolerance(),
             countChainPolish = PolishGate.countChainPolish,
@@ -58,11 +50,8 @@ data class EngineConfig(
             cycleSwapPolish = PolishGate.cycleSwapPolish,
             seesawRelink = PolishGate.seesawRelink,
             cpsatCoRun = PolishGate.cpsatCoRun,
-            cpsatResolve = PolishGate.cpsatResolve,
             cpsatCohortPolish = PolishGate.cpsatCohortPolish,
-            mafs2Enabled = PolishGate.mafs2Enabled,
             wideC3nBreakDays = PolishGate.wideC3nBreakDays,
-            rogsController = PolishGate.rogsController,
             ejection = EjectionFlags(
                 c1Chain = PolishGate.c1EjectionChain,
                 allFamilyChain = PolishGate.allFamilyEjectionChain,

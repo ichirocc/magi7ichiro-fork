@@ -7,8 +7,10 @@
 >   hardEjectionChainRetry・allEjectionChainAfterRepair・softCascade・lnsAdaptive・postChainRollbackCountsZero・stallPolishInjection・prePostDescent・
 >   c3nWallShortStall・c3nWallLegacy・lateOpStopPropagation・adaptiveStall・floorCountsUpperZero・filterC3nIncrease・personSwapKick・wishPinStrict
 >   （最後の 3 つは関数名やコメントに名前が残るだけでフラグではない）。
-> - **今も残るフラグ（12 個）**: wideC3nBreakDays・c1EjectionChain・allFamilyEjectionChain・ejectionPipelineFocus・ejectionPipelineHardLeg・
->   ejectionChainMaxMillis・normalStallFraction・combineExhaustPairs・aptFairSoftTolerance・countChainPolish・floorShortStall・c3nWallDeepCheck。
+> - **この表のうち今も残るフラグ（12 個）**: wideC3nBreakDays・wishConflictFloorMode・c1EjectionChain・allFamilyEjectionChain・ejectionPipelineFocus・ejectionPipelineHardLeg・
+>   ejectionChainMaxMillis・normalStallFraction・combineExhaustPairs・aptFairSoftTolerance・countChainPolish・floorShortStall。
+>   表より後に足した cycleSwapPolish・membraneCellLns・seesawRelink・cpsatCoRun・cpsatCohortPolish も `PolishGate` にある。
+>   `c3nWallDeepCheck`・`cpsatResolve`（と `mafs2Enabled`）・`rogsController` は 3.727.172 で外し、既存の機能に組み込んだ（`docs/history/3.4xx.md`）。
 > - **C#（-MAGI_PC）**: 上の 26 個のうち 13 個が `PolishGate.cs` にまだある。出力が変わらず写す費用が大きいので**見送りの決定**（`windows/README.md` 2026-10-28「写さないもの・理由」）。外すのは C# 側の判断で、Android からは求めない。
 
 対象: Android `origin/main` f19fb8cf（3.723.1）、C# `-MAGI_PC` main f34de5e2。どちらのリポジトリも変更していない。

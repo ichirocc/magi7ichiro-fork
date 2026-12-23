@@ -37,7 +37,7 @@ fun main(args: Array<String>) {
             runs = diag.totalRuns
             allBlocked = diag.allBlocked; certified = diag.allBlockedCertified
             escapes = diag.runs.joinToString(";") { r -> r.cells.joinToString("/") { it.escape.name.take(2) } }
-            if (allBlocked && !certified) refuted = V6PortAnalyzer.c3nWallRefutedByOneMove(st, sched)
+            if (allBlocked && !certified) refuted = V6PortAnalyzer.confirmForbiddenWalls(st, sched, diag).runs.any { it.oneMove == true }
         }
         val line = "${sp.id},${sp.seed},$ms,${rep.hard},$c3n,${bd["covU"] ?: 0},$floor,$wallCond,${bd["pref"] ?: 0},${bd["groupViol"] ?: 0},${bd["c3w"] ?: 0},$runs,$allBlocked,$certified,$refuted,$escapes"
         csv.appendText(line + "\n"); println(line)

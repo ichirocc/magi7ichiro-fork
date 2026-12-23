@@ -3,6 +3,7 @@ package com.magi.app.ui
 import com.magi.app.v6.ConstraintMus
 import com.magi.app.v6.CoverageShortfall
 import com.magi.app.v6.CoverageVerdict
+import com.magi.app.v6.HardCauses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -46,6 +47,33 @@ class EditLandingTest {
         assertEquals(EditLanding(2, "yr_cons"), landingFor(sf(CoverageVerdict.FIXABLE, blockedNow = true, forbid = 2)))
         assertEquals(EditLanding(0, null, needShift = 3, day = 9), landingFor(sf(CoverageVerdict.FIXABLE)))
         assertEquals("必要人数を見直す", landingButtonLabel(landingFor(sf(CoverageVerdict.FIXABLE))))
+    }
+
+    /** 「必須違反の原因」の 1 件ごとの直す所。手動固定だけは勤務表のセル（null）。 */
+    @Test fun everyKindOfHardCauseHasAPlaceToFixIt() {
+        fun c(kind: HardCauses.Kind, staff: Int = -1, day: Int = -1, shift: Int = -1, rule: Int = -1) = HardCauses.Cause(kind, staff, day, shift, rule)
+        val to = mapOf(
+            c(HardCauses.Kind.WISH, staff = 3, day = 9, shift = 1) to EditLanding(0, null, wishStaff = 3, day = 9),
+            c(HardCauses.Kind.NEED, day = 9, shift = 2, rule = 1) to EditLanding(0, null, needShift = 2, day = 9),
+            c(HardCauses.Kind.DAY_CAP, day = 28, shift = 0, rule = 0) to EditLanding(0, null, needShift = 0, day = 28),
+            c(HardCauses.Kind.FORBIDDEN_SEQ, day = 26, rule = 0) to EditLanding(2, "yr_cons"),
+            c(HardCauses.Kind.OUTSIDE, staff = 3) to EditLanding(2, "yr_ws1"),
+            c(HardCauses.Kind.PIN, staff = 3, day = 4, shift = 1) to null,
+        )
+        assertEquals("種類の写し漏れ", HardCauses.Kind.entries.toSet(), to.keys.map { it.kind }.toSet())
+        for ((cause, l) in to) assertEquals(cause.toString(), l, landingForHardCause(cause, extWishDay = null))
+        assertEquals("希望を見直す", hardCauseActionLabel(to.getValue(to.keys.first { it.kind == HardCauses.Kind.WISH })))
+        assertEquals("勤務表のセルを開く", hardCauseActionLabel(null))
+    }
+
+    /** 人だけを指す「担当外・拡張希望の禁止」は、勤務表で拡張希望に当たっている日があればその日の希望へ。 */
+    @Test fun outsideCauseLandsOnTheExtendedWishThatIsBroken() {
+        val outside = HardCauses.Cause(HardCauses.Kind.OUTSIDE, 1, -1, -1, -1)
+        val board = listOf(listOf(0, 1, 2), listOf(0, 2, 2))
+        assertEquals(2, extWishDayOf(1, board, mapOf("1,1" to setOf(1), "1,2" to setOf(0, 2))))
+        assertNull("禁じたシフトが置かれていない拡張希望は関係しない", extWishDayOf(1, board, mapOf("1,1" to setOf(1), "0,1" to setOf(1))))
+        assertNull(extWishDayOf(-1, board, emptyMap()))
+        assertEquals(EditLanding(0, null, wishStaff = 1, day = 2), landingForHardCause(outside, extWishDay = 2))
     }
 
     /** [3.646.0 L03] 編集タブの先頭の「元の確認へ戻る」の 1 行。 */

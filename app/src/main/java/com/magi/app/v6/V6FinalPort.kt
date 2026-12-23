@@ -23,33 +23,25 @@ const val POST_RESERVE_SEC = 10
 const val CHAIN_RESERVE_SEC = 10
 /** CP-SAT 併走のワーカー数（探索の 8 本と同時に走る。docs/cpsat_formal.md）。 */
 const val CPSAT_WORKERS = 2
-/** 解き直し（[CpsatResolve]）へ切り替える停滞: 探索の最良がこの時間 改善しなければ探索を終える（2026-11-16 ユーザー指示「暫定値は改善なし 10秒」＝HF77 明示数値）。 */
-const val CPSAT_RESOLVE_STALL_MS = 10_000L
 
 /** 上限 0 の日に置いて必須違反を減らす最終段（[DayCapHardRelief]）の持ち時間。 */
 const val DAYCAP_RELIEF_MS = 3_000L
-/** 同じ最終段の CP-SAT 版（[DayCapHardRelief.applyCpsat]）の持ち時間（秒）。必須が減らないと分かれば数秒で終わる。 */
+/** 同じ最終段の CP-SAT の持ち時間（秒）＝必須を減らす [DayCapHardRelief.applyCpsat] と、減ったあとの磨き直し [CpsatResolve.polish] を合わせて。
+ *  最後の段から回した時間（[COHORT_MAX_MS] まで）はこれに足す。必須が減らず、回した時間も無ければ数秒で終わる。 */
 const val DAYCAP_CPSAT_RELIEF_SEC = 20.0
-/** その段の進み具合の知らせの名前。探索の外の知らせ＝受け手は「改善の無い時間」の計測に使わない。 */
+/** 探索のあとの段の、進み具合の知らせの名前。受け手は「改善の無い時間」の計測に使わない（[isAfterSearchPhase]）。 */
 const val DAYCAP_RELIEF_PHASE = "上限0の日の救済（CP-SAT）"
-/** 解き直しの最良がこの時間更新されなければ打ち切る（`PolishGate.mafs2Enabled` のときだけ。暫定値、測定は 3.727.106）。 */
-const val RESOLVE_STALL_STOP_MS = 30_000L
+const val COHORT_PHASE = "組の解き直し（CP-SAT）"
+fun isAfterSearchPhase(phase: String): Boolean = phase.startsWith(DAYCAP_RELIEF_PHASE) || phase.startsWith(COHORT_PHASE)
 /** 操作ログの所要時間の行に添える後処理パスの数。 */
 const val TIME_POST_TOP_N = 3
 
-/** 解き直しへ移る条件。ほかの早期終了と同じく最短実行（[minRunMs]）を待ってから、探索が [CPSAT_RESOLVE_STALL_MS] 改善しないときだけ。 */
-internal fun resolveStallReached(now: Long, startMs: Long, minRunMs: Long, lastImproveMs: Long): Boolean =
-    now - startMs >= minRunMs && now - lastImproveMs >= CPSAT_RESOLVE_STALL_MS
-
-/** 解き直しへ移ってよいか: 併走の CP-SAT の最良が探索の最良と同じ必須の件数まで来ていること（来ていない＝そのデータでは CP-SAT が
- *  探索に追いつけていない。sept2026 は併走が必須 1 のまま、探索は 30 秒以降も伸び、切り替えると重み +43〜52%）。併走が無いときは従来どおり。 */
-internal fun resolveCoRunCaughtUp(coRunHard: Int?, searchBestHard: Int, coRunEnabled: Boolean): Boolean =
-    !coRunEnabled || (coRunHard != null && coRunHard <= searchBestHard)
 /** 下限とのギャップがこの割合以下なら予算の途中でも探索を終える（2026-11-10 ユーザー指示「差 1% 以下」＝HF77 明示数値）。 */
 const val CPSAT_GAP_STOP = 0.01
 
-/** 最終盤面への組の解き直しの持ち時間の上限（ms）。12 月・付属の実データの最終盤面は 30〜55 秒で全組が最適と証明できる（3.727.140）。 */
+/** 最終盤面の解き直しの持ち時間の上限（ms）と、締切の前に残す時間（ms。止めてから戻るまでのぶん＝締切を過ぎない）。 */
 const val COHORT_MAX_MS = 60_000L
+const val COHORT_END_MARGIN_MS = 300L
 
 /** [E0] 希望衝突の床での頭打ちの型（A/B 用）。 */
 enum class WishFloorMode { OFF, E0A, E0B }
@@ -58,7 +50,7 @@ object V6FinalPort {
     /** 直近の [handleOptimize] が最適化器へ渡した種（テスト用）。 */
     @Volatile internal var lastOptimizerSeed: Long = 0L
 
-    /** [backlog#35] 残りHARDが「解けないと証明済み」か＝covU は床以下で、非covU は c3n だけかつ c3n 壁（[c3nWall]）。 */
+    /** [backlog#35] 残りHARDが解けない見込みか＝covU は床以下で、非covU は c3n だけかつ c3n 壁（[c3nWall]。試した手で崩せないものを含む）。 */
     /** [E0] [wishReached]（[wishFloorReached]）も解けない残りと数え、c3w は希望どうしの衝突で証明された件数（[c3wProven]）まで c3n と同列。既定は従来と同一。 */
     internal fun isStructuralHardResidual(
         report: ViolationReport, hardFloor: Int, wishReached: Boolean = false, c3wProven: Int = 0, c3nWall: () -> Boolean,
@@ -296,9 +288,8 @@ object V6FinalPort {
      *  c3n が1件でも残ると常に stallMs(=予算9/10)で、300s予算では発火に270s必要＝**構造的に発火不能**
      *  だった（実機ログ: 125s以降150s無改善のまま探索275sを完走・追加精製0）。covU には structuralHardFloor
      *  という「解けないHARD」の静的判定があるのに c3n には無い非対称が根本原因。
-     *  新規: 残る非covU HARD が **c3n のみ**で、かつ 3.280.0 ForbiddenDiag が全 run の塞がりを**証明**した
-     *  （c3nWallProven）場合も plateau とみなし stallHardMs へ移行する。証明つきのため誤発火なし・
-     *  早期終了は時間/電池の節約のみで品質は keep-best が担保（退化不能）。 */
+     *  新規: 残る非covU HARD が **c3n のみ**で、かつ c3n の壁とみなせる（c3nWallProven）場合も plateau として
+     *  stallHardMs へ移行する。壁は「試した手では崩せない」までしか言えず、早く終えると悪化したため、いまの呼び手は常に false を渡す（全面改修 P2d）。 */
     /** [E0] 希望衝突の床に「到達」＝HARD がちょうど床 [floor] で、残る HARD が全て希望由来（[allWishOrigin]＝`V6SanityPort.hardAllWishOrigin`）。
      *  床を超えていれば未到達（検査もしない）。構造的 covU の床とは混ぜない。 */
     internal fun wishFloorReached(hard: Int, floor: Int, allWishOrigin: () -> Boolean): Boolean =
@@ -430,31 +421,6 @@ object V6FinalPort {
         }
     }
 
-    /** 盤面の内容（完全一致）で鍵をとる 1 件キャッシュ。返す値は必ずその盤面を診断した結果（別盤面の結果は返さない）。 */
-    internal class BoardKeyedFlag {
-        private val cache = java.util.concurrent.atomic.AtomicReference<Pair<List<List<Int>>, Boolean>?>(null)
-        private val lock = Any()
-        fun get(board: List<List<Int>>, eval: (List<List<Int>>) -> Boolean): Boolean {
-            cache.get()?.let { (b, v) -> if (b === board || b == board) return v }
-            // 同じ盤面の診断は一度だけ。並行する呼び出しは結果を待つ（診断は約 20 ms、1 手探索の反証を含めても上限 2 s）。
-            synchronized(lock) {
-                cache.get()?.let { (b, v) -> if (b === board || b == board) return v }
-                val v = eval(board)
-                cache.set(board to v)
-                return v
-            }
-        }
-    }
-
-    /** c3n 壁の診断（`docs/stall_escape.md` §5.3）。盤面の内容で鍵をとって結果を使い回す。停滞の短縮に使っていた
-     *  生存盤面との対応づけ（bound）は c3n 壁の短縮の撤去（全面改修 P2d）で不要になった。 */
-    internal class C3nWallProof(private val diagnose: (List<List<Int>>) -> Boolean) {
-        private val cache = BoardKeyedFlag()
-
-        /** 最終盤面の診断（残存分析の注記用）。 */
-        fun diagnoseBoard(board: List<List<Int>>): Boolean = cache.get(board, diagnose)
-    }
-
     fun getAlgorithmLabel(seconds: Int): AlgorithmLabel = when {
         // name は設定画面の「おまかせ」の説明に出る＝方式チップ（v6AlgorithmLabel）と同じ語にする。
         seconds <= 10 -> AlgorithmLabel("⚡", "高速", "短時間でサッと作成", "v5")
@@ -539,8 +505,8 @@ object V6FinalPort {
         softPolish: Boolean = false,
         requestedAlgorithm: V6Algorithm = V6Algorithm.AUTO,
         allowImpossible: Boolean = false,
-        /** [測定中/backlog#35] ExtraRefineを、後処理後の残りHARDが構造的に解けないと証明済み（covU床のみ／
-         *  ForbiddenDiag確定のc3n壁）のときだけ省略する。改善可能なHARD残・HARD=0では従来どおり実行。既定OFF。 */
+        /** [測定中/backlog#35] ExtraRefineを、後処理後の残りHARDが解けない見込み（covU床のみ／
+         *  ForbiddenDiagが試した手で崩せないc3n）のときだけ省略する。改善可能なHARD残・HARD=0では従来どおり実行。既定OFF。 */
         extraRefineRequirePostHardDrop: Boolean = false,
         /** [E0/測定中] 希望衝突の床に到達（[wishFloorReached]）したら頭打ち。E0A＝後処理は通常どおり、E0B＝後処理の研磨を省いて時間を返す。
          *  既定 OFF。前面の実行だけが [PolishGate.wishConflictFloorMode] を渡す（背景 Worker は渡さない）。 */
@@ -737,30 +703,6 @@ object V6FinalPort {
         //   のみの下限なので、`bestHard<=hardFloor` だけだと、担当不可の過配置(groupViol)が covU を構造下限より
         //   見かけ上へこませたケースで、解ける groupViol が残っているのに短い stallHardMs へ早期移行してしまう。
         //   非covU HARD が 0（＝残るHARDが構造的covUのみ）を追加条件にし、上記コメント(214行)の設計意図と一致させる。
-        // [3.281.0/停滞レビューA] c3n構造壁の動的床（covU の structuralHardFloor と対）。残る非covU HARD が c3n のみで、
-        //   ForbiddenDiag が生存盤面の各 run の塞がりを確かめたら、その c3n を「解けないHARD」として stallHardMs へ移行する。
-        //   診断は停滞が stallHardMs を超えてから遅延実行する（約 20 ms）。
-        // [3.592.0] 診断の鍵は盤面の内容（[BoardKeyedFlag]）。世代と結果を別々に持つと、並行する診断の間で旧盤面の結果が
-        //   新しい盤面に結び付いた。鍵を盤面にして、結果は必ずその盤面のものにする。
-        // 壁の証明は [C3nWallProof] に集約する（生存盤面の対応・持ち越し・測定の基準腕）。
-        val deepRefuted = java.util.concurrent.atomic.AtomicInteger(0)
-        val deepConfirmed = java.util.concurrent.atomic.AtomicInteger(0)
-        val wallProof = C3nWallProof(
-            diagnose = { b ->
-                try {
-                    val arr = Array(b.size) { r -> IntArray(b[r].size) { c -> b[r][c] } }
-                    val diag = V6PortAnalyzer.diagnoseForbiddenRuns(state, arr)
-                    when {
-                        !(diag.hasRuns && diag.allBlocked) -> false
-                        // 根拠の段階化（[EngineConfig.c3nWallDeepCheck]）: 希望固定だけの壁は証明相当。探索手の全滅だけの壁は、
-                        //   1 手探索（上限 2 s）でも必須を減らす手が無いときだけ壁とみなす。
-                        !config.c3nWallDeepCheck || diag.allBlockedCertified -> true
-                        V6PortAnalyzer.c3nWallRefutedByOneMove(state, arr) -> { deepRefuted.incrementAndGet(); false }
-                        else -> { deepConfirmed.incrementAndGet(); true }
-                    }
-                } catch (_: Exception) { false }
-            },
-        )
         var lastPhase = ""
         val progressLock = Any()   // [競合解消] 並列ワーカーから呼ばれる best 追跡の read-modify-write を直列化
         val progressWatch: (String, ViolationReport?, Long, Long) -> Unit = { phase, report, iters, elapsed ->
@@ -807,11 +749,6 @@ object V6FinalPort {
         }
         // [CP-SAT 併走、docs/cpsat_formal.md] 下限・ギャップを得て、差が 1% 以下（必須は証明済みの最少と同じ件数）なら予算の途中でも止める。
         val cpsat = if (config.cpsatCoRun && CpsatBridge.available) CpsatCoRun(state, baseProblem) else null
-        // 解き直し（既定 OFF）: 探索が [CPSAT_RESOLVE_STALL_MS] 改善しなければ探索を終え、残りの探索の持ち時間を解き直しに使う。
-        val resolveOn = config.cpsatResolve && CpsatBridge.available
-        val resolveStallHit = java.util.concurrent.atomic.AtomicBoolean(false)
-        // 探索は止まったが、併走の CP-SAT が探索の必須の件数に届いていないので切り替えなかった（ログ用）。
-        val resolveGateHeld = java.util.concurrent.atomic.AtomicBoolean(false)
         val cpsatLock = Any()
         var cpsatPolledAt = 0L
         var cpsatGapHit = false
@@ -844,7 +781,6 @@ object V6FinalPort {
             if (g <= CPSAT_GAP_STOP) cpsatGapHit = true
             cpsatGapHit
         }
-        fun cpsatBoardNow(): Array<IntArray>? = synchronized(cpsatLock) { cpsat?.poll()?.board }
         val shouldStop = {
             val now = EngineClock.nowMs()
             val gen = wd.bestVersion.get()   // 判定の世代。発火はこの世代のままだった場合だけ確定する（§5.4）
@@ -853,9 +789,6 @@ object V6FinalPort {
             //   ただし非covU HARD(groupViol/pref/c3n=解ける可能性あり)が残る間は long stall で粘る（214行の設計意図）。
             //   担当不可過配置が covU を構造下限より見かけ上へこませ、bestHard<=hardFloor でも groupViol が残るケースを防ぐ。
             //   hardFloor=0 かつ 非covU HARD=0（＝bestHard==0）なら従来の「bestHard==0」と完全一致＝挙動不変。
-            // [3.281.0/A] 追加: 残る非covU HARD が c3n のみで ForbiddenDiag が全 run の塞がりを証明した場合も
-            //   plateau（解けないHARD）として stallHardMs へ移行（実機ログの「c3n=1のまま150s無改善でも
-            //   270s閾値のため発火不能」を解消）。診断は停滞が stallHardMs を超えてから遅延実行（~20ms/世代1回）。
             val nonCovU = wd.bestNonCovUHard.get()
             // c3n 壁での短縮は 3.673.0 で既定 OFF・P2d で撤去（c3nWallProven=false）。
             val effStall = effectiveStallMs(
@@ -866,9 +799,6 @@ object V6FinalPort {
             when {
                 now >= searchDeadlineMs || !isActive -> true
                 cpsatGapReached(now) -> true
-                resolveOn && resolveStallReached(now, startMs, minRunMs, wd.lastBestImproveMs.get()) &&
-                    resolveCoRunCaughtUp(synchronized(cpsatLock) { cpsatSeenReport?.hard }, wd.bestHard.get(), cpsat != null)
-                    .also { if (!it) resolveGateHeld.set(true) } -> { resolveStallHit.set(true); true }
                 watchdogStagnationFired(now, startMs, minRunMs, lastPhaseChangeMs.get(), phaseGraceMs,
                     maxOf(wd.lastBestImproveMs.get(), cpsatImprovedAt.get()), effStall) -> {
                     // 判定の世代のままなら確定する。判定後に改善が届いていれば発火しない（progressWatch の observe と同じロック）。
@@ -913,43 +843,11 @@ object V6FinalPort {
         val lastPhaseAtSearchEnd = lastPhaseChangeMs.get()
         val itersAtSearchEnd = observedIters.get()
         val lastImpItersAtSearchEnd = wd.lastBestImproveIters.get()
-        //   解き直し（CP-SAT）の進捗もフェーズの時刻を進めるので、解き直しより前（探索の終わり）で写す（旧: 後ろで写して猶予が負になった）。
         // CP-SAT を止めて最良を読む。良ければ統合の起点にする（手動固定・希望固定を崩した盤面は使わない＝最終番兵と同じ多重防御）。
-        // 解き直し: 探索の最良の一部だけを CP-SAT で解き直す（証明役の併走は続けたまま、残りのコアを 1 スレッドずつ）。探索の締切まで。
-        val resolveThreads = (Runtime.getRuntime().availableProcessors() - CPSAT_WORKERS).coerceAtLeast(1)
-        val resolveLeftSec = (searchDeadlineMs - EngineClock.nowMs()) / 1000.0
-        val resolveRuns = resolveOn && !cpsatGapHit && isActive && resolveLeftSec >= 2.0
-        // 開始の盤面＝探索の最良と、併走の CP-SAT のいまの最良（固定を崩していないもの）の良いほう。
-        val resolveStart = if (resolveRuns) {
-            val coRun = (if (cpsatOn) cpsatBoardNow() else null)
-                ?.let { b -> StageCandidate("CP-SAT", b, UnifiedViolationChecker.check(state, b)) }
-                ?.takeIf { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
-            pickBestStage(listOfNotNull(StageCandidate("探索", chained.schedule, chained.report), coRun))
-        } else null
-        val resolveOut = resolveStart?.let { st ->
-            val resolveT0 = EngineClock.nowMs()
-            progressWatch("解き直し（CP-SAT） 開始・最大${resolveLeftSec.toLong()}秒", null, 0L, resolveT0 - startMs)
-            CpsatResolve.run(baseProblem, st.sched, resolveLeftSec, resolveThreads, optsR.seed, onTick = { hard, weighted ->
-                val now = EngineClock.nowMs()
-                progressWatch("解き直し（CP-SAT） 必須${hard} 重み${weighted}（残り${((searchDeadlineMs - now) / 1000L).coerceAtLeast(0L)}秒）", null, 0L, now - startMs)
-            },
-                // 停滞とみなす長さ（設定）を解き直しにも効かせる＝探索の最後の改善から数えて改善が無ければ打ち切る（試験 mafs2Enabled は従来の 30 秒・解き直しの開始から）。
-                stallStopMs = if (config.mafs2Enabled) RESOLVE_STALL_STOP_MS
-                    else if (config.floorShortStall && cpsatHardFloorReached.get()) stallHardMs else stallMs,
-                sinceMs = if (config.mafs2Enabled) EngineClock.nowMs() else maxOf(wd.lastBestImproveMs.get(), cpsatImprovedAt.get()),
-                onImproved = { b ->
-                    if (isActive && baseProblem.holdsManualPins(b) && baseProblem.keepsWishPins(cappedInput, b))
-                        runCatching { OptimizerRuntime.publishLiveBest(UnifiedViolationChecker.check(state, b), b) }
-                },
-            ) { EngineClock.nowMs() >= searchDeadlineMs || !isActive }
-        }
-        val tResolve1 = EngineClock.nowMs()
-        val resolveStage = resolveOut?.takeIf { it.accepted > 0 }?.let { o -> StageCandidate("CP-SAT 解き直し", o.board, UnifiedViolationChecker.check(state, o.board)) }
-            ?.takeIf { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
         val cpsatSnap = if (cpsatOn) cpsat!!.finish() else null
         val cpsatStage = cpsatSnap?.board?.let { b -> StageCandidate("CP-SAT", b, UnifiedViolationChecker.check(state, b)) }
             ?.takeIf { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
-        val searchRoot = pickBestStage(listOfNotNull(StageCandidate("探索", chained.schedule, chained.report), cpsatStage, resolveStage)).sched
+        val searchRoot = pickBestStage(listOfNotNull(StageCandidate("探索", chained.schedule, chained.report), cpsatStage)).sched
 
         // [3.268.0/エリート統合] 旧「エリート再結合(Path Relinking)」を置換。8役の最終1解だけでなく、
         //   非同期適応ポートフォリオが全epochから保存した品質/距離/橋渡しエリート(lastFusionElites)を
@@ -1022,45 +920,53 @@ object V6FinalPort {
             if (betterReport(sr.report, refReport) && !exactPinRegression(cachedProblem(state), refSched, sr.schedule)) { refSched = sr.schedule; refReport = sr.report }
             seesawTradeoffs = sr.tradeoffs; seesawLog = sr.logs
         }
-        // 組の解き直し: 最終盤面に 3 人の組×全日の CP-SAT を、違反の多い職員の組から順に残り時間（60 秒まで）でかける。
-        //   全組が最適と証明できたら早く終わる。採るのは本命より良く固定を守る盤面だけ。
+        val tSeesaw1 = EngineClock.nowMs()
+        val seesawReport = refReport   // スコア収支の行
+        // 探索のあとの段（組の解き直し・上限 0 の日の救済）を待つ間は 1 秒ごとに、盤面の採点つきで直に知らせる: 背景の実行の通知は採点の無い知らせを捨て、
+        //   自分で進む時計も持たない（経過が止まって見える）。監視（[progressWatch]）には通さない＝探索の最良と停滞の判定を動かさない。
+        var toldMs = 0L
+        fun tellAfterSearch(phase: String, r: ViolationReport) {
+            val now = EngineClock.nowMs()
+            if (now - toldMs >= 1_000L) { toldMs = now; onProgress(phase, r, observedIters.get(), now - startMs) }
+        }
+        // 組の解き直し: 最終盤面の一部（違反の多い職員から順に 3 人の組×全日と、職員数人×数日の窓）を、残り時間（60 秒まで）で CP-SAT に解き直させる。
+        //   採るのは本命より良く固定を守る盤面だけ。上限 0 の日の救済で必須が減る盤面では飛ばして、その時間 [forReliefMs] を救済のあとの
+        //   磨き直しへ回す（救済が盤面を大きく組み替えるので、先に磨いても残らない）。
         var cohortLog = emptyList<MirrorLog>()
         var cohortRan = false
+        var forReliefMs = 0L
         if (config.cpsatCohortPolish && CpsatBridge.available && isActive && refReport.total > 0) {
-            val capMs = minOf(COHORT_MAX_MS, hardDeadlineMs - EngineClock.nowMs())
-            if (capMs >= 2_000L) {
+            fun leftMs() = minOf(COHORT_MAX_MS, hardDeadlineMs - EngineClock.nowMs() - COHORT_END_MARGIN_MS)
+            // 試しは 5 秒まで（ふつうは 0.3 秒）。残りがそれと最後の段の最短（2 秒）に足りない回は、試さずに最後の段へ。
+            val reliefAhead = leftMs() >= 7_000L && DayCapHardRelief.lowers(state, refSched, refReport, optsR.seed) { !isActive }
+            val capMs = leftMs()
+            if (capMs >= 2_000L && reliefAhead) {
+                forReliefMs = capMs
+                cohortLog = listOf(MirrorLog(level = "I", tag = "CP-SAT", message = "組の解き直し: 上限 0 の日の救済のあとへ回した（${capMs / 1000}秒）"))
+            } else if (capMs >= 2_000L) {
                 cohortRan = true
-                val c0 = EngineClock.nowMs()
-                val cohortDeadline = c0 + capMs
-                progressWatch("組の解き直し（CP-SAT） 開始・最大${capMs / 1000}秒", null, 0L, c0 - startMs)
-                val out = CpsatResolve.run(baseProblem, refSched, capMs / 1000.0,
-                    Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed, cohortK = 3,
-                ) { EngineClock.nowMs() >= cohortDeadline || !isActive }
-                val cand = out?.takeIf { it.accepted > 0 }?.board
-                val candRep = cand?.let { UnifiedViolationChecker.check(state, it) }
-                val took = cand != null && candRep != null && betterReport(candRep, refReport) &&
-                    baseProblem.holdsManualPins(cand) && baseProblem.keepsWishPins(cappedInput, cand) &&
-                    !exactPinRegression(cachedProblem(state), refSched, cand)
-                cohortLog = listOf(MirrorLog(level = "I", tag = "CP-SAT", message = "組の解き直し: 解いた組 ${out?.parts ?: 0}・採った ${out?.accepted ?: 0}・" +
-                    "${EngineClock.nowMs() - c0}ms・" + if (took) "重み ${refReport.weightedScore.toLong()}→${candRep!!.weightedScore.toLong()}" else "本命のまま" +
-                    (if (candRep != null) "（候補 必須${candRep.hard}・重み${candRep.weightedScore.toLong()}／本命 必須${refReport.hard}・重み${refReport.weightedScore.toLong()}" +
-                        "・固定${baseProblem.holdsManualPins(cand!!)}・希望${baseProblem.keepsWishPins(cappedInput, cand)}・回数固定の後退${exactPinRegression(cachedProblem(state), refSched, cand)}）" else "")))
-                if (took) { refSched = cand!!; refReport = candRep!! }
+                val shown = refReport
+                CpsatResolve.polish(state, baseProblem, cappedInput, refSched, refReport, capMs, optsR.seed,
+                    onWait = { tellAfterSearch("$COHORT_PHASE 最大${capMs / 1000}秒", shown) }) { !isActive }?.let { r ->
+                    cohortLog = listOf(MirrorLog(level = "I", tag = "CP-SAT", message = "組の解き直し: ${r.line}"))
+                    refSched = r.board; refReport = r.report
+                }
             }
         }
-        val tExtra0 = if (cohortRan) EngineClock.nowMs() else tPost1
+        val tExtra0 = if (cohortRan || forReliefMs > 0L) EngineClock.nowMs() else tSeesaw1
+        val cohortReport = refReport   // 組の解き直しまでの盤面の採点（スコア収支の行）
         run {
             // [監査(3e)] 上限は後処理予約枠(postReserveMs, 8〜25s)＝「未使用の予約を再利用する」設計意図に固定。
             //   全予算走行なら残り≒予約枠で従来どおり。N4 早期脱出等 stagnationFired 以外の早期復帰では
             //   残りが数分になり得るが、その節約(電池/熱)を ExtraRefine が食い潰さないよう予約枠でキャップする。
-            val extraMs = minOf(hardDeadlineMs - tExtra0, postReserveMs)
+            val extraMs = minOf(hardDeadlineMs - tExtra0 - forReliefMs, postReserveMs)
             // [3.378.0] 予算が残っているのに走らせなかったときは理由を残す（旧: 無言で skip＝
             //   「残り25sあるのに何もしていない」がログから読めなかった）。予算不足は TIME 行から自明なので出さない。
             //   判定は1回だけ評価して分岐と説明で共有する（`isActive` を2度読むと食い違い得るため）。
             val stopRequested = !isActive
             val stagnated = wd.stagnationFired.get()
-            // [測定中/backlog#35] post.report の残りHARDが「解けないと証明済み」かどうか。HARD=0（SOFT仕上げの
-            //   余地）や、証明できない残りHARD（改善可能かもしれない）は false のまま＝常にExtraRefineを許可する。
+            // [測定中/backlog#35] post.report の残りHARDが解けない見込みかどうか。HARD=0（SOFT仕上げの
+            //   余地）や、見込みの立たない残りHARD（改善可能かもしれない）は false のまま＝常にExtraRefineを許可する。
             val structuralHardResidual = extraRefineRequirePostHardDrop &&
                 isStructuralHardResidual(post.report, hardFloor,
                     wishReachedOn(post.schedule, post.report.hard), wishC3wProven) {
@@ -1073,7 +979,7 @@ object V6FinalPort {
             if (extraMs >= 5_000 && !canExtra) {
                 val why = when {
                     stopRequested -> "停止要求"
-                    structuralHardResidual -> "残るHARDが解けないと証明済み（構造的covU床のみ、またはc3n壁）"
+                    structuralHardResidual -> "残るHARDは解けない見込み（構造的covU床のみ、または試した手で崩せないc3n）"
                     stagnated -> "停滞検知で早期終了済み（無改善なら早く返す方針）"
                     else -> "違反が残っていない"
                 }
@@ -1141,7 +1047,7 @@ object V6FinalPort {
             level = "I", tag = "TimeBudget",
             message = "予算配分: 総${(hardDeadlineMs - startMs) / 1000}s = 探索${(searchDeadlineMs - startMs) / 1000}s + 後処理予約${postReserveMs / 1000}s（予算${seconds}s＋後処理${POST_RESERVE_SEC}s＋玉突き${CHAIN_RESERVE_SEC}s）" +
                 " / 早期終了の条件: 最短実行${minRunMs / 1000}s経過かつ無改善が" +
-                "${stallMs / 1000}s(通常)〜${stallHardMs / 1000}s(頭打ち=HARD下限到達 or c3n構造壁)続いたとき" +
+                "${stallMs / 1000}s(通常)〜${stallHardMs / 1000}s(頭打ち=HARD下限到達)続いたとき" +
                 "（現フェーズの開始から${phaseGraceMs / 1000}sは待つ。無改善が閾値の${STALL_OVERRIDE_FACTOR}倍を超えたら待たない）" +
                 " / 構造的HARD下限=${hardFloor} / 希望衝突の床=${wishFloorLogged}(衝突${wishParts.first}+日の証明${wishParts.second}・" +
                 "到達で頭打ち=上限0込み・上限0を拘束とみなすと${wishFloorMp}・covU の床とは別)",
@@ -1193,7 +1099,6 @@ object V6FinalPort {
             // 探索の後（後処理・追加精製）で改善したなら別項目として出す。探索フェーズの停滞と混ぜない。
             val afterNote = if (wd.lastBestImproveMs.get() > tChain1)
                 "・探索後も改善あり(経過${((wd.lastBestImproveMs.get() - startMs) / 1000)}s＝後処理/追加精製)" else ""
-            val wallNote = (if (deepRefuted.get() + deepConfirmed.get() > 0) "・1手探索の反証${deepRefuted.get()}回／確認${deepConfirmed.get()}回" else "")
             listOf(MirrorLog(
                 level = "I", tag = "Watchdog",
                 message = "停滞監視: 最終改善=経過${((lastImp - startMs) / 1000).coerceAtLeast(0)}s・" +
@@ -1205,7 +1110,7 @@ object V6FinalPort {
                     // [3.375.0] 時刻に加えて反復数も出す（「回していない」のか「回しても改善しない」のかの区別）。
                     "・反復(進捗報告ぶん・目安)=最終改善時${fmtIter(lastImpItersAtSearchEnd)}→" +
                     "探索終了時${fmtIter(itersAtSearchEnd)}（無改善のまま約${fmtIter(itersAtSearchEnd - lastImpItersAtSearchEnd)}転・" +
-                    "総量はAdaptivePortfolioの合計iter参照）$blockNote$afterNote$wallNote",
+                    "総量はAdaptivePortfolioの合計iter参照）$blockNote$afterNote",
             ))
         }
         val stagnationLog = if (wd.stagnationFired.get()) listOf(MirrorLog(
@@ -1218,7 +1123,7 @@ object V6FinalPort {
                     "・発火までに無改善のまま約${fmtIter(wd.stagnationIters.get() - wd.lastBestImproveIters.get())}転(進捗報告ぶん・目安)" else "") +
                 "・${if (wd.stagnationByOverride.get()) "段の切替直後の猶予中だが無改善が閾値の${STALL_OVERRIDE_FACTOR}倍を超えたので発火" else "無改善が閾値に達したので発火"}・解は最良を維持）" +
                 (if (e0Fired.get()) "（必須の下限に到達＝${if (cpsatHardFloorReached.get()) "CP-SAT の証明" else "希望衝突の床"}${if (wishFloorMode == WishFloorMode.E0B) "・後処理の研磨を省略" else ""}）" else "") +
-                // [3.281.0/A] c3n構造壁（証明つき）が短い閾値への移行理由だった場合はそれを明示。
+                // [3.281.0/A] c3n の壁が短い閾値への移行理由だった場合はそれを明示（いまは壁で短くしない＝出ない）。
                 (if (wd.stagnationWall.get()) "（残る必須=禁止連続はForbiddenDiagが限定した手（1マス・玉突き・隣接日）では崩せないと判定。希望固定=証明相当/それ以外=探索で改善が見つかっていないだけ）" else ""),
         )) else emptyList()
         // [最終番兵/多重防御・3.575.0で強化] 「入力」と最終結果の2点比較だと、途中の段の改善が
@@ -1230,7 +1135,7 @@ object V6FinalPort {
             StageCandidate("探索", chained.schedule, chained.report),
             StageCandidate("統合", integrated.schedule, integrated.report),
             StageCandidate("後処理", refSched, refReport),
-        ) + listOfNotNull(cpsatStage, resolveStage)
+        ) + listOfNotNull(cpsatStage)
         val pinSafeStages = stages.filter { baseProblem.holdsManualPins(it.sched) }
         val pinLog = (stages - pinSafeStages.toSet()).map { MirrorLog(level = "W", tag = "Sentinel",
             message = "${it.label}の盤面が手動固定を崩していたため候補から外しました（多重防御）") } +
@@ -1255,20 +1160,21 @@ object V6FinalPort {
         val tRelief0 = EngineClock.nowMs()
         val relief1 = DayCapHardRelief.apply(state, bestStage.sched, bestStage.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS)
         // 1〜2 セルの手で減らない分は CP-SAT で（必須が減るときだけ。止める操作のあとは走らせない）。
-        //   待つ間は 1 秒ごとに、盤面の採点つきで直に知らせる: 背景の実行の画面と通知は採点の無い知らせを捨て、自分で進む時計も持たない（経過と残りが止まって見える）。
-        //   監視（[progressWatch]）には通さない＝探索の最良と停滞の判定を動かさない。
-        var reliefToldMs = 0L
+        val reliefPhase = "$DAYCAP_RELIEF_PHASE 最大${DAYCAP_CPSAT_RELIEF_SEC.toLong() + forReliefMs / 1000}秒"
+        val tReliefCp0 = EngineClock.nowMs()
         val reliefCp = DayCapHardRelief.applyCpsat(state, relief1.schedule, relief1.report, DAYCAP_CPSAT_RELIEF_SEC,
-            Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed, onWait = {
-                val nowMs = EngineClock.nowMs()
-                if (nowMs - reliefToldMs >= 1_000L) {
-                    reliefToldMs = nowMs
-                    onProgress("$DAYCAP_RELIEF_PHASE 最大${DAYCAP_CPSAT_RELIEF_SEC.toLong()}秒", relief1.report, observedIters.get(), nowMs - startMs)
-                }
-            }) { !isActive }
-        // CP-SAT が減らしてもまだ残るなら、その盤面でもう一度 1〜2 セルの手を見る（時間切れの取りこぼしと、残りを止めている回数固定を確かめる）。
-        val relief = if (reliefCp.report.hard >= relief1.report.hard) relief1
-            else DayCapHardRelief.apply(state, reliefCp.schedule, reliefCp.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS, pinBase = bestStage.sched)
+            Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed, onWait = { tellAfterSearch(reliefPhase, relief1.report) }) { !isActive }
+        // ここまでの救済は必須の件数だけを見て置き換えた＝ほかの違反は増えている。減ったときは、残りの時間でその盤面を磨き直す
+        //   （上限 0 の日に新しくは置かない）。最後の段から回した時間 [forReliefMs] は、必須が減らなかったときも磨き直しに使う。
+        val lowered = reliefCp.report.hard < bestStage.report.hard
+        val reliefPolish = if (!lowered && forReliefMs == 0L) null
+            else CpsatResolve.polish(state, baseProblem, reliefCp.schedule, reliefCp.schedule, reliefCp.report,
+                (if (lowered) tReliefCp0 + (DAYCAP_CPSAT_RELIEF_SEC * 1000).toLong() - EngineClock.nowMs() else 0L) + forReliefMs, optsR.seed,
+                onWait = { tellAfterSearch(reliefPhase, reliefCp.report) }) { !isActive }
+        // 1〜2 セルの手のあとで盤面が変わったなら、もう一度その手を見る（時間切れの取りこぼしと、残りを止めている回数固定を確かめる）。
+        val relief = if (reliefCp.report.hard >= relief1.report.hard && reliefPolish?.took != true) relief1
+            else DayCapHardRelief.apply(state, reliefPolish?.board ?: reliefCp.schedule, reliefPolish?.report ?: reliefCp.report,
+                EngineClock.nowMs() + DAYCAP_RELIEF_MS, pinBase = bestStage.sched)
         val tRelief1 = EngineClock.nowMs()
         val finalSched = relief.schedule
         val finalReport = relief.report
@@ -1278,15 +1184,15 @@ object V6FinalPort {
             level = if (overBudget) "W" else "I",
             tag = "TIME",
             message = "総${(tRelief1 - startMs) / 1000.0}s (予算${seconds}s＋後処理${POST_RESERVE_SEC}s＋玉突き${CHAIN_RESERVE_SEC}s${if (overBudget) " 超過" else ""}): " +
-                "探索${(tFirst1 - tFirst0) / 1000.0}s + 連鎖${(tChain1 - tFirst1) / 1000.0}s + 解き直し${(tResolve1 - tChain1) / 1000.0}s + 統合${(tIntegration1 - tResolve1) / 1000.0}s + 後処理${(tPost1 - tIntegration1) / 1000.0}s + 追加精製${(tExtra1 - tPost1) / 1000.0}s + 上限0の日の救済${(tRelief1 - tRelief0) / 1000.0}s " +
+                "探索${(tFirst1 - tFirst0) / 1000.0}s + 連鎖${(tChain1 - tFirst1) / 1000.0}s + 統合${(tIntegration1 - tChain1) / 1000.0}s + 後処理${(tPost1 - tIntegration1) / 1000.0}s + 他の案からの仕上げ${(tSeesaw1 - tPost1) / 1000.0}s + 組の解き直し${(tExtra0 - tSeesaw1) / 1000.0}s + 追加精製${(tExtra1 - tExtra0) / 1000.0}s + 上限0の日の救済${(tRelief1 - tRelief0) / 1000.0}s " +
                 "/ workers設定${workers} " +
                 (if (opts.algorithm == V6Algorithm.V5) "SAチェーン${workers}本"
                  else "実効仮説${effHypotheses}${if (effHypotheses < plannedHypotheses) "（設定${plannedHypotheses}をコア数まで縮小）" else ""}"),
         )
         val timeSummary = TimeSummary(
             totalMs = tRelief1 - startMs,
-            phases = listOf("探索" to tFirst1 - tFirst0, "連鎖" to tChain1 - tFirst1, "解き直し" to tResolve1 - tChain1,
-                "統合" to tIntegration1 - tResolve1, "後処理" to tPost1 - tIntegration1, "追加精製" to tExtra1 - tPost1, "上限0の日の救済" to tRelief1 - tRelief0),
+            phases = listOf("探索" to tFirst1 - tFirst0, "連鎖" to tChain1 - tFirst1,
+                "統合" to tIntegration1 - tChain1, "後処理" to tPost1 - tIntegration1, "他の案からの仕上げ" to tSeesaw1 - tPost1, "組の解き直し" to tExtra0 - tSeesaw1, "追加精製" to tExtra1 - tExtra0, "上限0の日の救済" to tRelief1 - tRelief0),
             postTop = post.passMs.entries.sortedByDescending { it.value }.take(TIME_POST_TOP_N).filter { it.value >= 1000L }.map { it.key to it.value },
             overBudget = overBudget,
         )
@@ -1294,7 +1200,8 @@ object V6FinalPort {
             DayCapHardRelief.logLine(state, bestStage.sched, bestStage.report.hard, finalSched, finalReport.hard,
                 reliefCp.leastPlaced && relief.placed.isEmpty(), reliefCp.leastHard),
             relief.pinHold?.let { DayCapHardRelief.pinHoldLine(finalReport.hard, it) },
-        ).map { MirrorLog(level = "W", tag = "上限0の日", message = it) }
+        ).map { MirrorLog(level = "W", tag = "上限0の日", message = it) } +
+            listOfNotNull(reliefPolish?.let { MirrorLog(level = "I", tag = "上限0の日", message = "救済のあとの磨き直し: ${it.line}") })
         // [MAGI-021/022] 採否は必須の「件数」で比べる（docs/adoption.md）＝人員不足 1 を解いて禁止連続 1 を作る入れ替わりは件数では見えない。
         //   採否は変えず、入力に無かった必須違反（族・場所）と解消した必須違反をログに出す（画面の変更案の同一性検査と説明を揃える）。
         val identityLog = identitySwapLog(state, inputReport, finalReport)
@@ -1306,17 +1213,7 @@ object V6FinalPort {
                 CpsatCoRun.gap(finalReport.weightedScore, s.weightedBound).takeIf { finalReport.hard.toLong() == s.hardBound }, cpsatGapHit, capDays = baseProblem.dayCapZero != null)
         }
         val cpsatLog = (cpsatSnap?.let { s -> listOf(MirrorLog(level = "I", tag = "CP-SAT", message = cpsatLogLine(s, boundSummary, cpsatStage, chained.report, outOfDomain = !boundApplies))) } ?: emptyList()) +
-            (if (cpsat?.lingered == true) listOf(MirrorLog(level = "W", tag = "CP-SAT", message = "併走の CP-SAT が止める合図から 10 秒で止まらなかった（解放は止まったあと）")) else emptyList()) +
-            listOfNotNull(
-                if (resolveOut != null && resolveStart != null) MirrorLog(level = "I", tag = "CP-SAT",
-                    message = resolveLogLine(resolveOut, resolveThreads, resolveStage, resolveStart, resolveStallHit.get(), (tChain1 - startMs) / 1000))
-                else if (resolveOn) MirrorLog(level = "I", tag = "CP-SAT", message = "解き直し: 走らせなかった（" + when {
-                    cpsatGapHit -> "ギャップ ${(CPSAT_GAP_STOP * 100).toInt()}% 以下で探索を終えた"
-                    resolveLeftSec < 2.0 && resolveGateHeld.get() -> "探索が止まっても併走の CP-SAT が探索の最良の必須の件数に届かなかったので、探索を締切まで続けた"
-                    resolveLeftSec < 2.0 -> "探索の締切まで ${"%.1f".format(resolveLeftSec.coerceAtLeast(0.0))} 秒しか残っていなかった"
-                    else -> "中止された・または CP-SAT を始められなかった"
-                } + "）" + if (resolveStallHit.get()) "。探索は ${CPSAT_RESOLVE_STALL_MS / 1000} 秒改善が無く ${(tChain1 - startMs) / 1000} 秒で終えた" else "") else null,
-            )
+            (if (cpsat?.lingered == true) listOf(MirrorLog(level = "W", tag = "CP-SAT", message = "併走の CP-SAT が止める合図から 10 秒で止まらなかった（解放は止まったあと）")) else emptyList())
         // [レビュー修正/3.575.0] 全段が同値（無改善）のときも reduce は最初の候補（入力）を残す＝
         //   label が「後処理」でなくなるが、これは退化ではないので警告しない。実際に refReport（後処理の
         //   最終値）が bestStage より悪いとき（= checkResultWorse が非null）だけ多重防御ログを出す。
@@ -1393,16 +1290,23 @@ object V6FinalPort {
         // [3.694.0] 容認採用の中身（族・件数・合計・必須・容認量・差）を最大 5 行。件数は上の 6% 許容の行と同じ源（G4）。
         val toleratedLogs = TuningTelemetry.toleratedLines(TuningTelemetry.aptFairToleranceUsed.get()).map { MirrorLog(level = "I", tag = "容認採用", message = it) }
         // [3.288.0/ログ強化=状態軸] 「本当に改善可能な制約が残るか」を最終盤面で1行に集約。
-        //   残った族を ①構造的な壁（もう直せない: 構造的covU下限・証明済みc3n壁）
+        //   残った族を ①壁（もう直せない: 構造的covU下限・崩せないc3n。根拠は括弧の中）
         //   ②まだ狙える（追えば減る見込み）に仕分ける。旧: 族別件数(UnifiedCheck/違反詳細)は出るが
         //   「どれを追う価値があるか」の判定はコード推論頼みだった。実行ごと1行のみ＝スパムなし。read-only。
         val residualLog = run {
             val bd = finalReport.breakdown
             val infeasLearned = chained.infeasibleFamilies   // [3.335.0] この実行の返り値から
-            // 壁は最終盤面を改めて診断する（約 20 ms）。探索中の判定（同じ参照で結んだもの）とは別の根拠。
-            val c3nWall = wd.bestNonCovUAllC3n.get() && wallProof.diagnoseBoard(finalSched.map { it.toList() })
+            // 禁止の並びの壁は最終盤面を診断する（約 20 ms）。「証明済み」は全セルが希望・手動固定の並びだけ。それ以外は試した手の範囲の話で、
+            //   ほかの人や別の日と組み合わせる手まで探すのは結果を画面へ出した後（V6PortAnalyzer.confirmForbiddenWalls）。
+            val c3nDiag = if (!wd.bestNonCovUAllC3n.get()) null else runCatching { V6PortAnalyzer.diagnoseForbiddenRuns(state, finalSched) }.getOrNull()
+            val c3nWall = when {
+                c3nDiag == null || !c3nDiag.allBlocked -> null
+                c3nDiag.allBlockedCertified -> "証明済みの壁"
+                else -> "試した手では崩せない"
+            }
             val walls = ArrayList<String>()
             val open = ArrayList<String>()
+            var tried = false   // 壁のうち、試した手の範囲でしか言えないものがある
             // CP-SAT が必須の最少を証明し、採用盤面がその件数なら、重みは下限より下がらない＝ほかの族を変えずに減らせる量の上限が出る。
             val roomToBound = boundSummary?.takeIf { it.hardProven && it.weightedBound >= 0 && finalReport.hard.toLong() == it.hardBound }
                 ?.let { (finalReport.weightedScore - it.weightedBound).coerceAtLeast(0.0) }
@@ -1468,14 +1372,14 @@ object V6FinalPort {
                 val n0 = bd[key] ?: 0
                 if (n0 <= 0) continue
                 if (personalWall > 0 && (key == "apt" || key == "high")) continue   // 下でまとめて出す
-                val structural = when {
-                    key == "c3n" && c3nWall -> "証明済みの壁"
-                    else -> null
-                }
+                val structural = c3nWall.takeIf { key == "c3n" }
                 val self = minOf(n0, selfConflict[key] ?: 0)
                 if (self > 0) selfConflictShown.add(key to self)
                 // 希望どうしの衝突は壁より先に名指しする（直し方＝希望を1件取り消す、が分かる方を優先）。
-                if (structural != null) { if (n0 - self > 0) walls.add("$key ${n0 - self}件($structural)"); continue }
+                if (structural != null) {
+                    if (n0 - self > 0) { walls.add("$key ${n0 - self}件($structural)"); tried = tried || c3nDiag?.allBlockedCertified == false }
+                    continue
+                }
                 if (key == "c3mn") avoidShown = minOf(n0, avoidSelf)
                 val n = when (key) {
                     "weekly" -> n0 - weeklyWall
@@ -1495,7 +1399,7 @@ object V6FinalPort {
             if (covUWall > 0) {
                 // 床が全部を覆うときだけ従来どおり「構造的下限」（供給不足）と名乗る。それ以外は
                 //   「担当者は居るが いまの希望では動かせない」＝データ側で希望を1件調整すれば動きうる、を明示。
-                val why = if (covUFloor >= covUNow) "構造的下限" else covUWallWhy(covUWall, covUSearchMiss)
+                val why = if (covUFloor >= covUNow) "構造的下限" else covUWallWhy(covUWall, covUSearchMiss).also { tried = tried || covUSearchMiss > 0 }
                 walls.add("covU ${covUWall}件($why)")
             }
             // [3.354.0/実機ログ起因] apt と high は「個人の担当構成」から下限が立つ。実機ログでは
@@ -1516,7 +1420,7 @@ object V6FinalPort {
                 if (rest > 0) open.add("apt+high ${rest}件")
             }
             val wallTxt = if (walls.isEmpty()) "なし" else walls.joinToString(" / ")
-            val openTxt = if (open.isEmpty()) "なし＝これ以上は追っても減りません" else open.joinToString(" / ") +
+            val openTxt = if (open.isEmpty()) (if (tried) "なし（試した手の範囲）" else "なし＝これ以上は追っても減りません") else open.joinToString(" / ") +
                 (roomToBound?.let { "（重みはあと${it.toLong()}点しか下がらない＝CP-SAT の下限）" } ?: "")
             // 採用盤面の必須を「希望どうしのぶつかり（希望を1件取り消すまで消えない）」と「それ以外」に分ける（表示・計測用）。
             val hardWishFloor = V6SanityPort.wishConflictHardShare(selfConflict, bd, finalReport.hard)
@@ -1562,11 +1466,13 @@ object V6FinalPort {
         //   矛盾でなく weighted の改善だと読めるようにする。read-only・全ての値は既に各段が持つ report から。
         val ledgerLog = run {
             data class Stage(val name: String, val r: ViolationReport)
-            val stages = listOf(
+            val stages = listOfNotNull(
                 Stage("入力", inputReport),
                 Stage("探索", chained.report),
                 Stage("統合", integrated.report),
                 Stage("後処理", post.report),
+                if (seesawLog.isNotEmpty()) Stage("他の案からの仕上げ", seesawReport) else null,
+                if (cohortRan) Stage("組の解き直し", cohortReport) else null,
                 Stage("追加精製", refReport),
                 Stage(if (bestStage.label == "後処理") "採用" else "採用(=${bestStage.label})", finalReport),
             )
@@ -1596,8 +1502,8 @@ object V6FinalPort {
             //   いちばん時間を食う探索（実測 golden 20s 中 12.0s）が `(±0)` でも名前が出なかった。
             val ms = mapOf(
                 "探索" to (tChain1 - tFirst0),
-                "解き直し" to (tResolve1 - tChain1), "統合" to (tIntegration1 - tResolve1), "後処理" to (tPost1 - tIntegration1),
-                "追加精製" to (tExtra1 - tPost1),
+                "統合" to (tIntegration1 - tChain1), "後処理" to (tPost1 - tIntegration1),
+                "他の案からの仕上げ" to (tSeesaw1 - tPost1), "組の解き直し" to (tExtra0 - tSeesaw1), "追加精製" to (tExtra1 - tExtra0),
             )
             val wasted = idle.mapNotNull { n -> ms[n]?.takeIf { it >= 1_000 }?.let { "$n${it / 1000}s" } }
             if (wasted.isNotEmpty()) sb.append(" ／ 変化なしに費やした段: ${wasted.joinToString("・")}")
@@ -1612,12 +1518,10 @@ object V6FinalPort {
             val nonCovU = wd.bestNonCovUHard.get()
             val wishReachedEnd = wd.bestHard.get() == wishFloorLogged && (bestWishReached() || wishReachedOn(chained.schedule, wd.bestHard.get()))
             // 発火しても探索が締切まで走った（発火が締切の直前で、離脱の確認窓のあいだに締切が来た）なら時間は節約されていない＝締切どおりの終わり方。
-            // 解き直しが停滞で打ち切られて締切より早く終えたときも、停滞で早めに終えた（通常の停滞）として数える（旧: DEADLINE と出ていた）。
-            val resolveStalledEarly = resolveOut != null && CpsatResolve.stalledOut && tResolve1 < searchDeadlineMs - 1_000L
             // ギャップが 1% 以下になって探索を終えた回も早く終えた回。必須は証明済みの最少と同じ件数（[cpsatGapReached]）＝説明は証明の床。
             val gapEnded = cpsatGapHit && tChain1 < searchDeadlineMs - 1_000L
-            val fired = (wd.stagnationFired.get() && tChain1 < searchDeadlineMs - 1_000L) || resolveStalledEarly || gapEnded
-            // 壁で止まったときだけ最終盤面を診断する（約 20 ms）。残存分析の `wallProof.diagnoseBoard` とは別＝そちらは変えない。
+            val fired = (wd.stagnationFired.get() && tChain1 < searchDeadlineMs - 1_000L) || gapEnded
+            // 壁で止まったときだけ最終盤面を診断する（約 20 ms）。
             fun wallCertified() = runCatching { V6PortAnalyzer.diagnoseForbiddenRuns(state, finalSched).allBlockedCertified }.getOrDefault(false)
             val kind = stopKindOf(fired, reliefCut = finalReport.hard < bestStage.report.hard,
                 floorProven = gapEnded || (config.floorShortStall && cpsatHardFloorReached.get()),
@@ -1790,19 +1694,6 @@ object V6FinalPort {
         val own = stage?.let { "CP-SAT の最良 必須${it.report.hard}・重み${it.report.weightedScore.toLong()}（探索の最良 必須${searchBest.hard}・重み${searchBest.weightedScore.toLong()}" +
             (if (betterReport(it.report, searchBest)) "より良い＝統合の起点に採用）" else "）") } ?: "CP-SAT の解なし"
         return "$hard・$weight・$gap・$own" + if (b?.stoppedByGap == true) "・ギャップ ${(CPSAT_GAP_STOP * 100).toInt()}% 以下で探索を早く終えた" else ""
-    }
-
-    internal fun resolveLogLine(o: CpsatResolve.Outcome, threads: Int, stage: StageCandidate?, start: StageCandidate, byStall: Boolean, searchEndSec: Long): String {
-        val why = if (byStall) "探索が ${CPSAT_RESOLVE_STALL_MS / 1000} 秒改善しなかったので ${searchEndSec} 秒で探索を終え、" else "探索が ${searchEndSec} 秒で終わったあと、"
-        val head = "解き直し: $why${start.label}の最良（必須${start.report.hard}・重み${start.report.weightedScore.toLong()}）の一部を " +
-            "${"%.1f".format(o.wallMs / 1000.0)} 秒・${threads} 本で解き直した。部分 ${o.parts} 個のうち ${o.accepted} 個で改善（最適まで解けた ${o.optimal} 個）"
-        val tail = when {
-            o.accepted == 0L -> "・改善なし"
-            stage == null -> "・盤面が固定を崩していたため不採用"
-            betterReport(stage.report, start.report) -> "・必須${start.report.hard}→${stage.report.hard}・重み${start.report.weightedScore.toLong()}→${stage.report.weightedScore.toLong()}"
-            else -> "・チェッカーの採点では開始の盤面より良くならず不採用（解き直し後 重み${stage.report.weightedScore.toLong()}）"
-        }
-        return head + tail + if (CpsatResolve.stalledOut) "・最良が ${CpsatResolve.lastStallStopMs / 1000} 秒更新されなかったので解き直しを打ち切った（停滞とみなす長さ）" else ""
     }
 
     internal fun identitySwapLog(state: MagiState, input: ViolationReport, final: ViolationReport): List<MirrorLog> {

@@ -72,6 +72,22 @@ class V6SwapSuggesterTest {
         assertEquals("低/高を同時に解消する同日スワップは重複なく1件のみ", 1, fullFix.size)
     }
 
+    /** 置けるシフトが 1 つも無い人がいても、ほかの人の案を探し終える（旧: 1 日の総当たりが空の候補で落ち、案が 1 件も出なかった）。 */
+    @Test
+    fun aPersonWithNoPlaceableShiftDoesNotStopTheSearch() {
+        val st = MagiState(
+            startDate = "2026-01-01", endDate = "2026-01-01",
+            shifts = listOf(Shift("休", "休", "", "", ShiftRole.Rest), Shift("D", "D", "1", "")),
+            groups = listOf(Group("G0", "G0"), Group("G1", "G1")), staff = listOf(Staff("A", 0), Staff("B", 0), Staff("C", 1)), use2Patterns = false,
+            groupShift = listOf(listOf(1, 1), listOf(0, 0)), groupShiftApt = List(2) { listOf("", "") },
+            schedule = List(3) { listOf(0) }, wishes = emptyMap(), staffRange = emptyMap(), needDay1 = emptyMap(), needDay2 = emptyMap(),
+            cons1 = emptyList(), cons2 = emptyList(), cons3 = emptyList(), cons3n = emptyList(), cons3m = emptyList(), cons3mn = emptyList(),
+            cons41 = emptyList(), cons42 = emptyList(),
+        )
+        val found = FixSuggester.suggest(st, st.schedule.toIntArray2D(), deadlineMs = 8000L)
+        assertTrue(found.any { it.ops == listOf(FixCell(0, 0, 1)) && it.deltaHard < 0 })
+    }
+
     /** [3.507.4] 下限割れ（lo=1）でも上限 0 のシフトは連鎖でも置かない＝最適化器（mayPlace）と同じ。単一変更は allowedShiftsForStaff で元から除外。 */
     @Test
     fun chainDoesNotPlaceShiftsWithZeroCap() {

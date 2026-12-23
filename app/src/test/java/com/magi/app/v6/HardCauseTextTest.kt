@@ -14,11 +14,11 @@ class HardCauseTextTest {
             ), minimal = true),
             HardCauses.Core(listOf(HardCauses.Cause(HardCauses.Kind.PIN, 1, 0, 0, -1), HardCauses.Cause(HardCauses.Kind.OUTSIDE, 1, -1, -1, -1)), minimal = false),
         )
-        val out = HardCauseText.lines(cores, staff = { listOf("福澤", "金沢")[it] }, shift = { listOf("休", "有", "Dﾃ")[it] },
+        val out = HardCauseText.lines(cores, staff = { listOf("佐藤", "山田")[it] }, shift = { listOf("休", "有", "Dﾃ")[it] },
             day = { "10/${it + 1}" }, seq = { "Dﾃ→Aｱ" })
         assertEquals(listOf(
-            "#1: 希望 福澤 10/10=有 ・ 必要人数 10/9 Dﾃ 1人 ・ 禁止の並び Dﾃ→Aｱ",
-            "#2（最小か未確認）: 手動固定 金沢 10/1=休 ・ 担当外・拡張希望の禁止 金沢",
+            "#1: 希望 佐藤 10/10=有 ・ 必要人数 10/9 Dﾃ 1人 ・ 禁止の並び Dﾃ→Aｱ",
+            "#2（最小か未確認）: 手動固定 山田 10/1=休 ・ 担当外・拡張希望の禁止 山田",
         ), out)
     }
 
@@ -35,14 +35,17 @@ class HardCauseTextTest {
             HardCauses.Core(listOf(HardCauses.Cause(HardCauses.Kind.WISH, 0, 0, 2, -1), HardCauses.Cause(HardCauses.Kind.PIN, 1, 0, 0, -1),
                 HardCauses.Cause(HardCauses.Kind.OUTSIDE, 1, -1, -1, -1)), minimal = true),
         )
-        val out = HardCauseText.blocks(cores, staff = { listOf("福澤", "金沢")[it] }, shift = { listOf("休", "有", "Dﾃ")[it] },
+        val out = HardCauseText.blocks(cores, staff = { listOf("佐藤", "山田")[it] }, shift = { listOf("休", "有", "Dﾃ")[it] },
             day = { "10/${it + 1}" }, seq = { "Dﾃ→休" })
         assertEquals(listOf(
-            HardCauseText.Block("10/10 の必要人数を満たせない", listOf(
-                "希望: 福澤 10/10=有", "必要人数: 休 1人 ・ Dﾃ 2人", "別の日の必要人数: 10/9 Dﾃ 1人", "禁止の並び: Dﾃ→休", HARD_CAUSE_CROSS_DAY_NOTE), true),
-            HardCauseText.Block("福澤さんの希望・固定が両立しない", listOf("希望: 福澤 10/1=Dﾃ ・ 福澤 10/2=休"), false),
-            HardCauseText.Block("希望・固定が両立しない", listOf("希望: 福澤 10/1=Dﾃ", "手動固定: 金沢 10/1=休", "担当外・拡張希望の禁止: 金沢"), true),
-        ), out)
+            Triple("10/10 の必要人数を満たせない", listOf(
+                "希望: 佐藤 10/10=有", "必要人数: 休 1人 ・ Dﾃ 2人", "別の日の必要人数: 10/9 Dﾃ 1人", "禁止の並び: Dﾃ→休", HARD_CAUSE_CROSS_DAY_NOTE), true),
+            Triple("佐藤さんの希望・固定が両立しない", listOf("希望: 佐藤 10/1=Dﾃ ・ 佐藤 10/2=休"), false),
+            Triple("希望・固定が両立しない", listOf("希望: 佐藤 10/1=Dﾃ", "手動固定: 山田 10/1=休", "担当外・拡張希望の禁止: 山田"), true),
+        ), out.map { Triple(it.title, it.lines, it.minimal) })
+        // 1 件ずつが元の原因を持つ＝札のどの 1 件からも直す所を決められる（順は種類ごと、種類の中は元の順）。
+        assertEquals(cores.map { c -> c.causes.toSet() }, out.map { b -> b.groups.flatMap { g -> g.items.map { it.cause } }.toSet() })
+        assertEquals(listOf("休 1人" to cores[0].causes[3], "Dﾃ 2人" to cores[0].causes[4]), out[0].groups[1].items.map { it.text to it.cause })
     }
 
     @Test fun headlineDayTieGoesToTheLaterDay() {

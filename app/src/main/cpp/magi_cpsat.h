@@ -914,9 +914,9 @@ inline Result solve(const MagiProblem& p, const std::vector<int>& hint, const Op
 
 // 上限 0 の日を守るせいで残る必須違反を、その日に置いて減らす（3.727.158、Kotlin DayCapHardRelief の続き）。
 //   日の上限 0 のセルも選択肢に入れ（拡張希望の禁止・希望固定・手動固定は守り、回数固定 lo==hi は入力より目標から離さない）、
-//   ①必須の件数を最小 ②その件数で「上限 0 の日に置く数」を最小 ③その 2 つを守って入力から変えるセルの数を最小 ④その 2 つを守って
-//   重み付きを最小、の順に解く。①が inputHard を下回らなければ何も返さない（board が空）。①〜③は必須を持つ族（c3・セル・人員）だけの
-//   モデル＝短時間で最適まで解ける。③は④の出発点を入力の近く（＝研磨済みの重み）に置くため（①の解は重みを見ていない）。
+//   ①必須の件数を最小 ②その件数で「上限 0 の日に置く数」を最小 ③その 2 つを守って入力から変えるセルの数を最小、の順に解く。
+//   ①が inputHard を下回らなければ何も返さない（board が空）。必須を持つ族（c3・セル・人員）だけのモデル＝短時間で最適まで解ける。
+//   ほかの族は見ない＝呼び出し側が [polishBoard] で磨き直す（③は、その出発点を入力＝磨いた盤面の近くに置くため）。
 //   どの段も、前の段までの必須・置いた数を増やさない（時間切れで途中の解を受けても後戻りしない）。採否は呼び出し側（チェッカー）が決める。
 struct ReliefResult {
     std::vector<int> board;          // 必須が減った盤面（減らなければ空）
@@ -933,13 +933,13 @@ inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& i
     auto stopped = [&] { return base.stop != nullptr && base.stop->load(); };
     Options opt = base; opt.allowDayCap = true; opt.capBase = input; opt.keepInputValues = true; opt.hardCap = -1;
     opt.onSolution = nullptr; opt.onBound = nullptr; opt.onHard = nullptr;
-    Options hardOnly = opt; hardOnly.families = 16u | 32u | 256u;
+    opt.families = 16u | 32u | 256u;
     bool noFewer = false;   // 最適まで解いても、必須が減らなかった
     // 1 段ぶんを解く。shape は付け足す制約と最小にする式。解が無ければ OPTIMAL・FEASIBLE 以外を返す（res は変えない）。
-    auto run = [&](const Options& o, const std::vector<int>& hint, double seconds, bool complete, const std::function<void(Model&)>& shape) {
+    auto run = [&](const std::vector<int>& hint, double seconds, const std::function<void(Model&)>& shape) {
         if (seconds < 0.2 || stopped()) return sat::CpSolverStatus::UNKNOWN;
         Model m(p, hw);
-        m.build(hint, o);
+        m.build(hint, opt);
         // 回数固定（lo==hi）は入力より目標から離さない（Kotlin exactPinRegression で弾かれないため。組の解き直しと同じ縛り）。
         for (int i = 0; i < p.S; i++) for (int k = 0; k < p.K; k++) {
             const int lo = p.rangeLo[(size_t)i * p.K + k];
@@ -952,12 +952,10 @@ inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& i
         }
         shape(m);
         sat::Model env;
-        env.Add(sat::NewSatParameters(params(o, seconds)));
+        env.Add(sat::NewSatParameters(params(opt, seconds)));
         std::atomic<bool> phaseStop{false};
-        const auto relay = linkStop(env, phaseStop, o);
-        auto proto = m.cp().Build();
-        if (complete && m.fullyHinted()) completeHint(proto, o, std::min(1.0, std::max(0.05, seconds * 0.1)));
-        const auto r = sat::SolveCpModel(proto, &env);
+        const auto relay = linkStop(env, phaseStop, opt);
+        const auto r = sat::SolveCpModel(m.cp().Build(), &env);
         if (r.status() != sat::OPTIMAL && r.status() != sat::FEASIBLE) return r.status();
         const long long h = sat::SolutionIntegerValue(r, m.hardCount());
         if (h >= inputHard || (res.hard >= 0 && h > res.hard)) { noFewer = r.status() == sat::OPTIMAL; return sat::CpSolverStatus::UNKNOWN; }
@@ -965,17 +963,15 @@ inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& i
         res.capPlaced = sat::SolutionIntegerValue(r, m.capPlaced()); res.moved = sat::SolutionIntegerValue(r, m.moved());
         return r.status();
     };
-    const auto s1 = run(hardOnly, input, std::min(base.maxSeconds * 0.3, 6.0), false, [](Model& m) { m.cp().Minimize(m.hardCount()); });
+    const auto s1 = run(input, std::min(base.maxSeconds * 0.3, 6.0), [](Model& m) { m.cp().Minimize(m.hardCount()); });
     res.hardProven = s1 == sat::OPTIMAL || noFewer;
     if (res.board.empty()) { res.wallSeconds = elapsed(); return res; }
     // 前の段までに届いた必須・置いた数を上限にする（②③が必須をさらに減らしたら、その件数が次の段の上限）。
     auto keep = [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), res.hard); m.cp().AddLessOrEqual(m.capPlaced(), res.capPlaced); };
-    res.capProven = run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,
+    res.capProven = run(std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0),
         [&](Model& m) { keep(m); m.cp().Minimize(m.capPlaced()); }) == sat::OPTIMAL;
-    run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,
+    run(std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0),
         [&](Model& m) { keep(m); m.cp().AddLessOrEqual(m.moved(), res.moved); m.cp().Minimize(m.moved()); });
-    run(opt, std::vector<int>(res.board), base.maxSeconds - elapsed(), true,
-        [&](Model& m) { keep(m); m.cp().Minimize(m.objective()); });
     res.wallSeconds = elapsed();
     return res;
 }
@@ -1069,6 +1065,38 @@ template <class Rng> inline int pickWeighted(const std::vector<long long>& w, Rn
     return (int)w.size() - 1;
 }
 
+// 自由にするマスの組の鍵（同じ部分を最適と証明したあと解き直さないため）。
+inline unsigned long long regionKey(const std::vector<int>& force) {
+    unsigned long long h = 1469598103934665603ULL;
+    for (size_t c = 0; c < force.size(); c++) if (force[c] < 0) { h ^= (unsigned long long)c + 1; h *= 1099511628211ULL; }
+    return h;
+}
+
+// 固定した回数（下限＝上限）の目標からの外れ量 |回数 − 目標|。固定していなければ -1。
+inline int pinOff(const MagiProblem& p, const std::vector<int>& b, int i, int k) {
+    const int lo = p.rangeLo[(size_t)i * p.K + k], hi = p.rangeHi[(size_t)i * p.K + k];
+    if (lo == INT32_MIN || hi == INT32_MAX || lo != hi) return -1;
+    int n = 0; for (int j = 0; j < p.T; j++) if (b[(size_t)i * p.T + j] == k) n++;
+    return std::abs(n - lo);
+}
+
+// 固定した回数を、いまの外れ量の幅に縛る回数の窓（S*K、-1 は縛らない。Kotlin の exactPinRegression と同じ守り）。
+inline void pinWindow(const MagiProblem& p, const std::vector<int>& b, std::vector<int>& mn, std::vector<int>& mx) {
+    mn.assign((size_t)p.S * p.K, -1); mx.assign((size_t)p.S * p.K, -1);
+    for (int i = 0; i < p.S; i++) for (int k = 0; k < p.K; k++) {
+        const int d = pinOff(p, b, i, k);
+        if (d < 0) continue;
+        const int lo = p.rangeLo[(size_t)i * p.K + k];
+        mn[(size_t)i * p.K + k] = std::max(0, lo - d); mx[(size_t)i * p.K + k] = lo + d;
+    }
+}
+
+// b が、固定した回数のどれも ref より目標から遠ざけていないか。
+inline bool pinsKept(const MagiProblem& p, const std::vector<int>& ref, const std::vector<int>& b) {
+    for (int i = 0; i < p.S; i++) for (int k = 0; k < p.K; k++) if (pinOff(p, b, i, k) > pinOff(p, ref, i, k)) return false;
+    return true;
+}
+
 // 自由にするマスを決める（force＝固定する値、自由なマスは -1）。無作為 3 種＋狙う 2 種を順に回す。
 //   0 日の窓×職員（多い職場は 14 人まで）／1 職員 2〜3 人×全日（wide＝4〜5 人）／2 職員 4〜5 人×日の窓
 //   3 T1 の量が多い職員＋同じグループの 1〜2 人×全日／4 fair の偏りが大きいグループ×日の窓
@@ -1152,11 +1180,6 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
     std::vector<int> countMin, countMax;   // 開始の盤面から決める（採った盤面はどれもこの窓の中＝途中の最良を出発点にしても解がある）
     if (io.keepRangeOut) countWindowKeepingRange(p, start, countMin, countMax);
     std::unordered_set<unsigned long long> proven;
-    auto regionKey = [](const std::vector<int>& force) {
-        unsigned long long h = 1469598103934665603ULL;
-        for (size_t c = 0; c < force.size(); c++) if (force[c] < 0) { h ^= (unsigned long long)c + 1; h *= 1099511628211ULL; }
-        return h;
-    };
     auto stopped = [&] { return (io.stop && io.stop->load()) || elapsed() >= io.maxSeconds; };
     auto work = [&](int t) {
         std::mt19937_64 rng((unsigned long long)io.randomSeed * 1000003ULL + (unsigned long long)t * 7919ULL + 1ULL);
@@ -1214,19 +1237,17 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
     return res;
 }
 
-// 組の貪欲な解き直し（2026-11-28）: 職員の行の違反量（rowLoad）の和が大きい K 人の組から順に、組の行×全日だけを自由にして解き、
-//   良くなったらすぐ採って並べ直す。最適と証明した組は盤面が変わるまで飛ばす。全部の組が最適なら持ち時間の前でも終わる。
-//   部分 1 つの上限は io.subSeconds、CP-SAT のワーカーは io.threads（tools/native/cpsat_cohort_greedy.cpp と同じ手順）。
-inline ImproveResult cohortGreedy(const MagiProblem& p, const std::vector<int>& start, const ImproveOptions& io, int K, const HardW& hw = HardW()) {
+// 最終盤面の解き直し（docs/cpsat_formal.md「最終盤面の解き直し」）: 部分を 1 つずつ io.threads のワーカーで解き、エンジンの採点で良くなったときだけ採る。
+//   組＝職員の行の違反量（rowLoad）の和が大きい K 人の組×全日。大きい順に、いまの最良で 1 回ずつ解く（採ったら並べ直して先頭から）。
+//   窓＝improve と同じ 5 種（職員数人×数日・偏りの大きいグループなど、pickRegion）。使った時間が全体の windowPct % に届くまでと、組が尽きたあとに解く。
+//   組が尽き、窓も最適と証明済みのものしか引けなくなったら、持ち時間の前でも終わる。下限＝上限で固定した回数は目標から遠ざけない。
+inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& start, const ImproveOptions& io, int K, int windowPct, const HardW& hw = HardW()) {
     using namespace improve_detail;
     ImproveResult res;
     const auto t0 = std::chrono::steady_clock::now();
     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
     const int S = p.S, T = p.T;
     if (start.size() != (size_t)S * T || K < 1 || K > S) return res;
-    std::vector<int> cur = start;
-    Score curScore = scoreOf(p, hw, cur);
-    res.startWeighted = curScore.w;
     std::vector<std::vector<int>> all;
     {
         std::vector<int> idx((size_t)K);
@@ -1240,62 +1261,72 @@ inline ImproveResult cohortGreedy(const MagiProblem& p, const std::vector<int>& 
             for (int q = pos + 1; q < K; q++) idx[(size_t)q] = idx[(size_t)(q - 1)] + 1;
         }
     }
-    auto stopped = [&] { return (io.stop && io.stop->load()) || elapsed() >= io.maxSeconds; };
-    std::vector<char> proven(all.size(), 0);
-    bool any = true;
-    while (any && !stopped()) {
-        any = false;
-        std::vector<long long> load((size_t)S);
-        for (int i = 0; i < S; i++) load[(size_t)i] = rowLoad(p, cur, i);
-        std::vector<std::pair<long long, size_t>> order;
-        for (size_t c = 0; c < all.size(); c++) { long long sum = 0; for (int i : all[c]) sum += load[(size_t)i]; order.push_back({-sum, c}); }
-        std::stable_sort(order.begin(), order.end());
-        for (const auto& oc : order) {
-            const size_t c = oc.second;
-            const double left = io.maxSeconds - elapsed();
-            if (stopped() || left <= 0.05) break;
-            if (proven[c]) continue;
-            Options o;
-            o.workers = std::max(1, io.threads); o.randomSeed = io.randomSeed; o.stop = io.stop;
-            o.maxSeconds = std::min(io.subSeconds, left);
-            o.force = cur;
-            for (int s : all[c]) for (int j = 0; j < T; j++) o.force[(size_t)s * T + j] = -1;
-            Model m(p, hw);
-            m.build(cur, o);
-            m.cp().AddLessOrEqual(m.hardCount(), curScore.hard);
-            // 下限＝上限で固定した回数は目標から遠ざけない（Kotlin の exactPinRegression と同じ守り）
-            for (int s : all[c]) for (int k = 0; k < p.K; k++) {
-                const int lo = p.rangeLo[(size_t)s * p.K + k], hi = p.rangeHi[(size_t)s * p.K + k];
-                if (lo == INT32_MIN || hi == INT32_MAX || lo != hi) continue;
-                int n = 0; for (int j = 0; j < T; j++) if (cur[(size_t)s * T + j] == k) n++;
-                const int d = std::abs(n - lo);
-                m.cp().AddGreaterOrEqual(m.countOf(s, k), lo - d);
-                m.cp().AddLessOrEqual(m.countOf(s, k), lo + d);
-            }
-            m.cp().Minimize(m.objective());
-            auto proto = m.cp().Build();
-            completeHint(proto, o, std::min(1.0, o.maxSeconds));
-            sat::Model env;
-            env.Add(sat::NewSatParameters(params(o, o.maxSeconds)));
-            std::atomic<bool> phaseStop{false};
-            const auto relay = linkStop(env, phaseStop, o);
-            const auto r = sat::SolveCpModel(proto, &env);
-            res.iters++;
-            if (r.status() == sat::OPTIMAL) res.optimal++;
-            if (r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE) {
-                auto nb = m.boardFrom(r);
-                const Score ns = scoreOf(p, hw, nb);
-                if (better(ns, curScore)) {
-                    cur = std::move(nb); curScore = ns; res.accepted++; any = true;
-                    std::fill(proven.begin(), proven.end(), 0);
-                    if (io.onBest) io.onBest(cur, curScore.hard, curScore.w);
-                    break;
-                }
-            }
-            if (r.status() == sat::OPTIMAL) proven[c] = 1;
+    std::vector<int> best = start;
+    Score bestScore = scoreOf(p, hw, start);
+    res.startWeighted = bestScore.w;
+    std::vector<size_t> order(all.size());
+    size_t next = 0;                                 // 次に解く組（order の位置）
+    std::unordered_set<unsigned long long> provenWindow;
+    auto restart = [&] {
+        next = 0; provenWindow.clear();
+        std::vector<long long> load((size_t)S), sum(all.size(), 0);
+        for (int i = 0; i < S; i++) load[(size_t)i] = rowLoad(p, best, i);
+        for (size_t c = 0; c < all.size(); c++) { order[c] = c; for (int i : all[c]) sum[c] += load[(size_t)i]; }
+        std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return sum[a] > sum[b]; });
+    };
+    restart();
+    std::mt19937_64 rng((unsigned long long)io.randomSeed * 1000003ULL + 1ULL);
+    double spent[2] = {0, 0};                        // 組・窓に使った秒
+    int kind = 0, skipRun = 0;                       // skipRun: 証明済みの窓を続けて引いた回数。200 で「窓は尽きた」とみなす
+    while (!(io.stop && io.stop->load()) && elapsed() < io.maxSeconds) {
+        const bool groupLeft = next < order.size(), windowLeft = skipRun < 200;
+        if (!groupLeft && !windowLeft) break;
+        const bool window = windowLeft && (!groupLeft || spent[1] * (100 - windowPct) < spent[0] * windowPct);
+        const double begin = elapsed();
+        Options o;
+        o.workers = std::max(1, io.threads); o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = window;
+        unsigned long long key = 0;
+        if (window) {
+            o.force = pickRegion(p, best, kind, rng, io.wideCohort);
+            kind = (kind + 1) % 5;
+            key = regionKey(o.force);
+            if (provenWindow.count(key)) { res.skipped++; skipRun++; continue; }
+        } else {
+            o.force = best;
+            for (int s : all[order[next++]]) for (int j = 0; j < T; j++) o.force[(size_t)s * T + j] = -1;
         }
+        skipRun = 0;
+        pinWindow(p, best, o.countMin, o.countMax);
+        Model m(p, hw);
+        m.build(best, o);
+        m.cp().AddLessOrEqual(m.hardCount(), bestScore.hard);
+        m.cp().Minimize(m.objective());
+        auto proto = m.cp().Build();
+        const double left = io.maxSeconds - elapsed();
+        if (left <= 0.05) break;
+        completeHint(proto, o, std::min(1.0, left));
+        sat::Model env;
+        env.Add(sat::NewSatParameters(params(o, std::min(io.subSeconds, std::max(0.05, io.maxSeconds - elapsed())))));
+        std::atomic<bool> phaseStop{false};
+        const auto relay = linkStop(env, phaseStop, o);
+        const auto r = sat::SolveCpModel(proto, &env);
+        spent[window] += elapsed() - begin;
+        res.iters++;
+        const bool optimal = r.status() == sat::OPTIMAL;
+        if (optimal) res.optimal++;
+        if (optimal || r.status() == sat::FEASIBLE) {
+            auto nb = m.boardFrom(r);
+            const Score ns = scoreOf(p, hw, nb);
+            if (better(ns, bestScore) && pinsKept(p, start, nb)) {
+                best = std::move(nb); bestScore = ns; res.accepted++;
+                restart();
+                if (io.onBest) io.onBest(best, bestScore.hard, bestScore.w);
+                continue;
+            }
+        }
+        if (window && optimal) provenWindow.insert(key);
     }
-    res.board = cur; res.hard = curScore.hard; res.weighted = curScore.w;
+    res.board = best; res.hard = bestScore.hard; res.weighted = bestScore.w;
     res.wallSeconds = elapsed();
     return res;
 }

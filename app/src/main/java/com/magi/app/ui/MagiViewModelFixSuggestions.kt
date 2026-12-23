@@ -64,7 +64,8 @@ fun MagiViewModel.findFixSuggestions(focusStaff: Int? = null, focusShift: Int? =
                     val entry = entryMoves(st, snap, target, restShiftIndex(st))
                     val found = rankForTarget(search(focusStaff, 40), snap.map { it.toList() }, target).take(8)
                     classifyTiers(st, snap, target, entry, found, cv0::needCellLimits).copy(key = focusKey).also { tiers = it }.items.map { it.sug }
-                } else search(focusStaff, 8)
+                } else if (focusStaff != null && day != null) cellFixesFirst(st, snap, search(focusStaff, 40), focusStaff, day)
+                else search(focusStaff, 8)
             }
             if (seq != fixSeq) return@launch   // 後続の探索が始まっている＝古い結果で上書きしない
             // 盤面を差し替えるジョブの最中は書き戻さず探し直しもしない（完了後の盤面で探し直す）。

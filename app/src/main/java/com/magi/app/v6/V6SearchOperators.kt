@@ -706,3 +706,16 @@ internal fun exactPinRegression(p: Problem, before: Array<IntArray>, after: Arra
     for (i in 0 until p.S) for (k in 0 until p.K) if (exactPinDrifted(p, before, after, i, k)) return true
     return false
 }
+
+/** [exactPinRegression] と同じ判定を、手を 1 つ当てるたびに動いた人の行だけで行う（盤面 [base] と比べる）。 */
+internal class PinGuard(private val p: Problem, base: Array<IntArray>) {
+    private val pins = Array(p.S) { i ->
+        (0 until p.K).filter { k -> p.rangeLo[i][k] == p.rangeHi[i][k] && p.rangeLo[i][k] != Int.MIN_VALUE && p.rangeHi[i][k] != Int.MAX_VALUE }.toIntArray()
+    }
+    private val room = Array(p.S) { i -> IntArray(pins[i].size) { x -> off(i, x, base[i].count { it == pins[i][x] }) } }
+    private fun off(i: Int, x: Int, n: Int) = kotlin.math.abs(n - p.rangeLo[i][pins[i][x]])
+    fun holds(i: Int, eval: DeltaEvaluator): Boolean {
+        for (x in pins[i].indices) if (off(i, x, eval.countForStaff(i, pins[i][x])) > room[i][x]) return false
+        return true
+    }
+}

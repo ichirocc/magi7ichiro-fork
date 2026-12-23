@@ -2053,9 +2053,9 @@ internal fun FixSearchPanel(
     val pinned = remember(requested) { requested.staff?.let { ui.staffIds.getOrNull(it) } to requested.exceptStaff?.let { ui.staffIds.getOrNull(it) } }
     val focus = resolveFixFocus(requested, pinned.first, pinned.second, ui.staffIds)
         ?: run { Text(FIX_STAFF_GONE_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant); return }
-    // 日は「他の人で補う」・人員の印・日別の職員に絞った探索で渡す（セルのシートは勤務が無い＝日は理由の読み取りにだけ使う）。
+    // 日は「他の人で補う」・人員の印・日別の職員に絞った探索で使う。セルのシート（勤務が無い）では、そのセルの問題が消える案を先に並べるのに使う。
     // [3.716.0] 開いたとき・盤面が変わったときの探索は自動（auto＝記録は「案を探す（自動）」、ためらいの回数と続けて 0 件に入れない）。もう一度探すは手の操作。
-    val findAs = { auto: Boolean -> onEvent(MagiEvent.Session.FindFixSuggestions(focus.staff, focus.shift, focus.key, focus.exceptStaff, focus.day.takeIf { focus.exceptStaff != null || focus.staff == null || focus.shift != null }, allDays = focus.allDays, quick = compact, auto = auto)) }
+    val findAs = { auto: Boolean -> onEvent(MagiEvent.Session.FindFixSuggestions(focus.staff, focus.shift, focus.key, focus.exceptStaff, focus.day, allDays = focus.allDays, quick = compact, auto = auto)) }
     val find = { findAs(false) }
     // 計算・チェックが終わった時点（running→false）と、盤面・希望・設定が変わったときに探し直す。
     LaunchedEffect(focus.key, ui.running, ui.schedule, ui.wishes, ui.editRev) { if (!ui.running) findAs(true) }

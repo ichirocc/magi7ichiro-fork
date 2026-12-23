@@ -14,7 +14,7 @@
 
 ## 2. 最初に理解すること
 
-**一行定義**: 停滞脱出とは、五層で「改善が止まった後に手を変えるか、探索をやめるか」を決める仕組みである。DEFAULT では構造床と c3n 局所壁の両方で短い停止閾値を使い、後者は根拠が弱いという既知の歪みがある（§5.7）。3.642.0 から壁の証拠は生存盤面と最良の報告の同じ参照で結び、停滞の記録は一度だけ書く。3.643.0 は壁を証明相当と経験的に分ける段階化を既定 OFF で持つ（§5.8）。層 B は止めずに再配属だけを行う。
+**一行定義**: 停滞脱出とは、五層で「改善が止まった後に手を変えるか、探索をやめるか」を決める仕組みである。DEFAULT で短い停止閾値を使うのは、構造床か希望衝突の床に届いたとき、または併走の CP-SAT が必須の最少を証明し最良がその件数に届いたときだけ（c3n 局所壁での短縮は 3.673.0 で既定 OFF、3.724.0 で撤去、§5.3）。停滞の記録は一度だけ書く（3.642.0）。c3n 局所壁の証明相当・経験的の区別は、画面と記録の言い方に使う（§5.8）。層 B は止めずに再配属だけを行う。
 
 停滞脱出は単一のアルゴリズムではない。観測対象と寿命が違う 5 つの層が、入れ子で動く。
 
@@ -44,7 +44,7 @@
 | hardFloor | 構造的 covU 床。有資格者を全員就けても埋まらない席数。実行中は不変。`V6SanityPort.structuralHardFloor` |
 | nonCovUHard | groupViol + pref + c3n + c3w + extWish。`WatchdogBest.bestNonCovUHard` |
 | normalStall / shortStall | 解ける HARD が残る局面の長い閾値／頭打ち局面の短い閾値。`V6FinalPort.normalStallMs`／`watchdogBudget(...).stallHardMs` |
-| c3nWallProven | 現最良の各 c3n run が局所手で動かないという診断。**大域不能の証明ではない**。`V6PortAnalyzer.diagnoseForbiddenRuns`（`allBlocked`）、証拠の選択は `V6FinalPort.C3nWallProof` |
+| c3nWallProven | 現最良の各 c3n run が局所手で動かないという診断。**大域不能の証明ではない**。`V6PortAnalyzer.diagnoseForbiddenRuns`（`allBlocked`）。停止の判定には使わない（3.673.0 で既定 OFF、3.724.0 で撤去。`effectiveStallMs` へは常に false を渡す） |
 | stagnationFired | 層 A 発火のラッチ。**改善で降りる**（永続ではない）。`WatchdogBest.stagnationFired`、`observe` が降ろす |
 | shouldStop / stopIsFinal | 締切・キャンセル・停滞（非単調）／締切・キャンセルだけ（単調）。`handleOptimize` のローカル |
 | liveBest | 探索が公開する生存盤面とその報告。`V6NativeOptimizer.publishLiveBest`（CAS）、`LiveBestSnapshot(report, board)` |
@@ -83,7 +83,7 @@ weightedScore は実際には整数値（`MirrorKeys.weights` は全て整数、
 | `V6SanityPort.structuralHardFloor` | 有資格者を全員就けても埋まらない席＝構造上避けられない covU の下限。最適化中に不変 | 他 HARD・SOFT の最適性 |
 | `V6PortAnalyzer.diagnoseForbiddenRuns`（`allBlocked`） | 現在盤面の各 run で、単セル変更・玉突き・隣接日調整の不成立。診断文が「複数日にまたがる 2 人の入れ替えは試していない」と明記 | 全勤務表空間での不能 |
 | HF63 | focus した族に概算投入量を積んでも履歴最小を更新できない | 構造的不可能性、未追跡族の状態 |
-| `V6PortAnalyzer.c3nWallRefutedByOneMove`（3.643.0、`c3nWallDeepCheck` ON のとき） | `FixSuggester` の 1 手（上限 2 s）に必須を厳密に減らす手が無い | 不能の証明ではない。局所手の全滅より強い証拠 |
+| `V6PortAnalyzer.confirmForbiddenWalls`（3.727.172、つくった勤務表を画面へ出した後。盤面と設定が同じ間は 1 回だけ。下書きと手で直した盤面では行わない） | 塞がった並びの職員ごとに「変更案を探す」と同じ探索（1 人 3 秒・合計 8 秒まで。多段の玉突きの段は 1.5 秒まで）をかけ、この並びの日のどれかを禁止の並びから外し、必須も減らす手が無い | 不能の証明ではない。局所手の全滅より強い証拠。時間切れの並びは「探した」と言わない |
 | 一定時間無改善 | 観測期間に改善がなかった | 将来も改善しないこと |
 
 識別子 `c3nWallProven` は残っているが、意味は「限定した手の壁判定」。希望固定だけで説明できる個別ケース（`wishConflictC3wCount`）と一般の `allBlocked` を一括して数学的証明と呼ばない。
@@ -119,7 +119,7 @@ fraction     = PolishGate.normalStallFraction（既定 0.9、有限かつ 0 < f 
 | 60 s（旧式） | 52 s | 10 s | 46.8 s（フォールバック） | 15 s | 2 s | 8 s |
 
 20 s／15 s の下限があるため、予算が短いと閾値が探索区間内に届かないことがある。現行（3.659.0〜）は探索区間＝予算なので、20 s 予算は区間 20 s に対し通常 20 s・短い閾値 15 s＝通常の停滞発火は起きず、短い閾値も開始から 15 s 以内に最後の改善があったときだけ届く。**旧式（〜3.658.0）**の例「20 s 予算→探索区間 12 s」（後処理の取り分を予算の中から取っていた）は現行には当てはまらない。「フォールバックすれば必ず発火し得る」とは読まない。
-既定の 60 s でも、通常の閾値 54 s は「最後の改善が開始から 6 s 以内」のときしか締切前に届かない＝通常の停滞では実質ほぼ締切まで探す（早めに切り替わるのは床・壁の短い閾値 15 s の分岐）。同じ全体時間で早めに研磨へ切り替える案（通常閾値の割合 0.9→0.5）は 3.666.0 で 16 対を測って未決（§11 の表）。
+既定の 60 s でも、通常の閾値 54 s は「最後の改善が開始から 6 s 以内」のときしか締切前に届かない＝通常の停滞では実質ほぼ締切まで探す（早めに切り替わるのは床の短い閾値 15 s の分岐）。同じ全体時間で早めに研磨へ切り替える案（通常閾値の割合 0.9→0.5）は 3.666.0 で 16 対を測って未決（§11 の表）。
 仕上げ 10 s＋玉突き 10 s は締切 `hardDeadline` に足す 1 本の共通の枠で、後処理・玉突きそれぞれに 10 s が残る保証ではない（前の段が使えば後ろの段の残りは減る。玉突きの上限 `ejectionChainMaxMillis` は 10 s、深い探索は残り時間の半分まで）。停滞のあとは研磨する（後処理を走らせる）が、例外として `wishFloorMode == E0B`（既定 OFF）で希望衝突の床に届いて止まったときだけ後処理の研磨を省く。`StallEscapeSpecTest` がこの表を固定する。
 
 ### 5.2 改善報告で更新する状態
@@ -145,24 +145,18 @@ effStall       = (basePlateau ∨ c3nWallPlateau) ? shortStall : normalStall
 ```
 
 - `hardFloor` は §4 の構造的 covU 床（1 回だけ算出）。「非 covU HARD = 0」を併せるのは、群外の過配置が covU を床より見かけ上へこませても、解ける groupViol が残る間は長い閾値で粘るため。
-- `wishC3wProven` は `wishConflictFloorMode ≠ OFF` または `PolishGate.floorCountsUpperZero`（3.709.0 から既定 ON）のとき数える（`wishOn`、`V6FinalPort`）。両方 OFF のときだけ 0。数えるときは希望衝突由来の c3w 件数なので、`nonCovUAllC3n` は文字通り「c3n 以外が全部 0」ではない。
-- `c3nWallProven` の診断（約 20 ms）は、内訳条件を満たし無改善が `shortStall` を超えた後に遅延実行する。3.642.0 から `C3nWallProof` が次の規則で証拠を選ぶ（既定）。
-  - 生存盤面（`V6NativeOptimizer.liveBestSnapshot`）の報告が最良の報告 `wd.bestReport` と**同じ参照**のときだけ、その盤面を診断する（`C3nWallProof.bound`）。値が同じだけの別の報告は使わない。
-    生存盤面は `publishLiveBest` が出すが、呼出は `ownsStatics(runSlot())`（スロット無しの直接呼出か、そのスロットが最新の run。`handleOptimize` 経由では常にスロットがある）のときだけ＝古い run が残す盤面は証拠にならない。
-  - 診断は盤面の内容で鍵をとる（`BoardKeyedFlag`）。結果は必ずその盤面のものになる。
-  - 診断の前後で生存盤面・最良の報告・版のいずれかが変わったら、その判定は使わない。
-  - 対応が取れない間は、同じ最良版で対応が取れていた判定だけを持ち越す（段の境界で `optimize()` が生存盤面を空にしても失わない）。版が変われば持ち越さない。
-  - 既知の限界: 同じ報告参照は同じ盤面とみなせるが、値の一致では別盤面を区別できない。対応が取れない時間は壁の短縮を使わないので、停止は遅れる側（fail-closed）に倒れる。その代償は §11 の測定で判断する。
-  - 測定の基準腕 `PolishGate.c3nWallLegacy=true` は HEAD（版ごとに一度、生存盤面を一致の検査なしに診断）。
-  - 3.643.0（`PolishGate.c3nWallDeepCheck`、既定 false）: 壁を証明相当（全 run の全セルが希望固定、`ForbiddenRunDiagnosis.allBlockedCertified`）と経験的（探索手の全滅）に分け、経験的な壁は `c3nWallRefutedByOneMove` が手を見つけないときだけ `c3nWallProven` とする。OFF では従来どおり `allBlocked` だけで判定する。反証は壁でない方向にしか働かない。C# の `FixSuggester.Suggest` には `ejectionChain` が無いので ON のときの反証は C# の方が弱い（既定 OFF では同値。`windows/README.md` 2026-10-08 の記録）。
-- `c3nWallPlateau` は限定した手の壁判定（§4）で**閾値を短縮する**（300 s 予算で 270 s → 37.5 s）だけで、即停止ではない。動機は実機ログ「c3n=1 のまま 150 s 無改善でも 270 s 閾値で発火不能」（3.281.0）。早期終了全体の品質差は 3.341.1 で非有意（§11）。多セル交換で崩せる c3n を短縮で取り逃がす可能性は残る。3.641.0 で測った（§11、sample_v6×5 seed）: 120 s では損失なし、60 s では短縮なしが 1.6% 良い（時間 1.75 倍）、300 s では 0.7% 良い（時間 2.35 倍、非有意）。測定スイッチは `PolishGate.c3nWallShortStall`。
-- `wishReached` = `floor > 0 ∧ hard == floor ∧ hardAllWishOrigin(...)`。`wishOn`＝`wishConflictFloorMode ≠ OFF ∨ floorCountsUpperZero` のとき短縮判定へ配線する（`floorCountsUpperZero` は 3.709.0 から既定 ON＝`wishConflictFloorMode` が OFF でも上限0込みの床への到達で短い閾値へ移る。E0A 相当）。両方 OFF なら配線しない。ON の副作用（解ける HARD を残したまま短縮）は「残る HARD が全て希望由来」を条件に含めることで防ぐ設計。実機 A/B は HARD=床の盤面待ち。
+- `wishC3wProven` は、希望どうしの衝突で証明された c3w の件数（`V6SanityPort.wishConflictC3wCount`、常に数える）。この件数までの c3w は許すので、`nonCovUAllC3n` は文字通り「c3n 以外が全部 0」ではない。
+- `c3nWallProven` には常に false を渡す＝下の `c3nWallPlateau` は式に残っているだけで成立しない。禁止の並びの壁で停止を早める動きは 3.673.0 で既定 OFF、3.724.0 で撤去した
+  （証拠の盤面を選ぶ仕組みと基準腕 `c3nWallLegacy` も同時に撤去。残存分析に残っていた `C3nWallProof`・`BoardKeyedFlag` は 3.727.172 で撤去。中身は `docs/history/3.4xx.md` の 3.642.0・3.643.0）。
+  - 壁の証明相当（全 run の全セルが希望か手の固定、`ForbiddenRunDiagnosis.allBlockedCertified`）と経験的（探索手の全滅）の区別は、画面と記録の言い方だけに効く。経験的な壁は、勤務表を出した後に `confirmForbiddenWalls` が崩す手を探し、あれば「崩せる」側へ移す（3.727.172。旧: 既定 OFF の試験スイッチ `c3nWallDeepCheck`、3.643.0）。
+- `c3nWallPlateau` は、限定した手の壁判定（§4）で閾値を短くする項だった（300 s 予算で 270 s → 37.5 s。動機は実機ログ「c3n=1 のまま 150 s 無改善でも 270 s 閾値で発火不能」3.281.0）。外した理由は §11 の測定: 60 s では 24 対中 18 対で短縮なしのほうが良く、120 s・300 s でも短縮が良いとは言えなかった。
+- `wishReached` = `floor > 0 ∧ hard == floor ∧ hardAllWishOrigin(...)`（床は上限 0 込み）。常に短縮判定へ配線する（旧 `floorCountsUpperZero` は常時になって撤去。`wishConflictFloorMode` は E0B＝早く終えた回の後処理も省くかどうかだけを決める）。副作用（解ける HARD を残したまま短縮）は「残る HARD が全て希望由来」を条件に含めることで防ぐ設計。実機 A/B は HARD=床の盤面待ち。見張りはこの引数に、併走の CP-SAT が必須の最少を証明し最良がその件数の場合（`floorShortStall ∧ cpsatHardFloorReached`）も合わせて渡す。
 - 「実現不能希望の件数」を床にした旧版は、pref から対称除外される分が HARD に寄与せず解ける HARD を早々に諦めていた＝構造的 covU へ是正済み。
 
 ### 5.4 発火式と境界
 
 ```
-stalled = now − lastBestImproveMs
+stalled = now − max(lastBestImproveMs, cpsatImprovedAt)   # cpsatImprovedAt＝併走の CP-SAT が自分の前の解より良くした時刻
 fired   = now − S > minRun
         ∧ stalled > effStall
         ∧ (now − lastPhaseChangeMs > phaseGrace ∨ stalled > effStall × STALL_OVERRIDE_FACTOR(2))
@@ -199,14 +193,13 @@ canExtra = ¬stopRequested ∧ ¬stagnationFired ∧ post.report.total > 0 ∧ �
 
 `structuralHardResidual` は `extraRefineRequirePostHardDrop`（`handleOptimize` 引数、既定 false）が true のときだけ評価する追加ゲート。走らなかったときは `ExtraRefine` 行に理由を残す。希望床 E0B は専用条件で研磨を省き `minimalPost` を使う。
 
-残存分析（`residualLog`）の「証明済みの壁」は、最終盤面の内容で鍵をとった診断（約 20 ms、`C3nWallProof.diagnoseBoard`。探索中と同じ `BoardKeyedFlag` を共有するので、最後に診断した生存盤面と同じ内容ならその判定を返す）で、探索中の時点の判定とは別の根拠（3.642.0）。
+残存分析（`residualLog`）の c3n の壁は、最終盤面を `V6PortAnalyzer.diagnoseForbiddenRuns` で診断して決める（約 20 ms）。全部の並びが希望か手の固定だけでできていれば「証明済みの壁」、そうでなく全部が動かせなければ「試した手では崩せない」（3.727.172、旧: どちらも「証明済みの壁」）。
 
-終わり方の要約（3.643.0、`V6FinalPort.StopSummary`、`ActionResult.stop`）: 早期終了の有無（`stagnationFired`）・種別 `StopKind`・使用秒・予算秒・探索終了時の無改善秒（Watchdog 行と同じ `tChain1 − lastImpAtSearchEnd`）・残る必須件数。種別の条件と順序は Watchdog 行の「実効閾値の種別」と同じ（Watchdog 行の複合ラベル「plateau+希望衝突の床」は PLATEAU_FLOOR に畳む）: 発火なし、または発火しても探索が締切の 1 秒前まで走った（離脱の確認窓のあいだに締切が来た＝時間は節約されていない、3.727.129）→ DEADLINE（3.727.171 から、併走の CP-SAT がギャップ 1% 以下を示して探索を締切の 1 秒より前に終えた回＝`cpsatGapHit` も早期終了に数え、種別は HARD_FLOOR_PROVEN。条件に「必須が証明済みの最少と同じ件数」が入っている）、最終段の救済（`DayCapHardRelief`、上限 0 の日に置いて必須を減らす）が当たった回 → 必須の最少が証明済み（`cpsatHardFloorReached`）なら HARD_FLOOR_PROVEN、でなければ NORMAL_STALL（3.727.168。床と壁は上限 0 の日に置かない前提＝残った必須の説明にならない。証明した件数は `StopSummary.provenHard`、残りがそれより少なければ画面は「上限 0 の日に置かない範囲では必須違反 N 件が最少」と言う。3.727.170 から: 救済が回数固定を優先して必須を残した回は `StopSummary.pinHold` に「どの固定を何回にできれば必須がいくつまで減るか」を入れ、画面は種別の文より先にそれを言う。上限 0 の日があるデータの証明は「その日に置かない範囲」のもの＝`StopSummary.capDays`・`BoundSummary.capDays` で文に範囲を添える）、`bestHard ≤ hardFloor ∧ nonCovUHard == 0` → PLATEAU_FLOOR、`wishOn ∧ wishReachedEnd` → WISH_FLOOR、併走の CP-SAT が必須の最少を証明し最良がその件数（`cpsatHardFloorReached`）→ HARD_FLOOR_PROVEN（3.727.128。希望・必要人数・担当で消せない必須を「改善が無かった」と書かない）、`stagnationWall ∧ nonCovUAllC3n` → 最終盤面の `diagnoseForbiddenRuns(...).allBlockedCertified` で C3N_WALL_CERTIFIED か C3N_WALL_EMPIRICAL（`c3nWallDeepCheck` と無関係に常に分ける。壁で止まったときだけ診断する）、それ以外 → NORMAL_STALL。種別を決めるのは `V6FinalPort.stopKindOf`（順序は `StopExplanationTest` が見張る）。ログ `StopSummary` に同じ値を 1 行出す。画面は `ui/StopExplanation.kt`（Windows は `StopExplanation.cs`）が一文と次の一手に変換してホームの結果カードに出す。採否・探索・停止には配線しない＝出力（盤面）不変。
+終わり方の要約（3.643.0、`V6FinalPort.StopSummary`、`ActionResult.stop`）: 早期終了の有無（`stagnationFired`）・種別 `StopKind`・使用秒・予算秒・探索終了時の無改善秒（Watchdog 行と同じ `tChain1 − lastImpAtSearchEnd`）・残る必須件数。種別の条件と順序は Watchdog 行の「実効閾値の種別」と同じ（Watchdog 行の複合ラベル「plateau+希望衝突の床」は PLATEAU_FLOOR に畳む）: 発火なし、または発火しても探索が締切の 1 秒前まで走った（離脱の確認窓のあいだに締切が来た＝時間は節約されていない、3.727.129）→ DEADLINE（3.727.171 から、併走の CP-SAT がギャップ 1% 以下を示して探索を締切の 1 秒より前に終えた回＝`cpsatGapHit` も早期終了に数え、種別は HARD_FLOOR_PROVEN。条件に「必須が証明済みの最少と同じ件数」が入っている）、最終段の救済（`DayCapHardRelief`、上限 0 の日に置いて必須を減らす）が当たった回 → 必須の最少が証明済み（`cpsatHardFloorReached`）なら HARD_FLOOR_PROVEN、でなければ NORMAL_STALL（3.727.168。床と壁は上限 0 の日に置かない前提＝残った必須の説明にならない。証明した件数は `StopSummary.provenHard`、残りがそれより少なければ画面は「上限 0 の日に置かない範囲では必須違反 N 件が最少」と言う。3.727.170 から: 救済が回数固定を優先して必須を残した回は `StopSummary.pinHold` に「どの固定を何回にできれば必須がいくつまで減るか」を入れ、画面は種別の文より先にそれを言う。上限 0 の日があるデータの証明は「その日に置かない範囲」のもの＝`StopSummary.capDays`・`BoundSummary.capDays` で文に範囲を添える）、`bestHard ≤ hardFloor ∧ nonCovUHard == 0` → PLATEAU_FLOOR、`wishReachedEnd` → WISH_FLOOR、併走の CP-SAT が必須の最少を証明し最良がその件数（`cpsatHardFloorReached`）→ HARD_FLOOR_PROVEN（3.727.128。希望・必要人数・担当で消せない必須を「改善が無かった」と書かない）、`stagnationWall ∧ nonCovUAllC3n` → 最終盤面の `diagnoseForbiddenRuns(...).allBlockedCertified` で C3N_WALL_CERTIFIED か C3N_WALL_EMPIRICAL（壁で止まったときだけ診断する）、それ以外 → NORMAL_STALL。種別を決めるのは `V6FinalPort.stopKindOf`（順序は `StopExplanationTest` が見張る）。ログ `StopSummary` に同じ値を 1 行出す。画面は `ui/StopExplanation.kt`（Windows は `StopExplanation.cs`）が一文と次の一手に変換してホームの結果カードに出す。採否・探索・停止には配線しない＝出力（盤面）不変。
 
 ### 5.7 DEFAULT の既知のギャップ（欠陥ではなく仕様の歪み）
 
-- 構造床（強い根拠）と c3n 局所壁（弱い根拠。§4）が同じ `shortStall` を使う。
-- 診断の開始（`stalled > shortStall`）と発火の閾値が同じ目盛りなので、壁認定の後の追加探索はほぼ 0 になりうる。
+- ~~構造床（強い根拠）と c3n 局所壁（弱い根拠。§4）が同じ `shortStall` を使う。~~ ~~壁認定の後の追加探索はほぼ 0 になりうる。~~ → c3n 局所壁での短縮を 3.724.0 で撤去して解消。
 - 停止範囲は探索全体なので、未消化の層 B ロールもまとめて終わる。
 - 3.641.0・3.642.0・3.643.0 の測定（§11）では、この歪みによる害は検出されていない。測定の精度（同一 seed の揺れ SD 約 100）が腕の差を飲み込むことも分かった。
 
@@ -215,7 +208,7 @@ canExtra = ¬stopRequested ∧ ¬stagnationFired ∧ post.report.total > 0 ∧ �
 | 提案 | 状態 | 内容 |
 |---|---|---|
 | A: 追加待機 M | 未実装 | `c3nWallPlateau ∧ c3nWallProven ∧ B ≥ B_min` のとき `effStall = shortStall + M`（例 B_min=120 000 ms、M∈{15 000, 30 000, …}、8 000 ≤ M ≤ normalStall − shortStall）。未診断・診断 false・小予算は normalStall のまま。両端は測定済み: M=0 が DEFAULT、M=normalStall−shortStall が `c3nWallShortStall=false`（§11 の c3n 行: 60 s −1.6%・時間 1.75 倍、120 s 差なし・2.6 倍、300 s −0.7%・2.35 倍、いずれも非有意）。言える効果は「壁の成立後、最大およそ M ms の追加の無改善待機が入りうる」まで |
-| B: 根拠の段階化 | 実装済み・既定 OFF（`PolishGate.c3nWallDeepCheck`、3.643.0） | `wall = allBlocked ∧ (allBlockedCertified ∨ ¬c3nWallRefutedByOneMove(board, 2000 ms))`。証明相当の壁（全セル希望固定）は従来どおり短縮。経験的な壁は 1 手探索（`FixSuggester`、`Probe.C3N_WALL_DEEP_MS`）でも必須を減らす手が無いときだけ短縮。反証は壁でない方向にしか働かない。同じ盤面の診断は一度だけ（`BoardKeyedFlag` が直列化）。観測は `Watchdog` 行の「1手探索の反証 N 回／確認 M 回」。測定はベンチの腕 `deep`。sample_v6 の残る必須は希望衝突由来（証明相当）なので、このフィクスチャでは A/A になる＝経験的な壁が出るフィクスチャで測る。探索（2026-10-09、`tools/loop/WallFixtureProbe.kt`、§11）: 実データ 4 件と合成 174 盤面で、壁条件（covU が構造床・残りは c3n だけ）に乗る壁は希望固定の証明相当だけ＝経験的で反証できる壁のフィクスチャは無い。計測は、画面の説明が C3N_WALL_EMPIRICAL を出した実機の盤面を待つ。言える効果は「1 手で崩せる壁を壁と呼ばなくなる」まで |
+| B: 根拠の段階化 | 判定と表示へ組み込み済み（3.727.172、`V6PortAnalyzer.confirmForbiddenWalls`）。停止の判定には使わない | 停止の短縮そのものが 3.724.0 で無くなったので、証拠の強さは画面と記録の言い方だけに効く: 証明相当の壁＝「希望か手の固定を変えないかぎり崩せません」、経験的な壁＝「試した手では崩せませんでした」、崩す手が見つかった並び＝「崩せる」。壁条件に乗る経験的な壁の盤面は、実データ 4 件・合成 174 盤面には無かった（2026-10-09、`tools/loop/WallFixtureProbe.kt`、§11） |
 | C: 適応閾値 | 実装済み・既定 OFF・**計測で否決**（`PolishGate.adaptiveStall`、3.643.0。腕は再計測用に残す） | `adaptive = clamp(max(直近 ADAPTIVE_STALL_WINDOW=8 個の改善間隔) × ADAPTIVE_STALL_FACTOR=3, shortStall, normalStall)`（間隔が ADAPTIVE_STALL_MIN_GAPS=3 個未満なら無し）、`effStall = min(effStall_DEFAULT, adaptive)`（`V6FinalPort.adaptiveStallMs`・`effectiveStallMs(adaptiveMs)`）。間隔は `WatchdogBest.observe` が改善と改善の間だけ記録する（開始から最初の改善までは含めない）。縮めるのは通常分岐だけ＝床・壁の短い閾値より短くはならず、発火式の三条件（§5.4）はそのまま。動機: 通常閾値は予算の 9/10（300 s で 270 s）で実質発火しない（§5.7）。危険: 序盤の密な改善のあと大域ロールが遅い改善を出す局面を切る＝短縮方向にしか働かないので、測定で負ければ入れない。観測は `Watchdog` 行の「通常=長…s→適応…s」と「・適応閾値=…（改善間隔 N 個・最大 X s×3）」。測定（2026-10-09、blocked_covu・120 s・5 seed×2 rep、§11）: 適応は 15〜21 s の閾値で 40〜61 s に止まり（時間 −71 s）、weighted は +412 悪化（95% 区間 [−744, −74]＝決定・既定が良い）、必須は同じ 4。序盤の密な改善間隔が後半の遅い改善を切る＝動機のギャップは埋まるが品質を落とす。既定 OFF のまま否決。再提案は係数・窓・予算を変えて測ってから |
 
 出荷条件（両方）: §13 の 4 の作法で測り、事前に決めた基準を満たすこと。引き分け・負けは DEFAULT 維持で §11 に 1 行。
@@ -306,10 +299,10 @@ HF63 は SOFT の推定値を持ち得るが、**SOFT を恒久回避へ入れ�
 1. 回避されておらず件数が正の HARD を、`groupViol, covU, pref, c3n, c3w, extWish` の**順序**で選ぶ（HARD 間の最大件数ではない）。HARD は 1 件でも必須なので件数比較に意味が無く、旧・件数最大では c3n=1 が c1=118 等の SOFT に埋もれて RSI が一度も HARD を狙わなかった（3.74.0）。順序は RSI 内の修復経路（`rsiGenerateHypothesis`: groupViol/pref は hf67、covU は `destroyRepairDay`×6＋covU 連鎖（E11）、c3n/c3w/extWish は `destroyRepairViolations`）に沿う。extWish は学習しない（手動固定のセルで解けなくても回避に入らない）ので、c3n/c3w の重点を奪わないよう HARD の末尾に置く（3.653.0）。
 2. 残る HARD が無ければ apt／covO の周期枠: apt は `rotationRound % 3 == 1`、covO は `== 2`、最終ラウンドは両方が候補。`round ≥ 0`（通常の呼出し。負の round は周期枠を使わない呼出し）で、回避されず件数が正であること。
 3. 両方が候補なら件数の少ない方、同数なら covO。
-4. それ以外は順序表 `groupViol,covU,pref,c3n,c3w,extWish,low,high,c41,c41s,c2,covO,c42,c42s,apt,weekly,fair,c1,c3,c3m,c3mn` から、回避されない正の最大件数（同数は先のキー）。件数 0 の族は選ばない（E8）。
+4. それ以外は順序表 `groupViol,covU,pref,c3n,c3w,extWish,low,high,c41,c41s,c2,covO,c42,c42s,apt,weekly,fair,c1,c3,c3m,c3mn` から、回避されない正の最大件数（同数は先のキー）。件数 0 の族は選ばない（E8）。件数に直す順番の重みを掛けて比べる案は 3.727.172 で測り、良くならなかったので採らなかった（`docs/algorithm_portfolio.md`「狙う族を「件数 × 直す順番の重み」で選ぶ案も測って採らない」）。
 5. weekly が選ばれても apt が正で回避外なら apt に置換。候補なしは `total`。
 
-`rotationRound` は既定で `runRsi` の round。`rsiFocusRotationPersist=true`（既定 false）のときだけ HF63 側カウンタで呼出しをまたぐ。
+`rotationRound` は `runRsi` の round（呼出しごとに 0 から。呼出しをまたいで続ける `rsiFocusRotationPersist` は有意差なしで 3.724.0 に撤去）。
 
 ### 7.4 ラウンド後の処理
 
@@ -363,7 +356,7 @@ E10 の停滞早期終了（best が枠の 1/5（下限 3 s）無改善で早期
 
 ## 10. 既定 OFF・実験機構（`80d664d` と 3.642.0・3.643.0 の既定）
 
-> 2026-12-23 に main（3.727.170）のコードと照合: `adaptiveStall`・`c3nWallShortStall`・`c3nWallLegacy`・`ejectionUseLeftover`・`ejectionPipelineRounds`・`floorCountsUpperZero`・`hardDeltaPrefilter`・`lateOpStopPropagation`・`postChainRollbackCountsZero`・`prePostDescent`・`stallPolishInjection` は撤去済み＝切り替えとしては無い（入ったものは常時、退けたものはコードごと削除。経緯は `docs/history/INDEX.md` の P2d-②〜④・3.724.0）。この節と §5.8・§11 の「既定 OFF 温存」は当時の記録。
+> 2026-12-23 にコードと照合: `cpsatResolve`・`rogsController`・`c3nWallDeepCheck`（3.727.172 で既存の機能に組み込んで外した）・`adaptiveStall`・`c3nWallShortStall`・`c3nWallLegacy`・`rsiFocusRotationPersist`・`ejectionUseLeftover`・`ejectionPipelineRounds`・`floorCountsUpperZero`・`hardDeltaPrefilter`・`lateOpStopPropagation`・`postChainRollbackCountsZero`・`prePostDescent`・`stallPolishInjection` は撤去済み＝切り替えとしては無い（入ったものは常時、退けたものはコードごと削除。経緯は `docs/history/INDEX.md` の P2d-②〜④・3.724.0）。この節と §5.8・§11 の「既定 OFF 温存」は当時の記録。
 
 | 機構 | 既定 | 本体と分けて読む点 |
 |---|---|---|
@@ -380,7 +373,6 @@ E10 の停滞早期終了（best が枠の 1/5（下限 3 s）無改善で早期
 | `PolishGate.c3nWallShortStall` | **false**（3.673.0〜。設定画面のスイッチ「禁止の並びだけ残ったら早めに切り上げる」） | true で c3n 壁による短縮をかける（3.641.0 の測定スイッチ、3.673.0 で既定を反転） |
 | `PolishGate.c3nWallLegacy` | false（UI なし） | true で HEAD の c3n 壁判定（版ごと固定・生存盤面の診断・一致の検査なし）。測定の基準腕（3.642.0、§5.3） |
 | `PolishGate.lateOpStopPropagation` | true（UI なし） | false で後期演算の試行ごとの停止確認を切る（入口の確認は残るので HEAD とは完全に一致しない）。測定の切り分け（3.642.0、§5.5） |
-| `PolishGate.c3nWallDeepCheck` | false（UI なし） | true で経験的な c3n 壁を 1 手探索（上限 2 s）で反証し、手が無いときだけ短縮に使う。ベンチの腕 `deep`（3.643.0、§5.3） |
 | `PolishGate.adaptiveStall` | false（UI なし・計測で否決） | true で通常分岐の停滞閾値を直近の改善間隔の最大×3（[短, 通常] に挟む）まで縮める。ベンチの腕 `adaptive`（3.643.0、§5.8 C・§11） |
 
 撤去済みで現行仕様ではないもの: 残差ベース 4 段脱出 `adaptiveEscapeControl`／`StagnationEscapeController`（3.409.21 単体 A/B 中立）、ロール内並列 SA `portfolioRoleParallelSa`（同）、採用 0 の巡で LNS・VCR を 2 倍にする `stallEscalation`（3.511.1 全件無変化、2026-09-25 撤去）。
@@ -405,7 +397,7 @@ E10 の停滞早期終了（best が枠の 1/5（下限 3 s）無改善で早期
 | 停滞の通常閾値の割合を 0.5 に（T1、3.666.0 で測定） | 既定 0.9 を維持＝**未決**（割合は HF77 の対象。再提案は 136 対規模で測ってから） | 同じ 2 件 × seed 1〜8・60 s（`handleoptimize_earlystall05_60_2026-10-13.csv`＋`_seeds5-8_`、腕 `earlystall`、`MAGI_HO_FRACTION=0.5`）: 16 対で weighted 差（0.9−0.5）の平均 +59、95% 区間 [−126, +210]、0.9 が悪い 11／良い 5（p=0.21）、必須は全対で同じ、時間差 +6 s。最初の 8 対は +125 [−39, +290] だったが、追加の 8 対で −1007 の外れ（blocked seed 6）が出て縮んだ。区間を 0 から外すには約 136 対＝今は入れない |
 | 余った時間を玉突きの深い探索へ（3.667.0 で測定） | **否決**＝既定 OFF 温存（`PolishGate.ejectionUseLeftover`、腕 `leftover`） | 利用者「60秒で悪化するので、その分を後半処理で取り返します」（2026-10-14）。深い探索の上限を 10 s から「締切までの残り」へ広げる。sample_v6・blocked_covu × seed 1〜8・60 s（`handleoptimize_leftover_60_2026-10-14.csv`）: 16 対で weighted 差（OFF−ON）の平均 −115、95% 区間 [−282, +26]、勝ち負け 8／8、必須は全対で同じ、時間差 −2 s。ON でも実時間はほぼ変わらない（sample 約 31〜34 s で終わる）＝深い探索は起点の候補が尽きて止まり、余った時間を使い切れない。60 s の約 1% の損失（V1）はこの手では埋まらない |
 | 60 秒で c3n 壁の短縮をやめる（3.668.0〜3.673.0 で測定） | **採用＝既定 OFF（3.673.0）**（`PolishGate.c3nWallShortStall`、腕 `c3nwall`。設定画面のスイッチ「禁止の並びだけ残ったら早めに切り上げる」で ON に戻せる） | 3.673.0 の追加測定: sample の seed 9〜24 と実データ 2 件（sept2026・oct2026）× seed 9〜16。実データ 2 件は両腕の時間が同じ（c3n 壁に当たらない＝切り替えが効かない）で差は雑音（sept −43.6・oct +15.8）。sample は 3 回の測定を合わせて 24 対で平均 +95.7、中央 +65.5、18 勝 6 敗、符号検定 p=0.023、95% 区間 [+40.6, +153.8]＝**決定（既定が悪い）**、必須は全対で同じ、時間は約 43 s 長い（35 s → 79 s、予算 60 s＋後処理の枠を使い切る）。最後の 8 対だけでも 8 勝 0 敗・+160.9・[+99.4, +224.8]。60 s の約 1% の損失（V1）のうち sample で約 0.85% を取り返す。以下は 3.668.0 時点の 16 対の記録: | 同じ 60 s の損失を取り返す 2 案目。sample_v6・blocked_covu × seed 1〜8・60 s（`handleoptimize_c3nwall_60_2026-10-14.csv`）: 16 対で weighted 差（既定−候補）の平均 −79、中央 +1.5、95% 区間 [−263, +66]、勝ち負け 8／8、必須は全対で同じ。効くのは sample だけ（既定 31〜43 s で終了 → 候補は 78〜80 s を使い切る）で、8 対中 5 勝・平均 +57（約 0.5%）。blocked_covu は両腕とも 79 s で切り替えが効かないのに対ごとに −1054〜+281 揺れる＝実時間の雑音の大きさ。負けた対の族別（重み換算）: sample は c1 −200・c3m −48、blocked_covu（雑音）は c1 −1600・c3mn −540・low −120。区間を 0 から外すには約 74 対が要る＝実データ 4 件の probe か対を増やして再測定 |
-| 根拠の段階化（`c3nWallDeepCheck`） | 既定 OFF 温存（計測不能） | sample_v6 の壁は証明相当＝A/A。合成 174 盤面（4 s×126・30 s×48）でも壁条件に乗る経験的な壁は 0 件、反証できた盤面は covU が床より多い未収束だけ（2026-10-09、`wall_probe_*_2026-10-09.csv`） |
+| 根拠の段階化（旧 `c3nWallDeepCheck`） | 停止には使わず、判定と表示へ組み込み（3.727.172） | sample_v6 の壁は証明相当＝A/A。合成 174 盤面（4 s×126・30 s×48）でも壁条件に乗る経験的な壁は 0 件、反証できた盤面は covU が床より多い未収束だけ（2026-10-09、`wall_probe_*_2026-10-09.csv`） |
 | 測定用の仮想時計（`EngineClock` を評価回数で進める決定的ベンチ） | 入れない（2026-10-09 ユーザー決定「再現性はここまで」） | workers>1 の時間予算探索は壁時計に依存して非決定。揺れは反復と対数で扱う（§13 の 4）。停止理由の再現は `StopSummary` のログで確認する |
 | 停滞時の後処理差し込み | 既定 OFF 温存 | 240 s／300 s（PORTFOLIO は 211 s 以上でしか選ばれない）: 採用 32/43 回だが最終 8 勝 7 敗・重み +1291・HARD 退行 0（2026-10-07） |
 | 残差ベース 4 段脱出／ロール内並列 SA | 撤去 | 単体 A/B 各 15 ペア（3 データセット、1 プロセス=1 実行）で中立（3.409.21） |
@@ -418,7 +410,7 @@ E10 の停滞早期終了（best が枠の 1/5（下限 3 s）無改善で早期
 
 | 行 | 層 | 読めること |
 |---|---|---|
-| `Watchdog` | A | 実効閾値の種別（通常=長／plateau=短／c3n壁=短／希望衝突の床=短）・停滞秒・発火の有無・未発火の理由・進捗報告ぶんの反復数（真の総量の 49〜59%、桁の区別にだけ使う）・c3n 壁の確認回数と、生存盤面の更新のうち最良の報告と対応しなかった回数（3.642.0）・`adaptiveStall` ON なら適応閾値と改善間隔（§5.8 C） |
+| `Watchdog` | A | 実効閾値の種別（通常=長／plateau=短／希望衝突の床=短／CP-SAT の必須の最少=短）・停滞秒・発火の有無・未発火の理由・進捗報告ぶんの反復数（真の総量の 49〜59%、桁の区別にだけ使う） |
 | `AdaptivePortfolio` | B | 再配属回数・合計 iter |
 | `RunMAGI_RSI` | C | 改善したラウンドと最終ラウンド、末尾「戦略変更」1 行に focus の遷移、N4 の早期終了 |
 | `HF80`（`PostPolish` 行）／`ExtraRefine` | B（RSI_PLUS の Phase 4）・softPolish／追加精製 | 停滞早期終了の有無、走らなかった理由。チェーンの `HF80`（`SO applied=` 行）は E で、採用の有無とサイクル数だけ |
@@ -460,9 +452,9 @@ E10 の停滞早期終了（best が枠の 1/5（下限 3 s）無改善で早期
 | K6 | 提案を測定なしで DEFAULT にしない | 運用（§13 の 4） |
 | K7 | 否決表と同型を測定なしで復活させない | 運用（§11） |
 | K8 | Kotlin／C# は同日同期。文書は同コミット | 運用（§1） |
-| K9 | 壁の証拠は生存盤面の報告が最良の報告と同じ参照のときだけ使う。値の一致では使わない | `StallEscapeSpecTest`（`c3nWallBindsOnlyToTheSameReportObject`、`c3nWallProofUsesOnlyTheLiveBoardThatIsTheBestReport`、`c3nWallProofCarriesItsVerdictAcrossAStageBoundaryOnly`、`c3nWallProofRefusesAVerdictWhenTheLiveBoardChangesDuringDiagnosis`、`c3nWallLegacyArmDiagnosesTheLiveBoardOncePerVersion`、`c3nWallProofCountsEachLiveBoardUpdateOnceNotEachPoll`） |
+| K9 | （欠番）壁の証拠を同じ報告参照で結ぶ規則。壁で停止を早める動きごと 3.724.0 で撤去 | — |
 | K10 | 停滞ラッチは改善で降り、確定した記録は一度だけ書く | `StallEscapeSpecTest`（`fireIsRefusedWhenAnImprovementInterleavesBetweenDecisionAndFire`、`repeatedDecisionDoesNotOverwriteALatchedFire`） |
-| K11 | 証明相当の壁は全セル希望固定だけ。1 手探索の反証は必須が減る手があるときだけ真 | `V6PortAnalyzerTest`（`forbiddenRunCertificateIsOnlyTheAllWishPinnedRun`、`oneMoveRefutationFindsAMoveOnlyWhereHardCanDrop`） |
+| K11 | 「変えないかぎり崩せない」と言うのは、並びの全セルが希望か手の固定のときだけ。ほかの塞がった並びは「試した手では崩せない」と言い、その並びの日のどれかが禁止の並びから外れて必須も減る手が見つかれば「崩せる」側へ移す（別の禁止の並びに替わるだけの手と、同じ人のほかの並びを消すだけの手は数えない＝勤務表でそのマスを押したときの変更案と同じ物差し） | `V6PortAnalyzerTest`（`forbiddenRunCertificateIsOnlyTheAllWishPinnedRun`、`confirmForbiddenWalls…` の 5 本）・`ForbiddenWallTextTest` |
 
 C# は `MagiEngine.Tests/V6/StallEscapeSpecTest.cs`・`V6FinalPortWatchdogTest.cs`・`V6PortAnalyzerForbiddenTest.cs` が同じ内容を固定する。
 
@@ -470,10 +462,9 @@ C# は `MagiEngine.Tests/V6/StallEscapeSpecTest.cs`・`V6FinalPortWatchdogTest.c
 
 DEFAULT
 
-- [ ] `effectiveStallMs` が basePlateau／c3nWallPlateau で short、それ以外は normal。`c3nWallShortStall=false` で壁の短縮だけが外れる
+- [ ] `effectiveStallMs` が basePlateau（と希望衝突の床・CP-SAT が証明した必須の最少）で short、それ以外は normal。c3n の壁では短くしない
 - [ ] 発火式が minRun・stalled・phaseGrace／×2 の三条件、すべて厳密不等号（§5.4）
 - [ ] 発火は判定時の `bestVersion` と一致するときだけ `progressLock` 内で確定し、記録は一度だけ（§5.2・§5.4）
-- [ ] 壁の証拠は同じ報告参照のときだけ。診断は盤面の内容で鍵。前後で変われば使わない。同じ版だけ持ち越す（§5.3）
 - [ ] c3n 診断が局所手だけであることの明記（§4）
 - [ ] 層 B: slot 0 非再配属、距離 ≤ `DUPLICATE_DISTANCE_CELLS`(2)、`stagnantEpochs ≥ 1`、強度は `min(reassignments/2, 3)` 加算（§6.2）
 - [ ] 層 B: 改善は自己エリート同士の `betterReport`（§6.2）
@@ -488,7 +479,6 @@ DEFAULT
 
 PROPOSAL（フラグ ON のときだけ）
 
-- [ ] B: `c3nWallDeepCheck` ON で証明相当の壁は短縮、経験的な壁は反証が無いときだけ短縮。OFF で DEFAULT と一致
 - [ ] A: `c3nWall ∧ proven ∧ B ≥ B_min` で short + M。未診断／false／小予算は normal。base は short のまま。OFF で DEFAULT とビット一致
 - [ ] C: `adaptiveStall` ON で通常分岐だけ `min(normal, clamp(max(間隔)×3, short, normal))`。間隔 3 個未満は無効。床・壁の短縮はそのまま。OFF で DEFAULT と一致（`adaptiveMs = null`）
 
@@ -501,5 +491,5 @@ PROPOSAL（フラグ ON のときだけ）
 ## 14. 根拠ファイル（`80d664d` と 3.642.0・3.643.0 の差分）
 
 `app/src/main/java/com/magi/app/v6/`: `V6FinalPort.kt`・`V6NativeOptimizer.kt`・`AdaptiveHypothesisEpochPolicy.kt`・`MirrorCore.kt`・`Hf63Infeasibility.kt`・`HypothesisPlanning.kt`・`RsiFocusSelection.kt`・`V6PortAnalyzer.kt`・`V6SanityPort.kt`・`SaOptimizer.kt`・`V6HotfixPasses.kt`・`C1JointLnsPolish.kt`・`StallPolishInjection.kt`・`V6LateOperators.kt`・`EliteIntegrationPolish.kt`・`AdaptiveEliteArchive.kt`・`RoleDiversityHelpers.kt`、`app/src/main/java/com/magi/app/ui/StopExplanation.kt`、`app/src/main/cpp/magi_native.cpp`。
-テスト: `app/src/test/java/com/magi/app/v6/` の `V6FinalPortTest.kt`・`WishConflictFloorTest.kt`・`HypothesisEpochPolicyTest.kt`・`Hf63InfeasibilityTest.kt`・`StallPolishInjectionTest.kt`・`StallEscapeSpecTest.kt`・`V6LateOperatorsTest.kt`・`EliteIntegrationQuantitativeTest.kt`・`V6PortAnalyzerTest.kt`・`ZeroCapExclusionTest.kt`、`app/src/test/java/com/magi/app/ui/StopExplanationTest.kt`。
+テスト: `app/src/test/java/com/magi/app/v6/` の `V6FinalPortTest.kt`・`WishConflictFloorTest.kt`・`HypothesisEpochPolicyTest.kt`・`Hf63InfeasibilityTest.kt`・`StallPolishInjectionTest.kt`・`StallEscapeSpecTest.kt`・`V6LateOperatorsTest.kt`・`EliteIntegrationQuantitativeTest.kt`・`V6PortAnalyzerTest.kt`・`ZeroCapExclusionTest.kt`、`app/src/test/java/com/magi/app/ui/StopExplanationTest.kt`。（`StallPolishInjection.kt` とそのテスト、`EliteIntegrationQuantitativeTest.kt` は、その後の撤去で今は無い。）
 資料: `docs/algorithm_portfolio.md`（採否の台帳）・`docs/history/topics.md`「停滞脱出の改善」・`docs/history/INDEX.md`・`docs/lessons.md` #39/#42。

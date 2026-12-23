@@ -287,7 +287,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     val onEditEvent: (MagiEvent) -> Unit = { e -> if (e is MagiEvent.Condition || e is MagiEvent.Structure) condEdited = true; onEvent(e) }
     LaunchedEffect(ui.running) { if (ui.running) condEdited = false }
     // 代行役（AX）: 作成の直後に必須違反が残っていれば、勤務の変更だけを自動で当てる（条件と未見の盤面かは VM が判定）。
-    LaunchedEffect(ui.running, ui.engineRan, ui.bestHard, ui.checkRev) { vm.maybeRunAgent() }
+    LaunchedEffect(ui.running, ui.engineRan, ui.bestHard, ui.checkRev, ui.agentCue) { vm.maybeRunAgent() }
     // 制約エディタが描くのに要るものを Root で 1 度だけ組み立てる（画面から vm への問い合わせを無くす）。
     val constraintsView = remember(ui) { constraintsViewOf(vm.state) }
     val ws1View = remember(ui) { vm.ws1() }
@@ -1061,7 +1061,11 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         onFixWish = { s, d -> openEditLandingFrom(EditLanding(0, null, wishStaff = s, day = d), EditReturn("問題の一覧", EditReturn.ANALYSIS)) },
                         onFixNeed = { k, d -> openEditLandingFrom(EditLanding(0, null, needShift = k, day = d), EditReturn("問題の一覧", EditReturn.ANALYSIS)) },
                     )
-                    HardCauseCard(ui)
+                    HardCauseCard(ui) { c, to, title ->
+                        // 条件を変えると札は消えるので、戻り先は札の名でなくタブの名で言う。
+                        if (to != null) openEditLandingFrom(to, EditReturn("分析", EditReturn.ANALYSIS, problem = title))
+                        else { focusCell = c.staff to c.day; tab = 1; editingCell = c.staff to c.day; sheetMode = 0 }
+                    }
                     OversightCard(guideView)
                     AnalysisStage(3, STAGE_HOW, STAGE_HOW_LEAD)
                     AiGuideCard(guideView, enabled = !ui.running, ask = { vm.aiGuide(it) }, go = { a ->

@@ -176,6 +176,7 @@ class OptimizationWorker(
         // 進捗は並列のワーカーのスレッドから同時に届く（V6FinalPort はロックの外で呼ぶ）＝間引きの時刻・所有権の旗の読み書きを直列化する。
         val progressLock = Any()
         val wallStart = System.currentTimeMillis()   // [実機報告「残り時間表示が5分から何度も巡回する」修正]
+        OptimizationRepository.startedAt = wallStart   // 下の holdRunning が画面へ知らせるより先
         // 所有権の確認より後に停止されても、自分の印は finally で必ず下ろせる（C-01）。try の直前＝前景化の停止で取り残さない。
         val runningToken = OptimizationRepository.holdRunning()
         return try {

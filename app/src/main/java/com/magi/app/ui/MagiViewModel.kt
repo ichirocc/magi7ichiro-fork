@@ -612,7 +612,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     //   Snackbar が出続けてしまう。実行中であることは上部バッジと進捗行が示す（状態）。
                     _ui.update { it.copy(
                         bestHard = p.hard.toLong(), bestSoft = p.soft.toLong(),
-                        totalViolations = p.total, elapsedMs = p.elapsedMs,
+                        totalViolations = p.total, elapsedMs = maxOf(it.elapsedMs, p.elapsedMs),   // 後から届いた古い報告で時計を戻さない
                     ) }
                 }
             }
@@ -661,7 +661,9 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             OptimizationRepository.running.collect { bg ->
                 if (bg) {
                     sawBgRunning = true
-                    _ui.update { it.copy(running = true, bgRunning = true) }
+                    val from = OptimizationRepository.startedAt
+                    _ui.update { it.copy(running = true, bgRunning = true, elapsedMs = System.currentTimeMillis() - from) }
+                    startRunClock(from)
                 } else if (sawBgRunning) {
                     sawBgRunning = false
                     _ui.update { it.copy(bgRunning = false) }
@@ -760,7 +762,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         bgHadResult = _ui.value.hasResult
-        _ui.update { it.copy(messageIsError = false, running = true, keptPrevious = false, hasResult = false, interruptedRun = false, interruptedInfo = null, message = "勤務表をつくり始めました。閉じても大丈夫です（できたら通知します）") }
+        _ui.update { it.copy(messageIsError = false, running = true, elapsedMs = 0, keptPrevious = false, hasResult = false, interruptedRun = false, interruptedInfo = null, message = "勤務表をつくり始めました。閉じても大丈夫です（できたら通知します）") }
+        startRunClock(System.currentTimeMillis())
         writeRunMarker("bg")
         logOp("I", OpLogText.startLine("バックグラウンド最適化 開始 (予算${_ui.value.budgetSec}s, 並列${_ui.value.workers}, 方式${_ui.value.v6Algorithm}, 直す順番=${objectiveMethodLabel(_ui.value.objectiveMethod)})",
             st0.startDate, st0.endDate, st0.dayCount, st0.staffCount, stateKey(st0), boardKey(sched0)))   // [3.694.0] 前景の開始行と同じ項目
@@ -834,6 +837,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun applyBgResult(r: OptimizationRepository.BgResult) {
         try { applyBgResultGuarded(r) } finally { bgGuard.end(r.runId) }
+        _ui.update { it.copy(agentCue = it.agentCue + 1) }
     }
 
     /** 反映の直前の再確認に通らなかった結果を捨てる（待つ間に実行・入力・盤面が変わった）。 */
@@ -1531,28 +1535,10 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         logOp("I", "設定変更: 他の案を手がかりに仕上げる → ${if (on) "ON" else "OFF"}")
     }
 
-    fun setCpsatResolve(on: Boolean) {
-        com.magi.app.v6.PolishGate.cpsatResolve = on
-        _ui.update { it.copy(cpsatResolve = on) }
-        logOp("I", "設定変更: 頭打ちのあと一部を解き直す → ${if (on) "ON" else "OFF"}")
-    }
-
-    fun setRogsController(on: Boolean) {
-        com.magi.app.v6.PolishGate.rogsController = on
-        _ui.update { it.copy(rogsController = on) }
-        logOp("I", "設定変更: $ROGS_LABEL → ${if (on) "ON" else "OFF"}")
-    }
-
     fun setFloorShortStall(on: Boolean) {
         com.magi.app.v6.PolishGate.floorShortStall = on
         _ui.update { it.copy(floorShortStall = on) }
         logOp("I", "設定変更: 必須が下限に届いたら早めに終える → ${if (on) "ON" else "OFF"}")
-    }
-
-    fun setC3nWallDeepCheck(on: Boolean) {
-        com.magi.app.v6.PolishGate.c3nWallDeepCheck = on
-        _ui.update { it.copy(c3nWallDeepCheck = on) }
-        logOp("I", "設定変更: 禁止の並びの壁を 1 手探索で確かめる → ${if (on) "ON" else "OFF"}")
     }
 
     fun setNormalStallFraction(fraction: Double) {
@@ -2081,8 +2067,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     //   (100単位/秒)に補正し、閾値5000＝「50秒無改善」で発火させる(class は Web 忠実移植のまま)。
                     //   [監査(6)] callback の elapsed はフェーズ境界で巻き戻るローカル時計＝長いフェーズ後に族が永久に
                     //   フラグ不能になるため、最適化開始からの単調な壁時計(startMs基準)を使う。
-                    //   上限 0 の日の救済の知らせは探索の外＝数えない（後処理と救済の時間まで「改善の無い時間」になり、減らせない制約と出ていた）。
-                    if (rep != null && !phase.startsWith(com.magi.app.v6.DAYCAP_RELIEF_PHASE)) hf63.updateFromBreakdown(rep.breakdown, ((System.currentTimeMillis() - startMs) / 10L).toInt())
+                    //   探索のあとの段（組の解き直し・上限 0 の日の救済）の知らせは数えない（その時間まで「改善の無い時間」になり、減らせない制約と出ていた）。
+                    if (rep != null && !com.magi.app.v6.isAfterSearchPhase(phase)) hf63.updateFromBreakdown(rep.breakdown, ((System.currentTimeMillis() - startMs) / 10L).toInt())
                     // [3.393.0] 壁時計とフェーズ名を前倒しで出す（UI 押し出しの間引き判定と操作ログの
                     //   スロットル判定が同じ値を見るように。旧はログ側だけがここより後で計算していた）。
                     val wallElapsed = System.currentTimeMillis() - runWall0
@@ -2566,7 +2552,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * [ソフト研磨のみ] 現在の勤務表をHARDガード付きで局所研磨し、SOFT違反だけを削る。
      *   「再作成」と違い破壊/多様化を行わないため必須が一時的に増えることはなく、
-     *   keep-best により入力より悪い結果は採用しない（HARD=0 を壊さない）。
+     *   keep-best により入力より悪い結果は採用しない（HARD=0 を壊さない）。作成の最後の段と同じ解き直しを先にかける。
      */
     fun runSoftPolish() {
         val st0 = state ?: return
@@ -2587,9 +2573,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             var terminalLogged = false   // [3.372.0] 終端ログの保証（runV6FullOptimize と同じ理由）
             try {
                 val baseReport = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st0, sched0) }
+                var relinkLine = ""
                 val polished = withContext(Dispatchers.Default) {
-                    V6NativeOptimizer.softPolishOnly(st0, sched0.copy2D(), _ui.value.budgetSec)
+                    V6NativeOptimizer.softPolishOnly(st0, sched0.copy2D(), _ui.value.budgetSec, relink = true, onLine = { relinkLine = it })
                 }
+                if (relinkLine.isNotEmpty()) logOp("I", "ソフト研磨 組の解き直し: $relinkLine")
                 val polishedReport = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st0, polished) }
                 // softPolishOnly は退化防止済みだが、VM側でも入力以上のみ採用（保険）。
                 // [3.289.0/外部レビューHigh] 判定を betterReport（hard→weightedScore→total）へ統一。
@@ -2607,7 +2595,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 // [3.475.0/論理監査] 文言は「採用したか（!worse）」で決める。旧: total の増減だけを見ていたため、
                 //   3.287.0 の keep-best が正しく採用する「重み改善・total 増」の盤面を採用しながら
                 //   「これ以上は整いませんでした／増減なし」と語っていた（盤面は変わっている）。
-                val adopted = !worse
+                val adopted = !worse && !finalSched.contentDeepEquals(sched0)   // 1 マスも変わらない回は「勤務表は変えていません」
                 // [design-review] この関数冒頭の開始メッセージは「自動で整えています…」なのに、完了だけ内部語
                 //   「ソフト研磨」に戻っていた（同じ操作の中で語彙が食い違う＝3.397.0と同型）。
                 //   operator_ux.md §2「最適化する/RunMAGI → 勤務表をつくる/いい感じに整える」に合わせる。
@@ -3156,6 +3144,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 (if (!on) "手動固定を外しました" else if (pinHint.isEmpty()) "手動固定しました（自動では変更しません）" else "手動固定しました。$pinHint"),
                 undoStack.lastOrNull()?.serial ?: 0L)).withWishDisplay(ns) }
         logOp("I", "$label: ${opNm(i)} ${j + 1}日 ${opSy(cur)}")
+        forbiddenDiagAfterPin(ns, sched)
     }
 
     /** [3.697.0] 変更の確認を開いた時刻（0＝開いていない）。「改善手を適用」の末尾の「案を見てから N秒」に使う。 */
@@ -3655,6 +3644,18 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         val v6Logs: List<String>,
         val rawDiagLogs: List<String>,
     )
+
+    /** 画面へ出した後に裏で求めた深い診断の控え。盤面と設定の鍵が同じ間だけ使う（[pushReport]）。 */
+    internal data class DeepDiag(
+        val board: Long,
+        val settings: Long,
+        val walls: ForbiddenRunDiagnosis? = null,
+        val surplus: CoverageDiagnosis? = null,
+    )
+    /** 読み書きは main だけ。 */
+    internal var deepDiag: DeepDiag? = null
+    /** 深い診断は 1 つずつ求める＝設定を続けて直しても、数秒の探索を重ねない。 */
+    internal val deepDiagLock = kotlinx.coroutines.sync.Mutex()
 
     /** 診断の全文を退避する（rawDiagLogs・lastDiagSerial・lastRunDiag* の書き込みは本体だけ）。[runLabel] はエンジン実行の印。 */
     internal fun commitDiag(rawLogs: List<String>, runLabel: String?) {
