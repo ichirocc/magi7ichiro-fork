@@ -438,15 +438,21 @@ object GroupCountEqualizer {
 
     /** 個人の下限・上限からの外れ量が [start] より増えた (職員,シフト) の数。下限・上限の「ある・なし」は採点
      *  （[UnifiedViolationChecker] の low/high）と同じ: 下限は設定あり・0 でない・担当できるシフトだけ、上限は設定ありだけ。
-     *  CP-SAT の側の同じ条件は `magi_cpsat::countWindowKeepingRange`（回数 ∈ [min(lo,n0), max(hi,n0)]）。 */
+     *  CP-SAT の側の同じ条件は `magi_cpsat::countWindowKeepingRange`（回数 ∈ [min(lo,n0), max(hi,n0 + 空きマス数)]）。
+     *  [start] に空きマス（-1）のある人は、組み直しがそのマスを必ず埋めるので、上限の側は空きマスの数だけ広げて見る
+     *  （広げないと、空きマスを埋めただけの盤面を丸ごと捨てる）。空きマスが無ければ「外れ量が増えた」と同じ。 */
     internal fun rangeOutGrown(p: Problem, start: Array<IntArray>, cand: Array<IntArray>): Int {
         val c0 = counts(p, start); val c1 = counts(p, cand)
         var grown = 0
-        for (i in 0 until p.S) for (k in 0 until p.K) {
-            val lo = p.rangeLo[i][k]; val hi = p.rangeHi[i][k]
-            fun out(n: Int) = (if (lo != Int.MIN_VALUE && lo != 0 && p.canDoHas[i][k]) maxOf(0, lo - n) else 0) +
-                (if (hi != Int.MAX_VALUE) maxOf(0, n - hi) else 0)
-            if (out(c1[i][k]) > out(c0[i][k])) grown++
+        for (i in 0 until p.S) {
+            val empty = start[i].count { it !in 0 until p.K }
+            for (k in 0 until p.K) {
+                val lo = p.rangeLo[i][k]; val hi = p.rangeHi[i][k]
+                val n0 = c0[i][k]; val n1 = c1[i][k]
+                val low = lo != Int.MIN_VALUE && lo != 0 && p.canDoHas[i][k] && n1 < minOf(lo, n0)
+                val high = hi != Int.MAX_VALUE && n1 > maxOf(hi, n0 + empty)
+                if (low || high) grown++
+            }
         }
         return grown
     }

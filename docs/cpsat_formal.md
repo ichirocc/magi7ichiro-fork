@@ -132,6 +132,7 @@ JNI `nativeCpsatImproveFixedCounts`、Kotlin `CpsatResolve.run(fixCounts=)`。
 `countWindowKeepingRange` が全ての (職員, シフト) の回数の窓を作り、`Options::countMin`／`countMax` → `Model::addCountWindows` が各部分のモデルへ足す。
 
 - 形: 回数 ∈ [min(lo, n0), max(hi, n0)]＝範囲からの外れ量が開始より増えない（すでに外れている側はそれ以上悪くしない、戻すのは自由）。
+- 空きマス（-1）のある人: 上限の側を max(hi, n0＋その人の空きマス数) に広げる。モデルは空きマスを必ずどれかのシフトで埋めるので、広げないと「置ける全シフトが上限に達している人」でどの部分モデルも無解になる（開始の盤面が窓を満たすのは空きマスが無いときだけ）。採否の番兵 `GroupCountEqualizer.rangeOutGrown` も同じ窓で見る。
 - 下限・上限の「ある・なし」は採点（`Model::addCountsMaybe`＝`UnifiedViolationChecker` の low/high）と同じ: 下限は設定あり・0 でない・担当できるシフトだけ、
   上限は設定ありだけ。無い側は縛らない。等式で固定した (職員, シフト) は等式のまま（窓は等式の値を含む）。
 - 窓は開始の盤面から 1 度だけ決める。開始の盤面は窓の中にあり、採った盤面もどれも窓の中＝途中の最良を出発点にした部分のヒントは実行可能

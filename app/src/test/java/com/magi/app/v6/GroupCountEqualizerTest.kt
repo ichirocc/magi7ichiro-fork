@@ -119,6 +119,13 @@ class GroupCountEqualizerTest {
         // s1（休 14・下限 10）: 13 へ減っても範囲の中。10 を割れば 1 件。範囲の無い s3 はどう変えても 0
         assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, b, with(Triple(1, 0, 1), Triple(3, 0, 0), Triple(3, 1, 1))))
         assertEquals(1, GroupCountEqualizer.rangeOutGrown(p, b, with(*(0..4).map { Triple(1, it, 1) }.toTypedArray())))
+        // 開始に空きマスが 1 つある人（s0 の 0 日目）: 組み直しはそのマスを必ず埋める＝上限の側は 1 回ぶん広げて見る。
+        //   D は 6 回（上限 6）から、空きを D で埋めた 7 回までは数えない。さらに 休→D で 8 回になれば 休の下限割れと合わせて 2 件。
+        val e = with(Triple(0, 0, -1))
+        fun from(vararg set: Triple<Int, Int, Int>) = e.map { it.copyOf() }.toTypedArray().also { c -> for ((i, j, v) in set) c[i][j] = v }
+        assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 1))))
+        assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 2))))
+        assertEquals(2, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 1), Triple(0, 1, 1))))
     }
 
     /** ずれがすでに 0（全員同じ回数）なら探さない＝盤面は変わらない（ブーストでも）。 */
@@ -197,8 +204,10 @@ class GroupCountEqualizerTest {
                     assertTrue("$tag ${j}日目: D の動かない入れ替えが残った", moved.isEmpty() || moved.any { b[it][j] == 1 || r.schedule[it][j] == 1 })
                 }
                 assertEquals(tag, (0 until 6).sumOf { i -> (0 until 14).count { r.schedule[i][it] != b[i][it] } }.let { (it + 1) / 2 }, r.swaps)
-                val again = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = 20_000, seed = n + 1L, boost = boost)
-                assertEquals(tag, r.schedule.map { it.toList() }, again.schedule.map { it.toList() })
+                if (n == 0) {   // 決定性は 1 盤面で足りる（6 盤面ぶん回すとこの 1 本で約 55 秒かかった）
+                    val again = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = 20_000, seed = n + 1L, boost = boost)
+                    assertEquals(tag, r.schedule.map { it.toList() }, again.schedule.map { it.toList() })
+                }
             }
         }
         assertTrue("焼きなましが効く盤面が 1 つも無い", annealed > 0)

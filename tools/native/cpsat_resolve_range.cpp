@@ -3,6 +3,8 @@
 //   組み方は docs/cpsat_formal.md「再実行」の cpsat_bench と同じ。
 //   cpsat_resolve_range <flat> [秒=20] [threads=3] [種の数=3] [優先順位=1] [そろえるシフト（, 区切りの番号。無ければ全部）]
 //   PRE=<秒> を付けると、先に回数を固定しない解き直しをその秒数だけ走らせた盤面を開始にする。
+//   BLANK=<職員の番号> を付けると、その人の月の中日の 1 マスを空きマス（-1）にし、上限を全シフト「今の回数」にする（空きマスを埋めると
+//   必ずどれかの上限を 1 超える入力。窓を空きマスの数だけ広げていないと全ての部分モデルが無解になり、採用が 0 のまま終わる）。
 // 固定する回数は Kotlin GroupCountEqualizer.fixedCounts と同じ（2 人以上のグループ×担当のシフト、空きマスのある人は固定しない）。
 // 出力（種ごと・なし/あり）: 必須・重み付き（fair 込み、エンジンの採点）・下限割れ/上限超過の量・外れ量が増えた (職員,シフト) の数・
 //   固定した回数が守られたか・解いた部分/採った数/最適の数・所要。終了コード: 「あり」で外れ量が増えた・開始より悪い・固定が崩れた → 1。
@@ -38,7 +40,17 @@ int main(int argc, char** argv) {
         const auto r = magi_cpsat::improve(p, board, io, hw);
         if (!r.board.empty()) board = r.board;
     }
+    if (const char* bl = getenv("BLANK")) {
+        const int i = atoi(bl);
+        if (i >= 0 && i < S) {
+            board[(size_t)i * T + T / 2] = -1;
+            const auto c = counts(board);
+            for (int k = 0; k < K; k++) p.rangeHi[(size_t)i * K + k] = c[(size_t)i * K + k];
+        }
+    }
     const auto c0 = counts(board);
+    std::vector<int> empty((size_t)S, 0);
+    for (int i = 0; i < S; i++) for (int j = 0; j < T; j++) { const int v = board[(size_t)i * T + j]; if (v < 0 || v >= K) empty[i]++; }
     // Kotlin GroupCountEqualizer.fixedCounts と同じ
     std::vector<int> fix((size_t)S * K, -1); int fixed = 0;
     for (int g = 0; g < (int)p.members.size() && g < (int)p.bucket.size(); g++) {
@@ -80,7 +92,10 @@ int main(int argc, char** argv) {
         for (int i = 0; i < S; i++) for (int k = 0; k < K; k++) {
             const size_t c = (size_t)i * K + k;
             const int d = outOf(i, k, c1[c]) - outOf(i, k, c0[c]);
-            if (d > 0) { grown++; grownAmt += d; }
+            // 空きマスのある人の上限の側は、空きマスの数だけ広げた窓で見る（countWindowKeepingRange・Kotlin rangeOutGrown と同じ）
+            const int hi = p.rangeHi[c];
+            const bool filled = empty[i] > 0 && hi != INT32_MAX && c1[c] > c0[c] && c1[c] <= std::max(hi, c0[c] + empty[i]);
+            if (d > 0 && !filled) { grown++; grownAmt += d; }
             if (fix[c] >= 0 && c1[c] != fix[c]) fixBroken++;
         }
         for (size_t c = 0; c < board.size(); c++) if (board[c] != r.board[c]) changed++;
@@ -89,6 +104,7 @@ int main(int argc, char** argv) {
                sd, on, e0.hard, e1.hard, e0.w, e1.w, e0.low, e1.low, e0.high, e1.high, grown, grownAmt, fixBroken, changed, r.iters, r.accepted, r.optimal, r.wallSeconds);
         if (e1.hard != r.hard || e1.w != r.weighted) { printf("  採点の不一致: improve hard %lld weighted %lld\n", r.hard, r.weighted); bad = 1; }
         if (on && (grown > 0 || worse || fixBroken > 0)) bad = 1;
+        if (on && getenv("BLANK") && r.accepted == 0) { printf("  空きマス入りで 1 件も採れていない（窓が無解）\n"); bad = 1; }
     }
     return bad;
 }

@@ -1009,18 +1009,21 @@ struct ImproveOptions {
 
 // 個人の下限・上限からの外れ量が board より増えない回数の窓（S*K、-1 は縛らない）。回数 n0・範囲 [lo,hi] に対し
 //   回数 ∈ [min(lo,n0), max(hi,n0)]。下限・上限の「ある・なし」は採点（Model::addCountsMaybe、Kotlin UnifiedViolationChecker の
-//   low/high）と同じ: 下限は設定あり・0 でない・担当できるシフトだけ、上限は設定ありだけ。board はこの窓を満たす。
+//   low/high）と同じ: 下限は設定あり・0 でない・担当できるシフトだけ、上限は設定ありだけ。空きマスが無ければ board はこの窓を満たす。
+//   空きマス（-1）のある人は上限の窓を空きマスの数だけ広げる（max(hi, n0 + 空きマス数)）: モデルは空きマスを必ずどれかのシフトで
+//   埋めるので、広げないと「置ける全シフトが上限に達している人」でどの部分モデルも無解になり、組み直しが 1 件も採れなくなる。
 inline void countWindowKeepingRange(const MagiProblem& p, const std::vector<int>& board, std::vector<int>& mn, std::vector<int>& mx) {
     const int S = p.S, T = p.T, K = p.K;
     mn.assign((size_t)S * K, -1); mx.assign((size_t)S * K, -1);
     for (int i = 0; i < S; i++) {
         std::vector<int> cnt((size_t)K, 0);
-        for (int j = 0; j < T; j++) { const int k = board[(size_t)i * T + j]; if (k >= 0 && k < K) cnt[k]++; }
+        int empty = 0;
+        for (int j = 0; j < T; j++) { const int k = board[(size_t)i * T + j]; if (k >= 0 && k < K) cnt[k]++; else empty++; }
         for (int k = 0; k < K; k++) {
             const size_t c = (size_t)i * K + k;
             const int lo = p.rangeLo[c], hi = p.rangeHi[c];
             if (lo != INT32_MIN && lo != 0 && p.cd(i, k)) mn[c] = std::min(lo, cnt[k]);
-            if (hi != INT32_MAX) mx[c] = std::max(hi, cnt[k]);
+            if (hi != INT32_MAX) mx[c] = std::max(hi, cnt[k] + empty);
         }
     }
 }

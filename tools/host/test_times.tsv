@@ -2,7 +2,7 @@
 105476	com.magi.app.v6.ZeroCapExclusionTest
 86796	com.magi.app.v6.PinInvariantTest
 45509	com.magi.app.v6.ManualPinTest
-43000	com.magi.app.v6.GroupCountEqualizerTest
+80000	com.magi.app.v6.GroupCountEqualizerTest
 38418	com.magi.app.v6.CsvPinFollowTest
 28162	com.magi.app.v6.LoopFeatureRegressionTest
 22455	com.magi.app.v6.BudgetOverrunTest
