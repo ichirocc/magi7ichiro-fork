@@ -880,7 +880,8 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     // 状態の 1 行。必須違反があれば押すと巡回の先頭を開く。
                     val stateLine = scheduleStateLine(ui.hasResult, ui.running, ui.bestHard, displayHardText(ui),
                         ui.display?.takeIf { it.freshFor(ui) }?.softText ?: (unitTotals(ui.breakdown, MirrorKeys.soft) ?: "なし"),
-                        tourItems.firstOrNull()?.let { "${dayMD(ui.startDate, it.days.first())} ${ui.staffNames.getOrNull(it.staff) ?: "職員${it.staff + 1}"}" })
+                        tourItems.firstOrNull()?.let { "${dayMD(ui.startDate, it.days.first())} ${ui.staffNames.getOrNull(it.staff) ?: "職員${it.staff + 1}"}" },
+                        equalizing = ui.equalizing)
                     ScheduleStateRow(stateLine, onTour = { goTourItem(0) })
                     ScheduleToolsCard(ui, vioBucketLocCounts(ui), vioEnabled, onToggle = onToggleVioBucket, locCount = vioLocCount,
                         focusMode = focusMode, onFocusMode = { focusMode = it },
@@ -1386,7 +1387,7 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
                 val ok = ui.hasResult && ui.bestHard == 0L
                 val label: String; val fg: Color; val bg: Color
                 when {
-                    ui.running -> { label = runningBadgeLabel(ui.breakdown, ui.bestHard); fg = MaterialTheme.colorScheme.onPrimaryContainer; bg = MaterialTheme.colorScheme.primaryContainer }
+                    ui.running -> { label = runningBadgeLabel(ui.breakdown, ui.bestHard, ui.equalizing); fg = MaterialTheme.colorScheme.onPrimaryContainer; bg = MaterialTheme.colorScheme.primaryContainer }
                     ok -> { label = readyBadgeLabel(ui.bestSoft, ui.breakdown); fg = MaterialTheme.colorScheme.onTertiaryContainer; bg = MaterialTheme.colorScheme.tertiaryContainer }
                     ui.hasResult -> { label = "必須違反 ${displayHardText(ui)}"; fg = MaterialTheme.colorScheme.onErrorContainer; bg = MaterialTheme.colorScheme.errorContainer }
                     else -> { label = boardStatusLines(ui.engineRan, ui.hasResult, ui.checkRev > 0, ui.bestHard, ui.bestSoft, ui.breakdown, ui.ranBeforeEdit).second; fg = MaterialTheme.colorScheme.onSurfaceVariant; bg = MaterialTheme.colorScheme.surfaceVariant }

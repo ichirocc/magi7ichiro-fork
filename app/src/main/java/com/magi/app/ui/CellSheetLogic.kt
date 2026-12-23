@@ -1888,8 +1888,24 @@ internal const val UNKNOWN_LABEL = "—"
 /** 進捗の基準（initHard/initSoft）を取り直すかの指紋＝データの指紋＋盤面差し替えの回数。 */
 internal fun initBaseKeyOf(stateKey: Long, boardReplaceRev: Long): Long = stateKey * 1_000_003L + boardReplaceRev
 
-/** 実行中の進捗サマリ文字列: 残りの違反（開始の値つき）・ 残り時間。読取専用。 */
+/** ホームの進捗の行の見出し。作成中は従来の文、［そろえて組み直す］の実行中は [GROUP_EQUALIZE_RESOLVING]。 */
+internal const val PROGRESS_HEAD_BUILDING = "勤務表を組んでいます"
+internal fun progressHead(ui: UiState): String = if (ui.equalizing) GROUP_EQUALIZE_RESOLVING else PROGRESS_HEAD_BUILDING
+
+/** ホームの進捗の行の全文（見出し ・ [progressSummary]）。作成中は従来と同じ文字列。 */
+internal fun progressLine(ui: UiState): String = "${progressHead(ui)} ・ ${progressSummary(ui)}"
+
+/** ［そろえて組み直す］の実行中の進捗: 経過だけ。作成の時間枠（組む時間＋仕上げ）は使わず、残りも言わない
+ *  （そろえる段の所要が端末で変わる＝「残り」を約束できない。目安は見出しの「約1分」）。違反の数も出さない
+ *  （実行中は数え直していない＝前の作成の「開始◯件」が混ざる）。 */
+internal fun equalizeProgressSummary(elapsedMs: Long): String {
+    val sec = elapsedMs.coerceAtLeast(0L) / 1000L
+    return "経過 %d:%02d".format(sec / 60, sec % 60)
+}
+
+/** 実行中の進捗サマリ文字列: 残りの違反（開始の値つき）・ 残り時間。読取専用。［そろえて組み直す］の実行中は [equalizeProgressSummary]。 */
 internal fun progressSummary(ui: UiState): String {
+    if (ui.equalizing) return equalizeProgressSummary(ui.elapsedMs)
     val parts = ArrayList<String>(4)
     parts += when {
         // [3.393.0] 必須違反が残っている間は「改善◯%」の枝に入らないため、旧実装は進み具合を
@@ -2092,8 +2108,10 @@ internal data class ScheduleStateLine(val text: String, val hard: Boolean, val t
  * 状態の 1 行（G2-1）。未作成・組んでいます・必須あり（巡回の先頭を添える）・必須は人員不足だけ・必須 0 の 5 通り。
  * [next] は巡回の先頭の「M/D 名」（無ければ人員不足だけ）。必須の数は単位ごと（INV-07）の [hardText] をそのまま使う。
  */
-internal fun scheduleStateLine(hasResult: Boolean, running: Boolean, bestHard: Long, hardText: String, softText: String, next: String?): ScheduleStateLine {
+internal fun scheduleStateLine(hasResult: Boolean, running: Boolean, bestHard: Long, hardText: String, softText: String, next: String?,
+                               equalizing: Boolean = false): ScheduleStateLine {
     val (text, hard, tour) = when {
+        running && equalizing -> Triple(EQUALIZE_RUNNING_WORD, false, false)
         running -> Triple("組んでいます", false, false)
         !hasResult -> Triple("まだ作っていません", false, false)
         bestHard > 0L && next != null -> Triple("必須違反 $hardText（次：${next}さん）", true, true)
@@ -2259,25 +2277,31 @@ internal fun groupEqualizeConfirmText(picked: Int, total: Int): String =
 /** ［そろえて組み直す］CP-SAT で組み直す持ち時間（秒）。 */
 internal const val GROUP_EQUALIZE_RESOLVE_SEC = 60.0
 internal const val GROUP_EQUALIZE_RESOLVE_NOTE = "そろえたあと、その回数を各人そのままに固定して、どの日に入るかを組み直します（約1分・停止できます）。7日に休2回や並びのズレが減ります"
+/** ［そろえて組み直す］の実行中の短い語（上部の札・勤務表タブの状態の 1 行。作成中の「組んでいます」の代わり）。 */
+internal const val EQUALIZE_RUNNING_WORD = "回数をそろえて組み直しています"
 internal const val GROUP_EQUALIZE_RESOLVING = "回数をそろえて組み直しています…（約1分）"
 internal const val GROUP_EQUALIZE_RESOLVE_UNCHANGED = "回数をそろえて組み直しましたが、勤務表は変わりませんでした（そろえる入れ替えも、回数を保ったままの組み直しも見つかりませんでした）"
 internal const val GROUP_EQUALIZE_RESOLVE_STOPPED = "停止しました。そろえる前の勤務表に戻しています"
 internal const val GROUP_EQUALIZE_RESOLVE_FAILED = "回数をそろえて組み直せませんでした。そろえる前の勤務表に戻しています（詳しくは設定＞詳細設定＞ログ）"
 /** 勤務表が変わったときの結果の文。[beforeTotal] は押す前の勤務表の違反の合計（そろえた直後ではない＝そろえる段で増えた分も見える）。
  *  勤務表が変わらなかったときは [groupEqualizeUnchangedText]（入れ替え 0 件で組み直しなし、はそちらだけ）。 */
-internal fun groupEqualizeResolveText(swaps: Int, beforeTotal: Int, finalTotal: Int, resolved: Boolean): String =
+internal fun groupEqualizeResolveText(swaps: Int, beforeTotal: Int, finalTotal: Int, resolved: Boolean, unfixedStaff: Int = 0): String =
     if (!resolved) "グループ内の回数をそろえました: 入れ替え ${swaps}件（この端末では組み直しを使えません）"
-    else "回数をそろえて組み直しました: 入れ替え ${swaps}件・違反の合計 ${beforeTotal}→${finalTotal}（元に戻せます）"
+    else "回数をそろえて組み直しました: 入れ替え ${swaps}件・違反の合計 ${beforeTotal}→${finalTotal}（元に戻せます）" + groupEqualizeUnfixedNote(unfixedStaff)
+/** 組み直しを走らせた結果の文の後ろに添える一言: 空きマスのある人は回数を固定していない（[GroupCountEqualizer.fixedCounts]）。0 人なら空。
+ *  全員が空きマスで組み直しを走らせなかったときは [groupEqualizeSkippedResolveText] が言うので、そちらには重ねない。 */
+internal fun groupEqualizeUnfixedNote(unfixedStaff: Int): String =
+    if (unfixedStaff > 0) "。空きマスのある ${unfixedStaff}人は回数を固定していません" else ""
 /** そろえる入れ替えは当たったが、組み直しを走らせなかったとき（固定する回数が 1 件も無い＝そろえる対象の全員に空きマスがある）の文。
  *  組み直しを使えない端末の文（[groupEqualizeResolveText] の resolved＝false）とは理由が違うので別の文。 */
 internal fun groupEqualizeSkippedResolveText(swaps: Int): String =
     "グループ内の回数をそろえました: 入れ替え ${swaps}件（空きマスのある人がいるため、組み直しはしていません）"
 /** 勤務表が変わらなかったときの文。対象なし → 専用の文、組み直しを走らせていない（[resolved]＝false）→ そろえられない旨だけ、
  *  組み直しまで走って変わらない → [GROUP_EQUALIZE_RESOLVE_UNCHANGED]（走らせていないのに「組み直しましたが」と言わない）。 */
-internal fun groupEqualizeUnchangedText(noTarget: Boolean, resolved: Boolean): String = when {
+internal fun groupEqualizeUnchangedText(noTarget: Boolean, resolved: Boolean, unfixedStaff: Int = 0): String = when {
     noTarget -> GROUP_EQUALIZE_NO_TARGET
     !resolved -> GROUP_EQUALIZE_NONE
-    else -> GROUP_EQUALIZE_RESOLVE_UNCHANGED
+    else -> GROUP_EQUALIZE_RESOLVE_UNCHANGED + groupEqualizeUnfixedNote(unfixedStaff)
 }
 internal fun needApplyButton(days: Int): String = "${days}日に適用する"
 
@@ -2316,6 +2340,12 @@ internal fun runProgressFraction(budgetSec: Int, elapsedMs: Long): Float {
     val total = (budgetSec + com.magi.app.v6.POST_RESERVE_SEC + com.magi.app.v6.CHAIN_RESERVE_SEC) * 1000L
     return if (total <= 0L) 0f else (elapsedMs.toFloat() / total).coerceIn(0f, 1f)
 }
+
+/** ホームの輪の進み具合。作成中は [runProgressFraction]（組む時間＋仕上げの枠）、［そろえて組み直す］の実行中は
+ *  組み直しの持ち時間（[GROUP_EQUALIZE_RESOLVE_SEC]）の枠。そろえる段（数秒）が先に走るので、終わる少し前に輪が満ちることがある。 */
+internal fun runProgressFraction(ui: UiState): Float =
+    if (ui.equalizing) (ui.elapsedMs.toFloat() / (GROUP_EQUALIZE_RESOLVE_SEC * 1000.0).toFloat()).coerceIn(0f, 1f)
+    else runProgressFraction(ui.budgetSec, ui.elapsedMs)
 
 /** [iOS の天気（時間ごとの帯）] ホームの日ごとの印。[short]＝人員不足の枠がある日、[hardCells]＝必須違反のセルの数。 */
 internal data class DayStripMark(val day: Int, val dom: String, val dow: String, val short: Boolean, val hardCells: Int) {

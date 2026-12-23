@@ -316,6 +316,23 @@ class GroupCountEqualizerTest {
         assertEquals(14, onlyD[0 * k + 1]); assertEquals(-1, onlyD[0 * k + 0]); assertEquals(-1, onlyD[0 * k + 2])
     }
 
+    @Test fun staffWithAnEmptyCellAreCountedAsUnfixed() {
+        // G0＝s0〜s2（3 人）、G1＝s3（1 人）。s1 と s3 に空きマス。数えるのは固定の対象（2 人以上のグループ）の s1 だけ。
+        val sched = listOf(List(14) { 1 }, List(14) { if (it == 3) -1 else 0 }, List(14) { 2 }, List(14) { if (it == 0) -1 else 1 })
+        val p = Problem(state(sched))
+        val b = sched.map { it.toIntArray() }.toTypedArray()
+        assertEquals(1, GroupCountEqualizer.unfixedForEmpty(p, b, null))
+        assertEquals(1, GroupCountEqualizer.unfixedForEmpty(p, b, setOf(1)))
+        assertEquals(0, GroupCountEqualizer.unfixedForEmpty(p, b, emptySet()))
+        // fixedCounts と同じ人: 数えた人は全シフト -1、数えない G0 の人は固定あり。
+        val fix = GroupCountEqualizer.fixedCounts(p, b, null)
+        for (kk in 0 until k) assertEquals(-1, fix[1 * k + kk])
+        assertTrue(fix[0 * k + 1] >= 0 && fix[2 * k + 2] >= 0)
+        // 空きマスが無ければ 0。
+        val full = listOf(List(14) { 1 }, List(14) { 0 }, List(14) { 2 }, List(14) { 1 }).map { it.toIntArray() }.toTypedArray()
+        assertEquals(0, GroupCountEqualizer.unfixedForEmpty(p, full, null))
+    }
+
     @Test fun countsStaffHoldingAShiftTheyCannotTakeNewly() {
         // fair の母集団は「置ける人、またはいま入っている人」。s0 は D の上限 0 なのに 6 回入っていて、置けるのは s1 だけ
         // （s2 も D の上限 0・0 回）。旧: 置ける人だけを数えて 1 人＝この組を外し、D を s1 へ回さなかった。

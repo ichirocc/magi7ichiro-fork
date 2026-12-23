@@ -893,10 +893,10 @@ internal fun OperatorNextActionCard(
                 HomeSection.NEXT_ITEMS -> if (nextItems.isNotEmpty()) HomeNextList(nextItems, nextTotal, plan.fg, onOpenNext, onOpenAll)
                 HomeSection.PROGRESS -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // iOS の時計（タイマー）の輪: 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。
-                        CircularProgressIndicator(progress = { runProgressFraction(ui.budgetSec, ui.elapsedMs) }, modifier = Modifier.size(40.dp), color = plan.fg)
+                        // iOS の時計（タイマー）の輪: 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［そろえて組み直す］の実行中は組み直しの枠・見出しも別（progressLine）。
+                        CircularProgressIndicator(progress = { runProgressFraction(ui) }, modifier = Modifier.size(40.dp), color = plan.fg)
                         // [進捗の見える化] 何をしているかの語を先頭に。progressSummary（改善率/残り時間/探索数）はそのまま。
-                        Text("勤務表を組んでいます ・ ${progressSummary(ui)}", color = plan.fg, style = body, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+                        Text(progressLine(ui), color = plan.fg, style = body, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
                     }
                     // [3.714.0] 作成中も相談の 1 行から一覧を開ける（文字ボタン、塗りは増やさない）。
                     if (consultLine != null) Row(verticalAlignment = Alignment.CenterVertically) {

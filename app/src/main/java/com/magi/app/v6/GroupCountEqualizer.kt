@@ -408,7 +408,20 @@ object GroupCountEqualizer {
      *  [ran]＝組み直し（CP-SAT）を実際に走らせたか。固定する回数が 1 件も無くて走らせなかったときだけ false
      *  （呼び出し側が「組み直しました」と言わないための印）。 */
     class Resolved(val board: Array<IntArray>, val before: ViolationReport, val after: ViolationReport, val accepted: Long, val wallMs: Long,
-                   val ran: Boolean = true)
+                   val ran: Boolean = true,
+                   /** 空きマスがあるために回数を固定しなかった人の数（[unfixedForEmpty]。表示用＝計算には使わない）。 */
+                   val unfixedStaff: Int = 0)
+
+    /** [fixedCounts] が空きマス（-1）のために回数を固定しなかった人の数: 2 人以上のグループにいて、固定の対象のシフト
+     *  （グループの担当のシフト、[shifts] があればその中）が 1 つ以上あり、盤面に空きマスがある人。読み取りだけ。 */
+    internal fun unfixedForEmpty(p: Problem, board: Array<IntArray>, shifts: Set<Int>?): Int {
+        val hit = BooleanArray(p.S)
+        for ((g, m) in p.groupMembers.withIndex()) {
+            if (m.size < 2 || p.bucket[g].none { shifts == null || it in shifts }) continue
+            for (i in m) if (board[i].any { it !in 0 until p.K }) hit[i] = true
+        }
+        return hit.count { it }
+    }
 
     /** 固定する回数（S×K、-1 は固定しない）。fair が数える組（2 人以上のグループ×担当のシフト）だけ＝1 人のグループの人まで固定しても
      *  fair は変わらず組み直しの余地だけ減る。 */
@@ -450,6 +463,7 @@ object GroupCountEqualizer {
         // 固定する回数が 1 件も無い（そろえる対象なし・全員に空きマス）ときは組み直さない: 固定なしで解くと
         //   「回数を固定して組み直す」の約束に反する全面の組み直しになる。開始の盤面をそのまま返す（CP-SAT は呼ばない）。
         if (fix.all { it < 0 }) return Resolved(start, before, before, 0L, 0L, ran = false)
+        val unfixed = unfixedForEmpty(p, start, shifts)
         val t0 = EngineClock.nowMs()
         val out = CpsatResolve.run(p, start, maxSeconds, threads, seed, fixCounts = fix, shouldStop = shouldStop) ?: return null
         val cand = out.board
@@ -462,7 +476,7 @@ object GroupCountEqualizer {
         // 個人の下限・上限からの外れ量を増やした盤面は採らない（シートの説明「個人の下限・上限は守ります」。CP-SAT の側も同じ条件を
         //   制約に入れている＝ここは制約が効かなかったときの番兵）。
         val inRange = rangeOutGrown(p, start, cand) == 0
-        return if (keeps && inRange && !betterReport(before, after)) Resolved(cand, before, after, out.accepted, EngineClock.nowMs() - t0)
-        else Resolved(start, before, before, 0L, EngineClock.nowMs() - t0)
+        return if (keeps && inRange && !betterReport(before, after)) Resolved(cand, before, after, out.accepted, EngineClock.nowMs() - t0, unfixedStaff = unfixed)
+        else Resolved(start, before, before, 0L, EngineClock.nowMs() - t0, unfixedStaff = unfixed)
     }
 }

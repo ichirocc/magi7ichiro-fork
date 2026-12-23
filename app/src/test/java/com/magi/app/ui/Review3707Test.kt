@@ -71,6 +71,14 @@ class Review3707Test {
         assertEquals(GROUP_EQUALIZE_NONE, groupEqualizeUnchangedText(noTarget = false, resolved = false))
         assertEquals(GROUP_EQUALIZE_RESOLVE_UNCHANGED, groupEqualizeUnchangedText(noTarget = false, resolved = true))
         assertTrue(!GROUP_EQUALIZE_NONE.contains("組み直し") && !GROUP_EQUALIZE_NO_TARGET.contains("組み直し"))
+        // 空きマスがあって回数を固定しなかった人がいるときだけ、組み直しを走らせた結果の文の後ろに一言（0 人なら今までと同じ文）。
+        assertEquals(groupEqualizeResolveText(3, 12, 9, resolved = true), groupEqualizeResolveText(3, 12, 9, resolved = true, unfixedStaff = 0))
+        assertEquals("回数をそろえて組み直しました: 入れ替え 3件・違反の合計 12→9（元に戻せます）。空きマスのある 2人は回数を固定していません",
+            groupEqualizeResolveText(3, 12, 9, resolved = true, unfixedStaff = 2))
+        assertEquals(groupEqualizeResolveText(3, 12, 9, resolved = false), groupEqualizeResolveText(3, 12, 9, resolved = false, unfixedStaff = 2))
+        assertEquals(GROUP_EQUALIZE_RESOLVE_UNCHANGED + "。空きマスのある 1人は回数を固定していません", groupEqualizeUnchangedText(noTarget = false, resolved = true, unfixedStaff = 1))
+        assertEquals(GROUP_EQUALIZE_NONE, groupEqualizeUnchangedText(noTarget = false, resolved = false, unfixedStaff = 1))
+        assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = true, unfixedStaff = 1))
         assertEquals(null, extWishRemainText(listOf("休", "日", "夜"), emptySet()))
         assertEquals("この日に入れるのは 日 だけ（×のシフトは入りません）", extWishRemainText(listOf("休", "日", "夜"), setOf(0, 2)))
         assertEquals("すべて選ぶと、この日に入れるシフトがなくなります", extWishRemainText(listOf("休", "日"), setOf(0, 1)))

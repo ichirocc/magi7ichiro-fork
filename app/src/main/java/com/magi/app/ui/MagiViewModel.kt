@@ -2783,7 +2783,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             if (undoSerial != null && undoStack.lastOrNull()?.serial == undoSerial) rollbackBoardCommit(st0, sched0, result0, ui0)
             else { currentSchedule = sched0; resultSchedule = result0; state = st0; autoSave() }
         }
-        _ui.update { it.copy(messageIsError = false, running = true, fixSuggestions = emptyList(), message = GROUP_EQUALIZE_RESOLVING) }
+        // equalizing＝進捗の行・札を組み直しの語と枠で出す印。経過は 0 から（前の作成の経過を 1 拍見せない）。finally で必ず下ろす。
+        _ui.update { it.copy(messageIsError = false, running = true, equalizing = true, elapsedMs = 0, fixSuggestions = emptyList(), message = GROUP_EQUALIZE_RESOLVING) }
         logOp("I", "回数をそろえて組み直す 開始（$which${if (boost) "・ブースト" else ""}・そろえたあとの組み直しは最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
         val boardToken = beginBoardJob(MagiPhase.Equalizing, engineRun = true)
         beginFgRunGuard("回数をそろえて組み直す")
@@ -2812,13 +2813,16 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 val finalSched = (res?.board ?: eq.schedule).copy2D()
                 // 組み直し（CP-SAT）を実際に走らせたか。固定する回数が無くて走らせなかった（res.ran＝false）ときは「組み直しました」と言わない。
                 val ranResolve = res?.ran == true
+                // 空きマスがあって回数を固定しなかった人の数（組み直しを走らせたときだけ結果の文と完了ログに添える）。
+                val unfixed = if (ranResolve) res?.unfixedStaff ?: 0 else 0
+                val unfixedLog = if (unfixed > 0) "・空きマスで回数を固定しない ${unfixed}人" else ""
                 val before0 = com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0))
                 // 何も変わらなかったら当てない＝「組み直しました X→X」と空の元に戻す段を残さない（積んだ段は外す）。
                 if (finalSched.contentDeepEquals(before0)) {
                     revertToBefore()
-                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = false, resolved = ranResolve)) }
+                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = false, resolved = ranResolve, unfixedStaff = unfixed)) }
                     logOp("I", "回数をそろえて組み直す 完了（$which）: 変化なし（" +
-                        (if (res == null) "CP-SAT が使えない" else if (!res.ran) "固定する回数が無いため組み直しなし" else "採った部分 ${res.accepted}・${res.wallMs / 1000}秒") + "）")
+                        (if (res == null) "CP-SAT が使えない" else if (!res.ran) "固定する回数が無いため組み直しなし" else "採った部分 ${res.accepted}・${res.wallMs / 1000}秒$unfixedLog") + "）")
                     terminalLogged = true
                     return@launch
                 }
@@ -2835,11 +2839,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     messageIsError = false, running = false, hasResult = true,
                     relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false,
                     message = if (res != null && !res.ran) groupEqualizeSkippedResolveText(eq.swaps)
-                        else groupEqualizeResolveText(eq.swaps, beforeReport.total, finalReport.total, res != null),
+                        else groupEqualizeResolveText(eq.swaps, beforeReport.total, finalReport.total, res != null, unfixed),
                 ) }
                 logOp("I", "回数をそろえて組み直す 完了（$which）: 入れ替え ${eq.swaps}件（グループ内の偏り ${eq.spreadBefore}→${eq.spreadAfter}）・" +
                     "押す前の合計 ${beforeReport.total}・" +
-                    (if (res == null) "CP-SAT が使えないため組み直しなし" else if (!res.ran) "固定する回数が無いため組み直しなし" else "組み直し 合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）") +
+                    (if (res == null) "CP-SAT が使えないため組み直しなし" else if (!res.ran) "固定する回数が無いため組み直しなし" else "組み直し 合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）$unfixedLog") +
                     " 必須=${finalReport.hard}")
                 terminalLogged = true
             } catch (e: CancellationException) {
@@ -2865,6 +2869,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 endFgRunGuard()
                 if (!terminalLogged) logOp("W", "回数をそろえて組み直す 終了: 完了・停止・失敗のいずれも記録されませんでした")
+                // 印を下ろしてから段階を閉じる＝次の作成が組み直しの語・枠で始まらない。
+                _ui.update { it.copy(equalizing = false) }
                 endBoardJob(boardToken)
                 if (_ui.value.running) _ui.update { it.copy(running = false) }
             }

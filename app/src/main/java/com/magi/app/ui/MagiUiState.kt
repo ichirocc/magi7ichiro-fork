@@ -109,6 +109,8 @@ data class UiState(
     val fixFocusName: String = "",                                           // 絞り込み対象スタッフ名（空=全体）
     val logs: List<String> = emptyList(),
     val elapsedMs: Long = 0,
+    /** ［そろえて組み直す］の実行中か。進捗の行・札・状態の 1 行が作成用の語と時間枠を出さないための印（[running] が真の間だけ意味を持つ）。保存しない。 */
+    val equalizing: Boolean = false,
     val workers: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 8),
     val budgetSec: Int = 300,   // 探索の時間。後処理は POST_RESERVE_SEC を後ろに足す（3.727.90 利用者指示: 既定 60→300）
     val nativeAccel: Boolean = true,           // [Stage4] C++ネイティブ加速（SAチャンク）のユーザートグル
