@@ -21,7 +21,8 @@ object CpsatBridge {
     @JvmStatic external fun nativeCpsatImprove(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long): LongArray
     /** K 人の組の貪欲な解き直し（`magi_cpsat::cohortGreedy`）。戻り値と最良の盤面の読み方は [nativeCpsatImprove] と同じ。 */
     @JvmStatic external fun nativeCpsatCohort(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, k: Int): LongArray
-    /** [nativeCpsatImprove] に (職員, シフト) の回数の固定（S*K、-1 は固定しない）を足したもの。［そろえて組み直す］用。 */
+    /** [nativeCpsatImprove] に (職員, シフト) の回数の固定（S*K、-1 は固定しない）を足したもの。［そろえて組み直す］用。
+     *  固定していない (職員, シフト) も、個人の下限・上限からの外れ量を [start] より増やさない（`magi_cpsat::ImproveOptions::keepRangeOut`）。 */
     @JvmStatic external fun nativeCpsatImproveFixedCounts(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, fixCounts: IntArray): LongArray
     /** 戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が [knownVersion] と違えば [out] に最良の盤面。 */
     @JvmStatic external fun nativeCpsatPoll(handle: Long, knownVersion: Long, out: IntArray): LongArray

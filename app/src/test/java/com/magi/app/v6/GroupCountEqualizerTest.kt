@@ -101,6 +101,26 @@ class GroupCountEqualizerTest {
         assertTrue("走らせていない印", !r.ran)
     }
 
+    /** 組み直しの採否の番兵: 個人の下限・上限からの外れ量が開始の盤面より増えた (職員,シフト) を数える（判定は採点の low/high と同じ）。 */
+    @Test fun rangeOutGrownCountsOnlyNewOrDeeperBreaches() {
+        // s0: 休 7・D 7。範囲は 休 7〜7・D 上限 6（開始から 1 超過）・A 下限 0（＝下限なしと同じ扱い）。s3 は範囲なし。
+        val sched = listOf(List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 0 }, List(14) { 2 })
+        val st = state(sched, mapOf("0,0" to Range("7", "7"), "0,1" to Range("", "6"), "0,2" to Range("0", ""), "1,0" to Range("10", "")))
+        val p = Problem(st)
+        val b = sched.map { it.toIntArray() }.toTypedArray()
+        fun with(vararg set: Triple<Int, Int, Int>) = b.map { it.copyOf() }.toTypedArray().also { c -> for ((i, j, v) in set) c[i][j] = v }
+        assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, b, b))
+        // 休→A: 休が 7 を割る（新しい下限割れ）。A は下限 0＝外れなし
+        assertEquals(1, GroupCountEqualizer.rangeOutGrown(p, b, with(Triple(0, 1, 2))))
+        // D→A: D が 7→6＝もとの上限超過が消える。増えた外れは無い
+        assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, b, with(Triple(0, 0, 2))))
+        // 休→D: 休の下限割れと、D の上限超過が 1→2 に深まる＝2 件
+        assertEquals(2, GroupCountEqualizer.rangeOutGrown(p, b, with(Triple(0, 1, 1))))
+        // s1（休 14・下限 10）: 13 へ減っても範囲の中。10 を割れば 1 件。範囲の無い s3 はどう変えても 0
+        assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, b, with(Triple(1, 0, 1), Triple(3, 0, 0), Triple(3, 1, 1))))
+        assertEquals(1, GroupCountEqualizer.rangeOutGrown(p, b, with(*(0..4).map { Triple(1, it, 1) }.toTypedArray())))
+    }
+
     /** ずれがすでに 0（全員同じ回数）なら探さない＝盤面は変わらない（ブーストでも）。 */
     @Test fun zeroSpreadLeavesTheBoardAlone() {
         val sched = listOf(List(14) { it % 3 }, List(14) { (it + 1) % 3 }, List(14) { (it + 2) % 3 }, List(14) { 2 })
@@ -130,6 +150,62 @@ class GroupCountEqualizerTest {
         val a = (0..2).map { i -> onlyA.schedule[i].count { it == 2 } }
         assertTrue("A の差が縮む: $a", a.max() - a.min() <= 1)
         assertEquals(0, GroupCountEqualizer.apply(st, b, emptySet()).swaps)
+    }
+
+    /** そろえる対象に効いていない入れ替えは押す前へ戻す（[GroupCountEqualizer.dropIdleSwaps]）。D だけをそろえる盤面で、
+     *  効いている入れ替え（0 日目の D）は残し、D に無関係な入れ替え（1 日目）と、1 つずつでは s3 の休の範囲（4 回固定）を外れるので
+     *  2 つまとめてしか戻せない入れ替え（2・3 日目）は戻す。 */
+    @Test fun idleSwapsAreRevertedAndUsefulOnesKept() {
+        val sched = listOf(
+            listOf(1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0),
+            listOf(0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 0, 2),
+            listOf(2, 0, 2, 0, 1, 1, 1, 1, 2, 0, 2, 0, 2, 0),
+            listOf(2, 2, 0, 2, 2, 0, 2, 2, 0, 2, 2, 0, 2, 2),
+        )
+        val st = state(sched, mapOf("3,0" to Range("4", "4")))
+        val p = Problem(st)
+        val base = sched.map { it.toIntArray() }.toTypedArray()
+        val bb = base.map { it.copyOf() }.toTypedArray()
+        bb[0][0] = 0; bb[1][0] = 1   // 効いている: s0 の D を s1 へ
+        bb[1][1] = 0; bb[2][1] = 2   // 無関係: s1 の A と s2 の休
+        bb[2][2] = 0; bb[3][2] = 2   // s3 の休が 1 つ減る
+        bb[2][3] = 2; bb[3][3] = 0   // s3 の休が 1 つ戻る
+        val elig = GroupCountEqualizer.eligible(p, setOf(1), Array(4) { i -> IntArray(k) { x -> bb[i].count { it == x } } })
+        assertEquals(6, GroupCountEqualizer.dropIdleSwaps(p, base, bb, elig))
+        val want = base.map { it.copyOf() }.toTypedArray().also { it[0][0] = 0; it[1][0] = 1 }
+        assertEquals(want.map { it.toList() }, bb.map { it.toList() })
+        // 片方だけなら s3 の休が 4 回から外れる＝戻さない
+        val one = base.map { it.copyOf() }.toTypedArray().also { it[2][2] = 0; it[3][2] = 2 }
+        assertEquals(0, GroupCountEqualizer.dropIdleSwaps(p, base, one, elig))
+        assertEquals(2, one[3][2])
+    }
+
+    /** D だけをそろえると、D の動かない日は押す前のまま（範囲も必須も無い盤面＝D を含まない入れ替えはすべて戻せる）。
+     *  ずれは小さくなり、日ごとの人数は不変、同じ種なら同じ盤面（決定的）。boost あり・なしの両方。 */
+    @Test fun daysWithoutAPickedShiftMoveStayAsTheyWere() {
+        val rng = Random(7)
+        var annealed = 0
+        repeat(6) { n ->
+            val sched = List(6) { List(14) { rng.nextInt(k) } }
+            val st = state(sched)
+            val b = sched.map { it.toIntArray() }.toTypedArray()
+            for (boost in listOf(false, true)) {
+                val greedy = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = 0)
+                val r = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = 20_000, seed = n + 1L, boost = boost)
+                val tag = "盤面 $n boost=$boost"
+                assertTrue(tag, r.spreadAfter <= greedy.spreadAfter)
+                if (r.spreadAfter < greedy.spreadAfter) annealed++
+                assertEquals(tag, dayCounts(b, 14), dayCounts(r.schedule, 14))
+                for (j in 0 until 14) {
+                    val moved = (0 until 6).filter { r.schedule[it][j] != b[it][j] }
+                    assertTrue("$tag ${j}日目: D の動かない入れ替えが残った", moved.isEmpty() || moved.any { b[it][j] == 1 || r.schedule[it][j] == 1 })
+                }
+                assertEquals(tag, (0 until 6).sumOf { i -> (0 until 14).count { r.schedule[i][it] != b[i][it] } }.let { (it + 1) / 2 }, r.swaps)
+                val again = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = 20_000, seed = n + 1L, boost = boost)
+                assertEquals(tag, r.schedule.map { it.toList() }, again.schedule.map { it.toList() })
+            }
+        }
+        assertTrue("焼きなましが効く盤面が 1 つも無い", annealed > 0)
     }
 
     @Test fun monthWideChainWhenSingleSwapsAreBlocked() {

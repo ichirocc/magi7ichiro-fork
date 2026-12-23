@@ -93,6 +93,7 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
         if (env->GetArrayLength(fixArr) != (jsize)((size_t)p.S * p.K)) return out;
         io.fixCounts.assign((size_t)p.S * p.K, -1);
         env->GetIntArrayRegion(fixArr, 0, (jsize)io.fixCounts.size(), io.fixCounts.data());
+        io.keepRangeOut = true;   // 固定していない (職員, シフト) も、個人の下限・上限からの外れ量を開始の盤面より増やさない
     }
     io.onBest = [job](const std::vector<int>& b, long long hard, long long weighted) {
         std::lock_guard<std::mutex> g(job->mu);
@@ -123,6 +124,7 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatCohort(JNIEnv* env, jclass, jlong h,
 }
 
 // 回数を固定して解き直す（［そろえて組み直す］）。fixCounts は S*K（-1 は固定しない）。戻り値は nativeCpsatImprove と同じ。
+//   固定していない (職員, シフト) も、個人の下限・上限からの外れ量を開始の盤面より増やさない（ImproveOptions::keepRangeOut）。
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatImproveFixedCounts(JNIEnv* env, jclass, jlong h, jintArray startArr,
                                                               jdouble maxSeconds, jint threads, jlong seed, jintArray fixArr) {

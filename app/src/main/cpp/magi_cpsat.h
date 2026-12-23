@@ -58,6 +58,9 @@ struct Options {
     bool fairFixedRef = false;
     // (職員, シフト) ごとの月の回数を固定する（S*K、-1 は固定しない）。［そろえて組み直す］でそろえた回数を守る。
     std::vector<int> fixCounts;
+    // (職員, シフト) ごとの月の回数の窓（S*K、-1 は縛らない）。[improve] の keepRangeOut が、個人の下限・上限からの外れ量を
+    //   開始の盤面より増やさないために入れる（[countWindowKeepingRange]）。
+    std::vector<int> countMin, countMax;
     // 日の上限 0 のセルも選択肢に入れる（[dayCapRelief] 用。拡張希望の禁止は外したまま）。capBase（S*T、救済の前の盤面）と違う値で
     //   上限 0 のセルへ置いた数は Model::capPlaced()、capBase と違う値のセルの数は Model::moved()。capBase の値は選択肢に残す。
     bool allowDayCap = false;
@@ -88,6 +91,7 @@ public:
         if (f & 32u) addCells();
         addCountsMaybe(f & 64u);
         addFixedCounts(opt);
+        addCountWindows(opt);
         if (f & 128u) addWeekly(); if (f & 256u) addCoverage();
         if (f & 512u) addFair(hint, opt);
         if (f & 1024u) addGap();
@@ -545,6 +549,15 @@ private:
             if (opt.fixCounts[c] >= 0) cp_.AddEquality(cnt_[c], opt.fixCounts[c]);
     }
 
+    void addCountWindows(const Options& opt) {
+        if (opt.countMin.size() == (size_t)S * K)
+            for (size_t c = 0; c < opt.countMin.size(); c++)
+                if (opt.countMin[c] >= 0) cp_.AddGreaterOrEqual(cnt_[c], opt.countMin[c]);
+        if (opt.countMax.size() == (size_t)S * K)
+            for (size_t c = 0; c < opt.countMax.size(); c++)
+                if (opt.countMax[c] >= 0) cp_.AddLessOrEqual(cnt_[c], opt.countMax[c]);
+    }
+
     // weekly: Σ_d |7 w_d − c| を 7 で割った切り捨て。7q >= Σe − 6 の最小 q。
     void addWeekly() {
         if (p_.w.weekly == 0) return;
@@ -989,7 +1002,28 @@ struct ImproveOptions {
     bool wideCohort = false;
     // Options::fixCounts と同じ（部分ごとのモデルへ渡す）。開始の盤面がこの回数を満たしていること。
     std::vector<int> fixCounts;
+    // 個人の下限・上限からの外れ量を、どの (職員, シフト) でも開始の盤面より増やさない（3.727.167、［そろえて組み直す］。
+    //   採点では下限割れ・上限超過は罰でしかなく、ほかの罰と引き換えに新しい外れを作った盤面が採られうる）。
+    bool keepRangeOut = false;
 };
+
+// 個人の下限・上限からの外れ量が board より増えない回数の窓（S*K、-1 は縛らない）。回数 n0・範囲 [lo,hi] に対し
+//   回数 ∈ [min(lo,n0), max(hi,n0)]。下限・上限の「ある・なし」は採点（Model::addCountsMaybe、Kotlin UnifiedViolationChecker の
+//   low/high）と同じ: 下限は設定あり・0 でない・担当できるシフトだけ、上限は設定ありだけ。board はこの窓を満たす。
+inline void countWindowKeepingRange(const MagiProblem& p, const std::vector<int>& board, std::vector<int>& mn, std::vector<int>& mx) {
+    const int S = p.S, T = p.T, K = p.K;
+    mn.assign((size_t)S * K, -1); mx.assign((size_t)S * K, -1);
+    for (int i = 0; i < S; i++) {
+        std::vector<int> cnt((size_t)K, 0);
+        for (int j = 0; j < T; j++) { const int k = board[(size_t)i * T + j]; if (k >= 0 && k < K) cnt[k]++; }
+        for (int k = 0; k < K; k++) {
+            const size_t c = (size_t)i * K + k;
+            const int lo = p.rangeLo[c], hi = p.rangeHi[c];
+            if (lo != INT32_MIN && lo != 0 && p.cd(i, k)) mn[c] = std::min(lo, cnt[k]);
+            if (hi != INT32_MAX) mx[c] = std::max(hi, cnt[k]);
+        }
+    }
+}
 
 namespace improve_detail {
 
@@ -1108,6 +1142,8 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
     Score bestScore = scoreOf(p, hw, start);
     res.startWeighted = bestScore.w;
     long long version = 0;
+    std::vector<int> countMin, countMax;   // 開始の盤面から決める（採った盤面はどれもこの窓の中＝途中の最良を出発点にしても解がある）
+    if (io.keepRangeOut) countWindowKeepingRange(p, start, countMin, countMax);
     std::unordered_set<unsigned long long> proven;
     auto regionKey = [](const std::vector<int>& force) {
         unsigned long long h = 1469598103934665603ULL;
@@ -1124,7 +1160,7 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
             { std::lock_guard<std::mutex> g(mu); cur = best; curScore = bestScore; ver = version; }
             Options o;
             o.workers = 1; o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = true;
-            o.fixCounts = io.fixCounts;
+            o.fixCounts = io.fixCounts; o.countMin = countMin; o.countMax = countMax;
             o.force = pickRegion(p, cur, kind, rng, io.wideCohort);
             kind = (kind + 1) % 5;
             const unsigned long long key = regionKey(o.force);
