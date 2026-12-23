@@ -1955,7 +1955,7 @@ private fun FlatCell(
                     vk == 1 -> Modifier.violationBorder(true, vioColor, 6.dp, halo = cs.surface)
                     vk == 2 -> Modifier.violationBorder(false, vioSoftColor, 6.dp, halo = cs.surface)
                     // [3.719.0] セル地が surface と見分けにくい（1.5:1 未満）ときは設定に関係なく輪郭を引く（白地に白いシフト色など）。
-                    plainBorder || lowContrastOutline(bg.luminance(), cs.surface.luminance()) -> Modifier.border(1.dp, cs.outline, RoundedCornerShape(6.dp))
+                    plainBorder || lowContrastOutline(bg.luminance(), cs.background.luminance()) -> Modifier.border(1.dp, cs.outline, RoundedCornerShape(6.dp))
                     else -> Modifier
                 })
                 .clickable(onClick = onClick)
