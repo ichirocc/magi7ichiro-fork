@@ -127,17 +127,28 @@ internal fun homeRemainingLabel(bestHard: Long, shortDays: Int, breakdown: Map<S
 
 /** ホームの主ボタンの 1 行に収める字数（全幅のボタンで折り返さない上限）。 */
 internal const val HOME_BUTTON_MAX_CHARS = 18
+/** 主ボタンの字の大きさ（sp）と、端末の幅のうち字に使えない分（画面・カード・ボタンの左右の余白、dp）。 */
+private const val HOME_BUTTON_SP = 18f
+private const val HOME_BUTTON_PAD_DP = 120
+
+/** 文言 [label] がホームの主ボタンの 1 行に収まるか: 字数（文字拡大では 18 字 ÷ 倍率、3.719.0）と、端末の幅 [widthDp]（3.727.168）。1 行に限らない拡大の端末は字数だけで見る。 */
+internal fun fitsHomeButton(label: String, fontScale: Float, widthDp: Int): Boolean {
+    if (label.length > (HOME_BUTTON_MAX_CHARS / fontScale).toInt()) return false
+    // 字の幅の見積もり: 全角 1、半角の英数とカナ 0.57、ほかの半角 0.4
+    val em = label.sumOf { c -> (if (c.isAsciiAlnum() || c in '｡'..'ﾟ') 0.57 else if (c.code < 0x80) 0.4 else 1.0) }
+    return a11yMaxLines(fontScale) > 1 || em * HOME_BUTTON_SP * fontScale <= widthDp - HOME_BUTTON_PAD_DP
+}
+private fun Char.isAsciiAlnum() = this in '0'..'9' || this in 'a'..'z' || this in 'A'..'Z'
 
 /**
  * ホームの主ボタンに最初の対象（名前・日）を前置きする（「アリフ 10/8の希望を見る」）。対象が無いとき、または
- * 前置きで [HOME_BUTTON_MAX_CHARS] を超えるときは元の文言のまま（対象は「次に確認する問題」の行が名指しする）。
+ * 前置きで 1 行に収まらない（[fitsHomeButton]）ときは元の文言のまま（対象は「次に確認する問題」の行が名指しする）。
  */
-internal fun homeTargetLabel(base: String, name: String?, day: String?, fontScale: Float = 1f): String {
+internal fun homeTargetLabel(base: String, name: String?, day: String?, fontScale: Float = 1f, widthDp: Int = 360): String {
     val t = listOfNotNull(name?.takeIf { it.isNotBlank() }, day?.takeIf { it.isNotBlank() }).joinToString(" ")
     if (t.isEmpty()) return base
     val label = if (base == HOME_WISH_BUTTON) "${t}の希望を見る" else "${t}の$base"
-    // 文字拡大では 1 行に入る字数も縮む（18 字 ÷ 倍率、3.719.0）。
-    return if (label.length <= (HOME_BUTTON_MAX_CHARS / fontScale).toInt()) label else base
+    return if (fitsHomeButton(label, fontScale, widthDp)) label else base
 }
 
 internal const val HOME_WISH_BUTTON = "ぶつかっている希望を見る"

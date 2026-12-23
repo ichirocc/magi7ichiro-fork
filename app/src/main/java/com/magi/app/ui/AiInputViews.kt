@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +48,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 internal const val AI_WISH_BUTTON = "言葉で希望を入れる（端末内 AI）"
 internal const val AI_WISH_HINT = "例: 佐藤さん 12/3 と 12/10 は休み希望、山本さんは 24日 Dﾃ"
 internal const val AI_RULE_BUTTON = "言葉でルールを入れる（端末内 AI）"
-internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない。7日の中に休みを2回以上。古泉さんの Dﾃ は月2〜4回。第3週は柳グループの全員に有・休・Dﾃ以外を1日以上"
+internal const val AI_RULE_HINT = "例: Dﾃ の翌日に Aｱ は入れない。できれば Dﾃ の翌日は休み。Dﾃ は次まで5日以上空ける。7日の中に休みを2回以上。佐藤さんの Dﾃ は月2〜4回。第3週は新人グループの全員に有・休・Dﾃ以外を1日以上"
 internal const val AI_VOICE_BUTTON = "声で入れる"
 internal const val AI_VOICE_UNAVAILABLE = "この端末では音声入力を使えません"
 internal const val AI_HEARD = "聞き取った文"
@@ -60,7 +61,7 @@ internal const val AI_ASK_HINT = "例: 第三週で柳グループの職員が �
 internal const val AI_ASK_NOTE = "端末内の AI が質問を条件に直し、MAGI が勤務表を調べて答えます（勤務表は変えません）。週は月曜始まりで、1 日を含む週が第 1 週です"
 internal const val AI_SUMMARY_BUTTON = "AI で要約する（端末内）"
 internal const val AI_WISH_NOTHING = "希望として読み取れる内容がありませんでした。「山本さんは 24日 休み」のように、誰が・何日に・どのシフトかを入れてください"
-internal const val AI_RULE_NOTHING = "ルールとして読み取れる内容がありませんでした。例のような言い方（並びの禁止・期間の回数・個人の回数・グループの日数）で入れてください"
+internal const val AI_RULE_NOTHING = "ルールとして読み取れる内容がありませんでした。例のような言い方（入れない並び・続けたい並び・シフトの間隔・期間の回数・個人の回数・グループの日数）で入れてください"
 internal const val AI_PENDING_HINT = "確かめたいことが残っています。答えるか［この行は捨てる］を押すと登録できます"
 internal const val AI_NONE_PICKED = "登録する行にチェックを付けてください"
 internal const val AI_NOT_TAKEN = "登録しないもの"
@@ -72,22 +73,24 @@ internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取りま
  * 聞き返せない行・捨てた行・この入口で入らない話の案内は理由つきで下に出す（AI の出力は信用しない＝登録されるのは照合を通った行だけ）。
  * 読み取った行は［直す］で欄を選び、聞き返しと同じ札・数で手で直せる（[edits]、3.727.154）。
  * 入れても変わらない行・担当外の行は最初のチェックを外しておき（[preselect]）、問いが残っている間は登録を押せない（答え忘れた行が黙って消えない）。
+ * 答えの照らし直し（[reparse]）は長い文では秒単位でかかるので画面のスレッドの外で行い、その間は札・［読み取る］・登録を止める（続けて押すと、まだ見ていない次の問いが消えた。3.727.168）。
+ * 書いた・話した文は画面を回しても残す（声の入力の画面から戻る間に回しても消えない）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> AiTextInputRow(
     button: String, hint: String, enabled: Boolean,
-    read: suspend (String) -> AiRead<T>, reparse: (String, String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
+    read: suspend (String) -> AiRead<T>, reparse: suspend (String, String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
     vocabulary: () -> List<String> = { emptyList() },
     edits: (T) -> List<AiInput.Edit> = { emptyList() },
     preselect: (T) -> Boolean = { true },
     nothingRead: String = "読み取れる内容がありませんでした",
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
     if (!open) return
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var read0 by remember { mutableStateOf(false) }
@@ -135,19 +138,23 @@ internal fun <T> AiTextInputRow(
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending.firstOrNull()?.let { r ->
-                    AiFollowUp(r, left = pending.size, heard = heard,
-                        onAnswer = { v ->
-                            pending.removeAt(0)
-                            val p = reparse(AiInput.fill(r, v), heard)
-                            if (p == null) { error = AI_FAILED; if (r !in replacing) dropped += r }   // 答えた行を黙って消さない
-                            replacing.remove(r)?.let { old ->
-                                // 通れば元の行と置き換え、まだ問いが続くなら次の問いへ引き継ぐ。同じ中身の行が 2 つあっても、直した行そのものを外す
-                                if (p != null && p.items.isNotEmpty()) items.indexOfFirst { it === old }.takeIf { it >= 0 }?.let { items.removeAt(it); picked.removeAt(it) }
-                                else p?.rejected?.firstOrNull { it.ask != null }?.let { replacing[it] = old }
+                    AiFollowUp(r, left = pending.size, heard = heard, enabled = !busy,
+                        onAnswer = { v -> if (!busy) {
+                            busy = true
+                            scope.launch {
+                                val p = reparse(AiInput.fill(r, v), heard)
+                                pending.remove(r)
+                                if (p == null) { error = AI_FAILED; if (r !in replacing) dropped += r }   // 答えた行を黙って消さない
+                                replacing.remove(r)?.let { old ->
+                                    // 通れば元の行と置き換え、まだ問いが続くなら次の問いへ引き継ぐ。同じ中身の行が 2 つあっても、直した行そのものを外す
+                                    if (p != null && p.items.isNotEmpty()) items.indexOfFirst { it === old }.takeIf { it >= 0 }?.let { items.removeAt(it); picked.removeAt(it) }
+                                    else p?.rejected?.firstOrNull { it.ask != null }?.let { replacing[it] = old }
+                                }
+                                p?.let { take(it, front = true) }
+                                busy = false
                             }
-                            p?.let { take(it, front = true) }
-                        },
-                        onDrop = { pending.removeAt(0); if (replacing.remove(r) == null) dropped += r })
+                        } },
+                        onDrop = { if (!busy && pending.remove(r) && replacing.remove(r) == null) dropped += r })
                 }
                 if (read0) {
                     items.forEachIndexed { n, item ->
@@ -196,12 +203,12 @@ internal fun <T> AiTextInputRow(
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, onAnswer: (String) -> Unit, onDrop: () -> Unit) {
+internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, enabled: Boolean, onAnswer: (String) -> Unit, onDrop: () -> Unit) {
     val ask = r.ask ?: return
     val cs = MaterialTheme.colorScheme
     @Composable fun chips(options: List<AiInput.Option>, selected: (AiInput.Option) -> Boolean, onClick: (AiInput.Option) -> Unit) =
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEach { o -> MagiFilterChip(selected = selected(o), onClick = { onClick(o) }, label = { Text(o.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
+            options.forEach { o -> MagiFilterChip(selected = selected(o), onClick = { onClick(o) }, enabled = enabled, label = { Text(o.label) }, modifier = Modifier.heightIn(min = 48.dp)) }
         }
     Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,7 +233,7 @@ internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, onAnswer:
                 AiInput.AskType.CHOICE -> split({ false }) { onAnswer(it.value) }
                 AiInput.AskType.MULTI -> {
                     split({ it.value in multi }) { o -> if (o.value in multi) multi.remove(o.value) else multi.add(o.value) }
-                    MagiOutlinedButton(onClick = { onAnswer(multi.joinToString("、")) }, enabled = multi.isNotEmpty(),
+                    MagiOutlinedButton(onClick = { onAnswer(multi.joinToString("、")) }, enabled = enabled && multi.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth()) { Text(if (multi.isEmpty()) "選んでください" else "${multi.size}つで決める") }
                 }
                 AiInput.AskType.NUMBER -> {
@@ -238,11 +245,11 @@ internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, onAnswer:
                     OutlinedTextField(value = number, onValueChange = { v -> number = v.filter { it.isDigit() }.take(3) }, singleLine = true,
                         placeholder = { Text("${ask.min}〜${ask.max}${ask.unit}") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         isError = number.isNotEmpty() && n == null, modifier = Modifier.fillMaxWidth())
-                    MagiOutlinedButton(onClick = { n?.let { onAnswer(it.toString()) } }, enabled = n != null,
+                    MagiOutlinedButton(onClick = { n?.let { onAnswer(it.toString()) } }, enabled = enabled && n != null,
                         modifier = Modifier.fillMaxWidth()) { Text("次へ") }
                 }
             }
-            TextButton(onClick = onDrop, modifier = Modifier.heightIn(min = 48.dp)) { Text("この行は捨てる") }
+            TextButton(onClick = onDrop, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("この行は捨てる") }
         }
     }
 }
@@ -280,14 +287,14 @@ internal fun rememberVoiceInput(vocabulary: () -> List<String>, onText: (String)
 @Composable
 internal fun AiAskRow(
     button: String, hint: String, enabled: Boolean,
-    read: suspend (String) -> AiRead<AiInput.DayQuery>, reparse: (String, String) -> AiInput.Parsed<AiInput.DayQuery>?,
+    read: suspend (String) -> AiRead<AiInput.DayQuery>, reparse: suspend (String, String) -> AiInput.Parsed<AiInput.DayQuery>?,
     find: suspend (AiInput.DayQuery) -> String, vocabulary: () -> List<String>,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
     if (!open) return
     val scope = rememberCoroutineScope()
-    var text by remember { mutableStateOf("") }
+    var text by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var answer by remember { mutableStateOf<String?>(null) }
@@ -323,8 +330,8 @@ internal fun AiAskRow(
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending?.let { r ->
-                    AiFollowUp(r, left = 1, heard = heard,
-                        onAnswer = { v -> pending = null; reparse(AiInput.fill(r, v), heard).let { p -> if (p == null) error = AI_FAILED; take(p) } },
+                    AiFollowUp(r, left = 1, heard = heard, enabled = !busy,
+                        onAnswer = { v -> if (!busy) { busy = true; scope.launch { val p = reparse(AiInput.fill(r, v), heard); busy = false; if (p == null) error = AI_FAILED; take(p) } } },
                         onDrop = { pending = null })
                 }
                 answer?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }

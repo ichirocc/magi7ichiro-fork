@@ -48,7 +48,7 @@ class GroupCountEqualizerTest {
     @Test fun boostNeverEndsWorseThanDefault() {
         val (st, b) = blockedBoard()
         val hard0 = UnifiedViolationChecker.check(st, b).hard
-        var annealed = false
+        var annealed = false; var better = 0
         for (iters in listOf(30, 3_000)) for (seed in 1L..3L) {
             val base = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = iters, seed = seed)
             val boosted = GroupCountEqualizer.apply(st, b, setOf(1), annealIters = iters, seed = seed, boost = true)
@@ -56,6 +56,7 @@ class GroupCountEqualizerTest {
             assertTrue("$tag ${boosted.spreadAfter} <= ${base.spreadAfter}", boosted.spreadAfter <= base.spreadAfter)
             assertTrue(tag, boosted.spreadAfter < boosted.spreadBefore)   // 長い走りは焼きなましでそろえる（1 組ずつでは 0 件の盤面）
             if (boosted.swaps > 0) annealed = true
+            if (boosted.spreadAfter < base.spreadAfter) better++
             assertTrue(tag, UnifiedViolationChecker.check(st, boosted.schedule).hard <= hard0)
             assertEquals(tag, listOf(7, 7), (0..1).map { i -> boosted.schedule[i].count { it == 0 } })
             assertEquals(tag, 14, boosted.schedule[2].count { it == 2 })
@@ -68,6 +69,7 @@ class GroupCountEqualizerTest {
             assertEquals(tag, base.schedule.map { it.toList() }, again.schedule.map { it.toList() })
         }
         assertTrue(annealed)
+        assertTrue("長い走りを足しているなら、既定では届かない組のどれかで厳密によくなる", better > 0)
     }
 
     /** そろえる対象なし（選んだシフトに 2 人以上で比べる組が無い）は印 [GroupCountEqualizer.Result.noTarget] で見分けられる。 */
@@ -126,6 +128,21 @@ class GroupCountEqualizerTest {
         assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 1))))
         assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 2))))
         assertEquals(2, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 1), Triple(0, 1, 1))))
+    }
+
+    /** 空きマス（-1）のある人の回数は固定しない（CP-SAT はマスを必ず埋める＝固定すると解なし）。全員にあれば固定が 1 件も無い＝対象はあるが組み直さない。 */
+    @Test fun staffWithBlankCellsAreNotFixed() {
+        val full = listOf(List(14) { 1 }, List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 2 })
+        fun blank(vararg who: Int) = full.mapIndexed { i, r -> if (i in who) r.take(13) + listOf(-1) else r }
+        val st = state(blank(0, 1, 2))
+        val eq = GroupCountEqualizer.apply(st, st.schedule.map { it.toIntArray() }.toTypedArray())
+        assertTrue(!eq.noTarget); assertTrue(eq.swaps > 0)
+        val r = GroupCountEqualizer.resolveKeepingCounts(st, eq.schedule, null, 1.0, 1) { false }!!
+        assertTrue("走らせていない印", !r.ran)
+        assertEquals(eq.schedule.map { it.toList() }, r.board.map { it.toList() })
+        val one = state(blank(1))
+        val fix = GroupCountEqualizer.fixedCounts(Problem(one), one.schedule.map { it.toIntArray() }.toTypedArray(), null)
+        for (x in 0 until k) { assertEquals(-1, fix[k + x]); assertTrue(fix[x] >= 0 && fix[2 * k + x] >= 0) }
     }
 
     /** ずれがすでに 0（全員同じ回数）なら探さない＝盤面は変わらない（ブーストでも）。 */

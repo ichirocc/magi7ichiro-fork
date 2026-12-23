@@ -99,6 +99,48 @@ class DayCapHardReliefTest {
         assertTrue("救済の起きる盤面が無い", false)
     }
 
+    /** 救済の 1 行（[DayCapHardRelief.logLine]）: 新しく置いたセル・置かずに減った回・前から在るセル・時間切れの断り。必須が減らなければ出さない。 */
+    @Test fun theLogLineTellsWhatWasPlacedAndWhatWasThereBefore() {
+        val st0 = load("sample_state_v6.json")
+        val p0 = Problem(st0)
+        val rest = p0.restIdx!!
+        val board = st0.schedule.toIntArray2D()
+        fun free(i: Int, j: Int) = !p0.wishLocked(i, j) && !p0.pinned(i, j) && board[i][j] != rest
+        // 同じ日に、休でない自由なマスが 2 つ以上ある日を 1 日えらぶ
+        val j = (0 until p0.T).first { d -> (0 until p0.S).count { free(it, d) } >= 2 }
+        val (i, i2) = (0 until p0.S).filter { free(it, j) }
+        val st = capRest(st0, rest, listOf(j)); val p = Problem(st)
+        fun rests(b: Array<IntArray>) = (0 until p.S).count { b[it][j] == rest && p.wish[it][j] != rest && p.pin[it][j] != rest }
+        fun with(b: Array<IntArray>, who: Int, k: Int) = b.copy2D().also { it[who][j] = k }
+        val there = rests(board).let { if (it > 0) "・前から上限 0 の日に在るセル $it" else "" }
+        val cell = "${st.staff[i].name} ${dayLabel(st.startDate, j)}=${st.shifts[rest].kigou}"
+        val placed = with(board, i, rest)
+        assertEquals("必須違反を避けるため、上限 0 の日に置いた: $cell（必須 3→2・変えたセル 1$there。上限 0 の日の人員過剰として数える）", DayCapHardRelief.logLine(st, board, 3, placed, 2))
+        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastPlaced = false)!!.endsWith("。時間切れのため、置いた数は最少とは限らない）"))
+        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastPlaced = false, leastHard = false)!!.endsWith("。時間切れのため、必須も置いた数も最少とは限らない）"))
+        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastHard = false)!!.endsWith("。時間切れのため、必須は最少とは限らない）"))
+        // 前の回に置いたセルが残る盤面から、置かずに減った回: 「置いていない」と言い切らず、在る数を添える
+        val other = p.allowedShiftsForStaff(i2).first { it != rest && it != board[i2][j] }
+        assertEquals("必須違反を減らした。上限 0 の日に新しく置いたセルは無い（必須 3→2・変えたセル 1・前から上限 0 の日に在るセル ${rests(board) + 1}）",
+            DayCapHardRelief.logLine(st, placed, 3, with(placed, i2, other), 2))
+        assertEquals(null, DayCapHardRelief.logLine(st, board, 3, placed, 3))
+    }
+
+    /** 置けるシフトがどれも上限 0 の日（逃げ先が無い）のマスへ置いた分も、置いたと書く。 */
+    @Test fun aCellWithNoWayOutIsStillLoggedAsPlaced() {
+        val st0 = load("sample_state_v6.json")
+        val p0 = Problem(st0)
+        val board = st0.schedule.toIntArray2D()
+        val j = 0
+        val all = (0 until p0.K).associate { "$it,$j" to "0" }
+        val st = st0.copy(needDay1 = st0.needDay1 + all, needDay2 = st0.needDay2 + all); val p = Problem(st)
+        val i = (0 until p.S).first { !p.wishLocked(it, j) && !p.pinned(it, j) }
+        val k = p.allowedShiftsForStaff(i).first { it != board[i][j] }
+        assertTrue("前提: 逃げ先が無い", !p.dayCapBanned(i, j, k))
+        val line = DayCapHardRelief.logLine(st, board, 3, board.copy2D().also { it[i][j] = k }, 2)!!
+        assertTrue(line, line.startsWith("必須違反を避けるため、上限 0 の日に置いた: "))
+    }
+
     @Test fun leavesTheBoardAloneWithoutCapZeroDays() {
         val st = load("sample_state_v6.json")
         val board = st.schedule.toIntArray2D()

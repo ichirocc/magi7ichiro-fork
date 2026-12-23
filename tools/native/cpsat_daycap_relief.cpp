@@ -3,6 +3,7 @@
 // flat（tools/native/state_to_flat.py）は日の上限 0 の表を持たないので、Kotlin Problem.dayCapBanned と同じ表を別のファイルで渡す
 //   （tools/loop/HardFloorExport の model.json の allowed − allowedAt − 拡張希望）。
 // 出力: ①表を入れた通常の solve の第 1 段（必須の最少と証明までの時間）②救済の結果をエンジンの採点（fullEvalParts）で照合。
+// flat は手動固定の表も持たない＝手動固定を守るかはここでは確かめていない（アプリでは Kotlin の採否 `holdsManualPins` が見る）。
 #define main parity_main
 #include "host_parity_bench.cpp"
 #undef main
@@ -47,7 +48,7 @@ int main(int argc, char** argv) {
     int placed = 0, changed = 0, extHit = 0, wishBroken = 0;
     for (int i = 0; i < p.S; i++) for (int j = 0; j < p.T; j++) {
         const size_t c = (size_t)i * p.T + j; const int k = r.board[c];
-        if (k != board[c]) { changed++; if (p.capBanned(i, j, k)) placed++; if (wishLockedN(p, i, j)) wishBroken++; }
+        if (k != board[c]) { changed++; if (p.capBanned(i, j, k)) placed++; if (wishLockedN(p, i, j) && k != lockToN(p, i, j)) wishBroken++; }
         if (p.extWishBanned(i, j, k) && k != board[c]) extHit++;
     }
     int pinWorse = 0;   // 回数固定（lo==hi）の後退（Kotlin exactPinRegression と同じ見方）
@@ -58,8 +59,8 @@ int main(int argc, char** argv) {
         for (int j = 0; j < p.T; j++) { n0 += board[(size_t)i * p.T + j] == k; n1 += r.board[(size_t)i * p.T + j] == k; }
         if (std::abs(n1 - lo) > std::abs(n0 - lo)) pinWorse++;
     }
-    printf("回数固定の後退 %d\n", pinWorse);
-    printf("RELIEF %.1fs workers=%d | hard %lld -> %lld (model %lld proven=%d) | weighted(fair 込み) %lld -> %lld | 上限0に置いた %d (model %lld) 変更 %d (④の前 %lld) | 拡張希望 %d 希望固定 %d\n",
-           r.wallSeconds, workers, h0, h1, r.hard, (int)r.hardProven, w0, w1, placed, r.capPlaced, changed, r.moved, extHit, wishBroken);
-    return (h1 == r.hard && h1 < h0 && extHit == 0 && wishBroken == 0) ? 0 : 1;
+    printf("回数固定の後退 %d（手動固定は flat に無いので確かめていない）\n", pinWorse);
+    printf("RELIEF %.1fs workers=%d | hard %lld -> %lld (model %lld proven=%d) 置いた数の証明=%d | weighted(fair 込み) %lld -> %lld | 上限0に置いた %d (model %lld) 変更 %d (④の前 %lld) | 拡張希望 %d 希望固定 %d\n",
+           r.wallSeconds, workers, h0, h1, r.hard, (int)r.hardProven, (int)r.capProven, w0, w1, placed, r.capPlaced, changed, r.moved, extHit, wishBroken);
+    return (h1 == r.hard && h1 < h0 && extHit == 0 && wishBroken == 0 && pinWorse == 0) ? 0 : 1;
 }

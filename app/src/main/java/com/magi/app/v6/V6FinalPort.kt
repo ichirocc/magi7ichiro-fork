@@ -30,6 +30,8 @@ const val CPSAT_RESOLVE_STALL_MS = 10_000L
 const val DAYCAP_RELIEF_MS = 3_000L
 /** 同じ最終段の CP-SAT 版（[DayCapHardRelief.applyCpsat]）の持ち時間（秒）。必須が減らないと分かれば数秒で終わる。 */
 const val DAYCAP_CPSAT_RELIEF_SEC = 20.0
+/** その段の進み具合の知らせの名前。探索の外の知らせ＝受け手は「改善の無い時間」の計測に使わない。 */
+const val DAYCAP_RELIEF_PHASE = "上限0の日の救済（CP-SAT）"
 /** 解き直しの最良がこの時間更新されなければ打ち切る（`PolishGate.mafs2Enabled` のときだけ。暫定値、測定は 3.727.106）。 */
 const val RESOLVE_STALL_STOP_MS = 30_000L
 /** 操作ログの所要時間の行に添える後処理パスの数。 */
@@ -110,9 +112,24 @@ object V6FinalPort {
         val logs: List<MirrorLog>,
     )
 
-    /** 探索がどう終わったか（画面の説明用、3.643.0）。採否・探索・早期終了には配線しない。種別は Watchdog 行の「実効閾値の種別」と同じ条件。 */
+    /** 探索がどう終わったか（画面の説明用、3.643.0）。採否・探索・早期終了には配線しない。種別の決め方は [stopKindOf]。 */
     enum class StopKind { DEADLINE, PLATEAU_FLOOR, WISH_FLOOR, HARD_FLOOR_PROVEN, C3N_WALL_CERTIFIED, C3N_WALL_EMPIRICAL, NORMAL_STALL }
-    data class StopSummary(val earlyStop: Boolean, val kind: StopKind, val usedSec: Int, val budgetSec: Int, val stalledSec: Int, val remainingHard: Int)
+    /** [provenHard]＝早く終えた根拠にした必須の最少（[StopKind.HARD_FLOOR_PROVEN] のときだけ。上限 0 の日に置かない範囲の件数）。最終段がその日に置いて減らすと [remainingHard] はこれより少ない。 */
+    data class StopSummary(val earlyStop: Boolean, val kind: StopKind, val usedSec: Int, val budgetSec: Int, val stalledSec: Int, val remainingHard: Int, val provenHard: Int? = null)
+    /**
+     * 終わり方の種別（`docs/stall_escape.md` §5.6）。条件と順序は Watchdog 行の「実効閾値の種別」と同じ（人員不足の床 → 希望衝突の床 → 証明 → c3n 壁 → 通常）。
+     * ただし [reliefCut]＝上限 0 の日の救済（[DayCapHardRelief]）が必須を減らした回は先に分ける: 「床」「壁」は上限 0 の日に置かない前提＝残った必須の説明にならない
+     * （証明 [floorProven] だけは「置かない範囲の最少」として言える＝[StopSummary.provenHard]）。壁は最終盤面の診断で証明相当（全セル希望固定）と経験的に分ける。
+     */
+    internal fun stopKindOf(fired: Boolean, reliefCut: Boolean, floorProven: Boolean, covUFloor: Boolean, wishFloor: Boolean, wall: Boolean, wallCertified: () -> Boolean): StopKind = when {
+        !fired -> StopKind.DEADLINE
+        reliefCut -> if (floorProven) StopKind.HARD_FLOOR_PROVEN else StopKind.NORMAL_STALL
+        covUFloor -> StopKind.PLATEAU_FLOOR
+        wishFloor -> StopKind.WISH_FLOOR
+        floorProven -> StopKind.HARD_FLOOR_PROVEN
+        wall -> if (wallCertified()) StopKind.C3N_WALL_CERTIFIED else StopKind.C3N_WALL_EMPIRICAL
+        else -> StopKind.NORMAL_STALL
+    }
 
     data class ActionResult(
         val schedule: Array<IntArray>,
@@ -1090,10 +1107,11 @@ object V6FinalPort {
                             "（HARD ${refReport.hard} / total ${refReport.total} のまま後処理の結果を採用）"))
                 }
                 if (imp) {
+                    val before = refReport
                     refSched = extra.schedule; refReport = extra.report
                     extraLog = listOf(
                         MirrorLog(level = "I", tag = "ExtraRefine",
-                            message = "予算残${extraMs / 1000}sで追加精製: HARD ${refReport.hard}→${extra.report.hard} / total ${refReport.total}→${extra.report.total}"),
+                            message = "予算残${extraMs / 1000}sで追加精製: HARD ${before.hard}→${extra.report.hard} / total ${before.total}→${extra.report.total}"),
                         // [監査(3c)/N3と同型] ログ末尾の UnifiedCheck/違反詳細は「精製前の盤面」の診断のまま残るため、
                         //   採用した勤務表の集計を明示して件数の取り違えを防ぐ。
                         MirrorLog(level = "I", tag = "UnifiedCheck",
@@ -1103,23 +1121,6 @@ object V6FinalPort {
             }
         }
         val tExtra1 = EngineClock.nowMs()
-        val overBudget = tb.overBudget(tExtra1)
-        val timingLog = MirrorLog(
-            level = if (overBudget) "W" else "I",
-            tag = "TIME",
-            message = "総${(tExtra1 - startMs) / 1000.0}s (予算${seconds}s＋後処理${POST_RESERVE_SEC}s＋玉突き${CHAIN_RESERVE_SEC}s${if (overBudget) " 超過" else ""}): " +
-                "探索${(tFirst1 - tFirst0) / 1000.0}s + 連鎖${(tChain1 - tFirst1) / 1000.0}s + 解き直し${(tResolve1 - tChain1) / 1000.0}s + 統合${(tIntegration1 - tResolve1) / 1000.0}s + 後処理${(tPost1 - tIntegration1) / 1000.0}s + 追加精製${(tExtra1 - tPost1) / 1000.0}s " +
-                "/ workers設定${workers} " +
-                (if (opts.algorithm == V6Algorithm.V5) "SAチェーン${workers}本"
-                 else "実効仮説${effHypotheses}${if (effHypotheses < plannedHypotheses) "（設定${plannedHypotheses}をコア数まで縮小）" else ""}"),
-        )
-        val timeSummary = TimeSummary(
-            totalMs = tExtra1 - startMs,
-            phases = listOf("探索" to tFirst1 - tFirst0, "連鎖" to tChain1 - tFirst1, "解き直し" to tResolve1 - tChain1,
-                "統合" to tIntegration1 - tResolve1, "後処理" to tPost1 - tIntegration1, "追加精製" to tExtra1 - tPost1),
-            postTop = post.passMs.entries.sortedByDescending { it.value }.take(TIME_POST_TOP_N).filter { it.value >= 1000L }.map { it.key to it.value },
-            overBudget = overBudget,
-        )
         val integrationLog = integrated.logs
         // [3.283.0/ログ強化] ウォッチドッグの内部状態を非発火時も1行で可視化。旧: 発火時の EarlyStop 行のみで、
         //   「なぜ発火しなかったか」（実効閾値の選択・探索終了時点の停滞量・c3n壁診断の結果）がログから読めず、
@@ -1244,19 +1245,43 @@ object V6FinalPort {
             .filter { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsExtWishBan(cappedInput, it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
         val bestStage = pickBestStage(safeStages + dayCapKept)
         // 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減るときだけ）。
+        val tRelief0 = EngineClock.nowMs()
         val relief1 = DayCapHardRelief.apply(state, bestStage.sched, bestStage.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS)
         // 1〜2 セルの手で減らない分は CP-SAT で（必須が減るときだけ。止める操作のあとは走らせない）。
-        if (relief1.report.hard > 0 && baseProblem.dayCapZero != null && CpsatBridge.available && isActive)
-            progressWatch("上限0の日の救済（CP-SAT） 最大${DAYCAP_CPSAT_RELIEF_SEC.toLong()}秒", null, 0L, EngineClock.nowMs() - startMs)
+        //   待つ間は 1 秒ごとに、盤面の採点つきで直に知らせる: 背景の実行の画面と通知は採点の無い知らせを捨て、自分で進む時計も持たない（経過と残りが止まって見える）。
+        //   監視（[progressWatch]）には通さない＝探索の最良と停滞の判定を動かさない。
+        var reliefToldMs = 0L
         val relief = DayCapHardRelief.applyCpsat(state, relief1.schedule, relief1.report, DAYCAP_CPSAT_RELIEF_SEC,
-            Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed) { !isActive }
-            .let { DayCapHardRelief.Result(it.schedule, it.report, relief1.placed + it.placed) }
+            Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed, onWait = {
+                val nowMs = EngineClock.nowMs()
+                if (nowMs - reliefToldMs >= 1_000L) {
+                    reliefToldMs = nowMs
+                    onProgress("$DAYCAP_RELIEF_PHASE 最大${DAYCAP_CPSAT_RELIEF_SEC.toLong()}秒", relief1.report, observedIters.get(), nowMs - startMs)
+                }
+            }) { !isActive }
+        val tRelief1 = EngineClock.nowMs()
         val finalSched = relief.schedule
         val finalReport = relief.report
-        val reliefLog = if (relief.placed.isEmpty()) emptyList() else listOf(MirrorLog(level = "W", tag = "上限0の日",
-            message = "必須違反を避けるため、上限 0 の日に置いた: " + relief.placed.joinToString("、") { (i, j, k) ->
-                "${state.staff.getOrNull(i)?.name ?: i} ${dayLabel(state.startDate, j)}=${state.shifts.getOrNull(k)?.kigou ?: k}"
-            } + "（必須 ${bestStage.report.hard}→${finalReport.hard}。上限 0 の日の人員過剰として数える）"))
+        // 所要時間は救済まで含める（終わり方の「使った時間」と同じ終わり）。予算超過は救済の前の枠で見る＝救済は枠の外に置いた段。
+        val overBudget = tb.overBudget(tExtra1)
+        val timingLog = MirrorLog(
+            level = if (overBudget) "W" else "I",
+            tag = "TIME",
+            message = "総${(tRelief1 - startMs) / 1000.0}s (予算${seconds}s＋後処理${POST_RESERVE_SEC}s＋玉突き${CHAIN_RESERVE_SEC}s${if (overBudget) " 超過" else ""}): " +
+                "探索${(tFirst1 - tFirst0) / 1000.0}s + 連鎖${(tChain1 - tFirst1) / 1000.0}s + 解き直し${(tResolve1 - tChain1) / 1000.0}s + 統合${(tIntegration1 - tResolve1) / 1000.0}s + 後処理${(tPost1 - tIntegration1) / 1000.0}s + 追加精製${(tExtra1 - tPost1) / 1000.0}s + 上限0の日の救済${(tRelief1 - tRelief0) / 1000.0}s " +
+                "/ workers設定${workers} " +
+                (if (opts.algorithm == V6Algorithm.V5) "SAチェーン${workers}本"
+                 else "実効仮説${effHypotheses}${if (effHypotheses < plannedHypotheses) "（設定${plannedHypotheses}をコア数まで縮小）" else ""}"),
+        )
+        val timeSummary = TimeSummary(
+            totalMs = tRelief1 - startMs,
+            phases = listOf("探索" to tFirst1 - tFirst0, "連鎖" to tChain1 - tFirst1, "解き直し" to tResolve1 - tChain1,
+                "統合" to tIntegration1 - tResolve1, "後処理" to tPost1 - tIntegration1, "追加精製" to tExtra1 - tPost1, "上限0の日の救済" to tRelief1 - tRelief0),
+            postTop = post.passMs.entries.sortedByDescending { it.value }.take(TIME_POST_TOP_N).filter { it.value >= 1000L }.map { it.key to it.value },
+            overBudget = overBudget,
+        )
+        val reliefLog = listOfNotNull(DayCapHardRelief.logLine(state, bestStage.sched, bestStage.report.hard, finalSched, finalReport.hard, relief.leastPlaced, relief.leastHard)
+            ?.let { MirrorLog(level = "W", tag = "上限0の日", message = it) })
         // [MAGI-021/022] 採否は必須の「件数」で比べる（docs/adoption.md）＝人員不足 1 を解いて禁止連続 1 を作る入れ替わりは件数では見えない。
         //   採否は変えず、入力に無かった必須違反（族・場所）と解消した必須違反をログに出す（画面の変更案の同一性検査と説明を揃える）。
         val identityLog = identitySwapLog(state, inputReport, finalReport)
@@ -1568,9 +1593,7 @@ object V6FinalPort {
         // post.logs は post.report.logs の部分集合なので両方足すと重複する → post.report.logs のみ使う。
         // [UX調査] sentinelLog（1文）だけでは後続の個々の行まで読者が覚えていられない（history参照）。
         val postReportLogs = annotateStaleLogsIfRegressed(post.report.logs, regression ?: if (staleWithoutRegression) "" else null)
-        // 終わり方の要約（画面の説明用）。種別の条件と順序は Watchdog 行の「実効閾値の種別」と同じ（plateau → 希望衝突の床 →
-        //   c3n 壁 → 通常）。壁は最終盤面の診断で証明相当（全セル希望固定）と経験的に分ける。採否・探索には使わない。
-        //   ログにも同じ値を 1 行出す＝画面の説明を後から照合できる。
+        // 終わり方の要約（画面の説明用）。種別は [stopKindOf]。採否・探索には使わない。ログにも同じ値を 1 行出す＝画面の説明を後から照合できる。
         val stopSummary = run {
             val nonCovU = wd.bestNonCovUHard.get()
             val wishReachedEnd = wd.bestHard.get() == wishFloorLogged && (bestWishReached() || wishReachedOn(chained.schedule, wd.bestHard.get()))
@@ -1580,26 +1603,23 @@ object V6FinalPort {
             val fired = (wd.stagnationFired.get() && tChain1 < searchDeadlineMs - 1_000L) || resolveStalledEarly
             // 壁で止まったときだけ最終盤面を診断する（約 20 ms）。残存分析の `wallProof.diagnoseBoard` とは別＝そちらは変えない。
             fun wallCertified() = runCatching { V6PortAnalyzer.diagnoseForbiddenRuns(state, finalSched).allBlockedCertified }.getOrDefault(false)
+            val kind = stopKindOf(fired, reliefCut = finalReport.hard < bestStage.report.hard,
+                floorProven = config.floorShortStall && cpsatHardFloorReached.get(),
+                covUFloor = config.floorShortStall && wd.bestHard.get() <= hardFloor && nonCovU == 0,
+                wishFloor = wishReachedEnd, wall = wd.stagnationWall.get() && wd.bestNonCovUAllC3n.get(), wallCertified = ::wallCertified)
             StopSummary(
                 earlyStop = fired,
-                kind = when {
-                    !fired -> StopKind.DEADLINE
-                    config.floorShortStall && wd.bestHard.get() <= hardFloor && nonCovU == 0 -> StopKind.PLATEAU_FLOOR
-                    wishReachedEnd -> StopKind.WISH_FLOOR
-                    config.floorShortStall && cpsatHardFloorReached.get() -> StopKind.HARD_FLOOR_PROVEN
-                    wd.stagnationWall.get() && wd.bestNonCovUAllC3n.get() ->
-                        if (wallCertified()) StopKind.C3N_WALL_CERTIFIED else StopKind.C3N_WALL_EMPIRICAL
-                    else -> StopKind.NORMAL_STALL
-                },
+                kind = kind,
                 usedSec = ((EngineClock.nowMs() - startMs) / 1000).toInt(),
                 budgetSec = seconds,
                 stalledSec = ((tChain1 - lastImpAtSearchEnd).coerceAtLeast(0L) / 1000).toInt(),
                 remainingHard = finalReport.hard,
+                provenHard = cpsatSnap?.hardBound?.toInt()?.takeIf { kind == StopKind.HARD_FLOOR_PROVEN },
             )
         }
         val stopLog = listOf(MirrorLog(level = "I", tag = "StopSummary",
             message = "終わり方: ${stopSummary.kind}（停滞で早期終了=${if (stopSummary.earlyStop) "あり" else "なし"}）・使用${stopSummary.usedSec}s／予算${stopSummary.budgetSec}s" +
-                "・探索終了時の無改善${stopSummary.stalledSec}s・必須${stopSummary.remainingHard}件"))
+                "・探索終了時の無改善${stopSummary.stalledSec}s・必須${stopSummary.remainingHard}件" + (stopSummary.provenHard?.let { "（上限 0 の日に置かない範囲の最少 ${it}件を証明）" } ?: "")))
         val logs = listOf(timingLog, budgetPlanLog, nativeLog, tuningLog) + toleratedLogs + cappedLog + pinLog + extLog + wishLog + identityLog + reliefLog + cpsatLog + adoptedLog + sentinelLog + integrationLog + seesawLog + cohortLog + extraLog + watchdogLog + contentionLog + ledgerLog + residualLog + stagnationLog + stopLog + gate.logs + first.phaseLogs + (if (chained !== first) chained.phaseLogs else emptyList()) + postReportLogs
         // [3.327.0/外部レビュー High1] `post` の診断（C1頭打ち・回数固定の却下記録）は **post.schedule を
         //   観測した結果**。ところが finalSched はこのあと ExtraRefine で差し替わる（refSched）か、

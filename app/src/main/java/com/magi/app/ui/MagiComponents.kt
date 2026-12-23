@@ -214,10 +214,10 @@ internal fun MagiOutlinedButton(
  * 選択＝primary 2dp の枠、非選択＝outline 1dp の枠を明示する（選択を淡い面だけで示さない＝DESIGN.md §3.1）。形は capsule。
  */
 @Composable
-internal fun MagiFilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier) {
+internal fun MagiFilterChip(selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val cs = MaterialTheme.colorScheme
-    FilterChip(selected = selected, onClick = onClick, label = label, modifier = modifier, shape = MagiCorners.capsule,
-        border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = cs.outline,
+    FilterChip(selected = selected, onClick = onClick, label = label, modifier = modifier, enabled = enabled, shape = MagiCorners.capsule,
+        border = FilterChipDefaults.filterChipBorder(enabled = enabled, selected = selected, borderColor = cs.outline,
             selectedBorderColor = cs.primary, selectedBorderWidth = 2.dp))
 }
 

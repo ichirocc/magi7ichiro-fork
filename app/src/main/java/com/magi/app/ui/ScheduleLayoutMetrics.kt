@@ -40,6 +40,9 @@ internal object ScheduleLayoutMetrics {
     private const val SEARCH_BAR_DP = 72
     /** [3.648.0] 必須チップ・種別フィルタ（チップ 2 段）・凡例の短い一覧＋検索を 1 枚にした道具カード（違反があるとき）。 */
     private const val TOOLS_CARD_DP = 136
+    /** 本文の先頭の画面名（3.727.161）と、その下の状態の行。 */
+    private const val SCREEN_TITLE_DP = 34
+    private const val STATE_ROW_DP = 48
     private const val SECTION_TITLE_DP = 32
     private const val OLD_HINT_DP = 28
     private const val CARD_PAD_DP = 16
@@ -56,10 +59,10 @@ internal object ScheduleLayoutMetrics {
     fun gridCellDp(availDp: Float, cellMinDp: Float, cellMaxDp: Float): Float =
         ((availDp - gridNameDp(availDp, cellMinDp)) / 7f).coerceIn(cellMinDp, cellMaxDp)
 
-    /** タブ本体の縦スクロールが先頭のとき、日ヘッダの上にあるもの。after＝道具カード 1 枚（3.648.0）、
+    /** タブ本体の縦スクロールが先頭のとき、日ヘッダの上にあるもの。after＝画面名・状態の行・道具カード 1 枚（3.648.0・3.727.161）、
      *  before＝旧フィルタ＋検索の 2 枚と旧タイトル/ヒント（3.481.0 前。3.481.0〜3.647.0 の 2 枚構成は 264）。 */
     fun bodyAboveAtTop(after: Boolean): Int {
-        if (after) return SPACER_SMALL_DP + TOOLS_CARD_DP + GAP_DP + SPACER_GRID_TOP_DP
+        if (after) return SPACER_SMALL_DP + GAP_DP + SCREEN_TITLE_DP + GAP_DP + STATE_ROW_DP + GAP_DP + TOOLS_CARD_DP + GAP_DP + SPACER_GRID_TOP_DP
         return SPACER_SMALL_DP + FILTER_BAR_DP + GAP_DP + SEARCH_BAR_DP + GAP_DP + CARD_PAD_DP + SPACER_GRID_TOP_DP +
             SECTION_TITLE_DP + SPACER_BELOW_TITLE_DP + OLD_HINT_DP + SPACER_BELOW_TITLE_DP
     }

@@ -174,20 +174,21 @@ private:
         for (int i = 0; i < S; i++) for (int j = 0; j < T; j++) {
             const size_t c = (size_t)i * T + j;
             const int h = hint.empty() ? -1 : hint[c];
+            const int base = opt.capBase.size() == (size_t)S * T ? opt.capBase[c] : -1;
+            const int inV = base >= 0 ? base : h;   // 入力の値（救済の②以降のヒントは途中の解＝入力は capBase で受け取る）
             int forced = (!opt.force.empty() && opt.force[c] >= 0) ? opt.force[c] : -1;
             if (opt.fixToHint) forced = h;
             // 希望固定（手動固定でない）は「希望どおり」か「入力のまま」（規則 A＝エンジンの keepsWishPins）。希望だけに固定すると、
             //   入力で希望が外れた盤面（人員不足を避けて外した等）をモデルが表せず、下限が実際の点数を上回った（3.727.103）。
             const bool wishOrInput = forced < 0 && wishLockedN(p_, i, j) && (p_.pin.empty() || p_.pin[c] < 0) && opt.keepInputValues
-                && h >= 0 && h < K && h != p_.wish[c];
+                && inV >= 0 && inV < K && inV != p_.wish[c];
             if (forced < 0 && !wishOrInput && wishLockedN(p_, i, j)) forced = lockToN(p_, i, j);
             if (forced >= 0) { fixed_[c] = forced; continue; }
             std::vector<int> dom;
-            if (wishOrInput) dom = {p_.wish[c], h};
+            if (wishOrInput) dom = {p_.wish[c], inV};
             else for (int k : p_.allowed[i]) if (!(opt.allowDayCap ? p_.extWishBanned(i, j, k) : p_.extBanned(i, j, k))) dom.push_back(k);
             // 入力の値はエンジンが動かさずに残せる（置かない規則は新しく置く手だけ）＝到達できる範囲に入れる。
             if (opt.keepInputValues && h >= 0 && h < K && std::find(dom.begin(), dom.end(), h) == dom.end()) dom.push_back(h);
-            const int base = opt.capBase.size() == (size_t)S * T ? opt.capBase[c] : -1;
             if (!wishOrInput && base >= 0 && base < K && std::find(dom.begin(), dom.end(), base) == dom.end()) dom.push_back(base);
             if (dom.empty()) { fixed_[c] = h >= 0 ? h : p_.restIdx; continue; }
             if (dom.size() == 1) { fixed_[c] = dom[0]; continue; }
@@ -912,14 +913,16 @@ inline Result solve(const MagiProblem& p, const std::vector<int>& hint, const Op
 }
 
 // 上限 0 の日を守るせいで残る必須違反を、その日に置いて減らす（3.727.158、Kotlin DayCapHardRelief の続き）。
-//   日の上限 0 のセルも選択肢に入れ（拡張希望の禁止・希望固定・手動固定は守る）、①必須の件数を最小 ②その件数で「上限 0 の日に置く数」を最小
-//   ③その 2 つを守って入力から変えるセルの数を最小 ④その 2 つを守って重み付きを最小、の順に解く。①が inputHard を下回らなければ
-//   何も返さない（board が空）。①〜③は必須を持つ族（c3・セル・人員）だけのモデル＝短時間で最適まで解ける。③は④の出発点を入力の
-//   近く（＝研磨済みの重み）に置くため（①の解は重みを見ていない）。採否は呼び出し側（チェッカー）が決める。
+//   日の上限 0 のセルも選択肢に入れ（拡張希望の禁止・希望固定・手動固定は守り、回数固定 lo==hi は入力より目標から離さない）、
+//   ①必須の件数を最小 ②その件数で「上限 0 の日に置く数」を最小 ③その 2 つを守って入力から変えるセルの数を最小 ④その 2 つを守って
+//   重み付きを最小、の順に解く。①が inputHard を下回らなければ何も返さない（board が空）。①〜③は必須を持つ族（c3・セル・人員）だけの
+//   モデル＝短時間で最適まで解ける。③は④の出発点を入力の近く（＝研磨済みの重み）に置くため（①の解は重みを見ていない）。
+//   どの段も、前の段までの必須・置いた数を増やさない（時間切れで途中の解を受けても後戻りしない）。採否は呼び出し側（チェッカー）が決める。
 struct ReliefResult {
     std::vector<int> board;          // 必須が減った盤面（減らなければ空）
     long long hard = -1, capPlaced = -1, moved = -1;
     bool hardProven = false;         // ①が最適まで解けた
+    bool capProven = false;          // ②が最適まで解けた（その必須の件数で、置いた数が最少）
     double wallSeconds = 0.0;
 };
 
@@ -964,14 +967,14 @@ inline ReliefResult dayCapRelief(const MagiProblem& p, const std::vector<int>& i
     const auto s1 = run(hardOnly, input, std::min(base.maxSeconds * 0.3, 6.0), false, [](Model& m) { m.cp().Minimize(m.hardCount()); });
     if (res.board.empty()) { res.wallSeconds = elapsed(); return res; }
     res.hardProven = s1 == sat::OPTIMAL;
-    const long long hc = res.hard;
+    // 前の段までに届いた必須・置いた数を上限にする（②③が必須をさらに減らしたら、その件数が次の段の上限）。
+    auto keep = [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), res.hard); m.cp().AddLessOrEqual(m.capPlaced(), res.capPlaced); };
+    res.capProven = run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,
+        [&](Model& m) { keep(m); m.cp().Minimize(m.capPlaced()); }) == sat::OPTIMAL;
     run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,
-        [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), hc); m.cp().Minimize(m.capPlaced()); });
-    const long long cc = res.capPlaced;
-    run(hardOnly, std::vector<int>(res.board), std::min(base.maxSeconds * 0.15, 3.0), false,
-        [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), hc); m.cp().AddLessOrEqual(m.capPlaced(), cc); m.cp().Minimize(m.moved()); });
+        [&](Model& m) { keep(m); m.cp().AddLessOrEqual(m.moved(), res.moved); m.cp().Minimize(m.moved()); });
     run(opt, std::vector<int>(res.board), base.maxSeconds - elapsed(), true,
-        [&](Model& m) { m.cp().AddLessOrEqual(m.hardCount(), hc); m.cp().AddLessOrEqual(m.capPlaced(), cc); m.cp().Minimize(m.objective()); });
+        [&](Model& m) { keep(m); m.cp().Minimize(m.objective()); });
     res.wallSeconds = elapsed();
     return res;
 }

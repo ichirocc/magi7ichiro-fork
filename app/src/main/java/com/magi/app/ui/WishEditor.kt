@@ -366,7 +366,7 @@ private fun ShiftButtonGrid(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         if (sel) Icon(Icons.Filled.Check, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
                         Text((shifts.getOrNull(idx) ?: "") + if (ng) " ⚠" else "",
-                            color = if (dim) cs.onSurfaceVariant else fg, textAlign = TextAlign.Center,
+                            color = if (dim) cs.onSurface else fg, textAlign = TextAlign.Center,
                             fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
                     }
                 }

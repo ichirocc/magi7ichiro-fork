@@ -10,10 +10,12 @@ import com.magi.app.model.MagiState
  *
  * [applyCpsat]（3.727.158）: 上の 1〜2 セルの手で減らない盤面を CP-SAT で解く。実データ 2027-01 は必須 4 が「上限 0 の日に置かない」範囲の
  * 最少で、上限 0 の日に 1 つ置くと 3（4 セルの組み替え）・2 つ置くと 2（11 セル）＝1 手では届かない。必須の件数 → 上限 0 の日に置く数 →
- * 入力から変えるセルの数 → 重み、の順に最小にする（`magi_cpsat::dayCapRelief`）。CP-SAT の無いビルド（JVM のテスト・C#）では何もしない。
+ * 重み、の順に最小にする（`magi_cpsat::dayCapRelief`。入力から変えるセルの数は、重みの段の出発点を入力の近くに置くための中間の段）。
+ * どの段も回数固定（下限＝上限）を入力より目標から離さない。CP-SAT の無いビルド（JVM のテスト・C#）では何もしない。
  */
 object DayCapHardRelief {
-    class Result(val schedule: Array<IntArray>, val report: ViolationReport, val placed: List<Triple<Int, Int, Int>>)
+    /** [leastHard]・[leastPlaced]＝false なら、CP-SAT が「必須が最少」「置く数が最少」を証明しきれずに時間が尽きた。 */
+    class Result(val schedule: Array<IntArray>, val report: ViolationReport, val placed: List<Triple<Int, Int, Int>>, val leastPlaced: Boolean = true, val leastHard: Boolean = true)
 
     fun apply(state: MagiState, schedule: Array<IntArray>, report: ViolationReport, deadlineMs: Long, now: () -> Long = { EngineClock.nowMs() }): Result {
         val p = cachedProblem(state)
@@ -49,10 +51,36 @@ object DayCapHardRelief {
         return Result(cur, best, placed)
     }
 
-    /** CP-SAT の救済。必須が減り、手動固定・希望固定・拡張希望の禁止を守る盤面だけ採る（[Result.placed] は上限 0 の日に新しく置いたセル）。 */
+    /**
+     * 救済の 1 行（必須が減らなければ null）。置いたセルは救済の前 [before] と最後 [after] の盤面の差から拾う＝1〜2 セルの手で置いたセルを
+     * 続く CP-SAT が動かしても、最後の勤務表と合う。上限 0 の日に新しく置かずに減ったときも、減った事実と変えたセルの数を出す。
+     * 救済の前から上限 0 の日に在るセル（前の回の救済・あとから上限 0 にした日）は数だけ添える。逃げ先の無い日（[Problem.dayCapBanned] が偽）も
+     * 置いたことに変わりはない＝上限 0 の表 [Problem.dayCapZero] で見る（希望・手動固定でそうなるセルは除く）。
+     */
+    fun logLine(state: MagiState, before: Array<IntArray>, hardBefore: Int, after: Array<IntArray>, hardAfter: Int, leastPlaced: Boolean = true, leastHard: Boolean = true): String? {
+        if (hardAfter >= hardBefore) return null
+        val p = cachedProblem(state)
+        var changed = 0; var already = 0; val placed = ArrayList<Triple<Int, Int, Int>>()
+        for (i in 0 until p.S) for (j in 0 until p.T) {
+            val k = after[i][j]; val moved = k != before[i][j]
+            if (moved) changed++
+            if (k !in 0 until p.K || p.dayCapZero?.get(j * p.K + k) != true || p.wish[i][j] == k || p.pin[i][j] == k) continue
+            if (moved) placed += Triple(i, j, k) else already++
+        }
+        val tail = "（必須 $hardBefore→$hardAfter・変えたセル $changed${if (already > 0) "・前から上限 0 の日に在るセル $already" else ""}"
+        fun unsure(what: List<String>) = if (what.isEmpty()) "" else "。時間切れのため、${what.joinToString("も")}${if (what.size > 1) "も" else "は"}最少とは限らない"
+        val hard = if (leastHard) emptyList() else listOf("必須")
+        return if (placed.isEmpty()) "必須違反を減らした。上限 0 の日に新しく置いたセルは無い$tail${unsure(hard)}）"
+        else "必須違反を避けるため、上限 0 の日に置いた: " + placed.joinToString("、") { (i, j, k) ->
+            "${state.staff.getOrNull(i)?.name ?: i} ${dayLabel(state.startDate, j)}=${state.shifts.getOrNull(k)?.kigou ?: k}"
+        } + "$tail。上限 0 の日の人員過剰として数える${unsure(if (leastPlaced) hard else hard + "置いた数")}）"
+    }
+
+    /** CP-SAT の救済。必須が減り、手動固定・希望固定・拡張希望の禁止・回数固定を守る盤面だけ採る（[Result.placed] は上限 0 の日に新しく置いたセル）。
+     *  [onWait] は解いている間 200 ms ごとに呼ぶ（画面・通知の経過時間を進めるため）。 */
     fun applyCpsat(
         state: MagiState, schedule: Array<IntArray>, report: ViolationReport, maxSeconds: Double, workers: Int, seed: Long,
-        shouldStop: () -> Boolean = { false },
+        onWait: () -> Unit = {}, shouldStop: () -> Boolean = { false },
     ): Result {
         val none = Result(schedule, report, emptyList())
         val p = cachedProblem(state)
@@ -68,7 +96,8 @@ object DayCapHardRelief {
                 CpsatBridge.nativeCpsatDayCapRelief(job, flat, report.hard.toLong(), maxSeconds, workers, seed)
             }.getOrNull() }, "magi-cpsat-relief").also { it.isDaemon = true; it.start() }
             while (thread.isAlive) {
-                if (shouldStop()) CpsatBridge.nativeCpsatStop(job)
+                // 知らせの失敗でここを抜けない（解いている最中の job を finally が壊す）。
+                if (shouldStop()) CpsatBridge.nativeCpsatStop(job) else runCatching(onWait)
                 thread.join(200L)
             }
             val r = out ?: return none
@@ -83,7 +112,7 @@ object DayCapHardRelief {
                 val k = cand[i][j]
                 if (k != schedule[i][j] && p.dayCapBanned(i, j, k)) placed += Triple(i, j, k)
             }
-            return Result(cand, rep, placed)
+            return Result(cand, rep, placed, leastPlaced = r[2] and 2 != 0, leastHard = r[2] and 1 != 0)
         } finally {
             CpsatBridge.nativeCpsatDestroy(job)
             NativeBridge.nativeDestroyProblem(problemHandle)

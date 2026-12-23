@@ -34,6 +34,9 @@ class NextItemsTest {
         assertEquals("2を開く（福澤の希望）", homeOpenFirstLabel(next[1]))
         assertEquals("1を開く", homeOpenFirstLabel(next[0].copy(name = "とても長い名前の職員さん"), 1f))
         assertEquals("1を開く", homeOpenFirstLabel(next[0], 2f))   // 文字拡大では入る字数が縮む
+        // 字数は 18 以内でも、端末の幅に入らなければ短い語にする（末尾の種類が「…」で消えない）
+        val wide = next[0].copy(name = "佐藤 直美", family = "groupViol")
+        assertEquals("1を開く", homeOpenFirstLabel(wide)); assertEquals("1を開く（佐藤 直美の担当外）", homeOpenFirstLabel(wide, widthDp = 384))
     }
 
     @Test fun noTagAboutFixesBeforeSearching() {
