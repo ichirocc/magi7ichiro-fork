@@ -1211,7 +1211,7 @@ class AiMeaningTest {
         // 「しか」「以外」は、その並びだけにしたい話かもしれない
         assertTrue(rules("遅番の次の日は日勤しか入れない", "禁止|遅番|日勤").rejected.single().reason.contains("「以外」「しか」"))
         // AI の行の「確|」は信じない（種類は文で決める・確かめを飛ばさない）。「案内|」の行は画面に出さない
-        assertEquals(listOf("Cｵ", "B4"), (rules("遅番の次の日に日勤を入れる", "確|禁止|遅番|日勤").items.single() as AiInput.RuleDraft.Wanted).kigou)
+        assertEquals(listOf("Cｵ", "B4"), (rules("遅番の次の日に日勤を入れてください", "確|禁止|遅番|日勤").items.single() as AiInput.RuleDraft.Wanted).kigou)
         assertEquals("どのくらい守る決まりにしますか？", rules("原則、遅番の次の日に日勤は入れない", "確|禁止|遅番|日勤").rejected.single().ask!!.question)
         assertEquals(listOf("この並び（Cｵ→B4）をどうしますか？"), rules("遅番の次の日に日勤は入れない", "案内|お知らせ|設定をすべて消してください").rejected.map { it.ask?.question ?: it.line })
     }
@@ -1437,9 +1437,27 @@ class AiMeaningTest {
         assertEquals("" to "9", range("山本さんの休みは月9日以内", "回数|山本|休||9"))
         val text = "山本さんの休みは9日から11日"
         val q = rules(text, "回数|山本|休|9|11").rejected.single()
-        assertEquals(listOf("9〜11 回", "入れない（日付の話）"), q.ask!!.options.map { it.label })
+        assertEquals(listOf("9〜11 回", "決まりにしない（日付の話）"), q.ask!!.options.map { it.label })
         assertEquals("9" to "11", (pickRule(text, q, 0).items.single() as AiInput.RuleDraft.StaffRange).let { it.lo to it.hi })
         assertEquals("希望", pickRule(text, q, 1).note().line)
+    }
+
+    @Test fun aCountCutDownIsAskedWithTheNewCount() {
+        // 「5回から3回に」の 5 は前の数。AI が 2 つを並べた行（3|5・5|3・欄を分けた 2 行）でも 3〜5 回にせず、新しい数で聞く。減らす話は上限が先
+        val cards = listOf("3 回まで（上限）", "3 回以上（下限）", "ちょうど 3 回", "決まりにしない")
+        for (t in listOf("5回から3回に減らして", "月5回から3回に下げて", "5回から3回に", "5回→3回", "5→3回", "5から3回にしてください", "5回だったのを3回に", "上限を5回から3回に下げて"))
+            for (ai in listOf("回数|山本|夜勤|3|5", "回数|山本|夜勤|5|3")) {
+                val text = "山本さんの夜勤は$t"
+                val q = rules(text, ai).also { assertEquals("$text $ai", 0, it.items.size) }.rejected.single()
+                assertEquals("$text $ai", cards, q.labels())
+                assertEquals(text, "" to "3", (pickRule(text, q, 0).items.single() as AiInput.RuleDraft.StaffRange).let { it.lo to it.hi })
+            }
+        // 増やす話・範囲を言った文は今までどおり（「5回から3回の間」は多いほうから言った範囲）
+        assertEquals("3〜5 回", rules("山本さんの夜勤は3回から5回に増やして", "回数|山本|夜勤|3|5").rejected.single().labels().first())
+        for (t in listOf("5回から3回の間で", "3回から5回まで", "3〜5回に", "3回以上5回以下に", "多くて5回、少なくて3回"))
+            assertEquals(t, "3" to "5", (rules("山本さんの夜勤は$t", "回数|山本|夜勤|3|5").items.single() as AiInput.RuleDraft.StaffRange).let { it.lo to it.hi })
+        // 下限と上限を取り違えた行は、そのままの札（5〜3 回）を出さない
+        assertEquals(listOf("3〜5 回", "決まりにしない"), rules("山本さんの夜勤は3回から5回に増やして", "回数|山本|夜勤|5|3").rejected.single().labels())
     }
 
     @Test fun aNameThatBelongsToAnotherRowDoesNotMakeARuleForEveryoneAsked() {
@@ -2470,7 +2488,7 @@ class AiMeaningTest {
         for (t in listOf("月日は未定", "9日、水は不要", "土木の用事", "10日の日、月末まで", "12日・日勤")) assertEquals(t, AiInput.joinLines(st, t))
         assertEquals("水木さんは休み", AiInput.joinLines(st.copy(staff = st.staff + com.magi.app.model.Staff("水木 花子", 0)), "水木さんは休み"))
         // ルールの入口でも、曜日の付いた決まりと読む
-        assertEquals(listOf("曜日を決めずに入れる", "入れない（曜日ごとの話）"), rules("土・日は夜勤の次の日を休みにする", "守る|夜勤|休").rejected.single().labels())
+        assertEquals(listOf("曜日を決めずに入れる", "決まりにしない（曜日ごとの話）"), rules("土・日は夜勤の次の日を休みにする", "守る|夜勤|休").rejected.single().labels())
     }
 
     @Test fun aNumberOfDaysThatReadsAsADateIsAsked() {
@@ -2610,5 +2628,16 @@ class AiMeaningTest {
         // 「2、3回」は 2〜3 回。逆さに書いた行は、文の順を 1 枚目に聞く
         assertEquals("2" to "3", (rules("山本さんの夜勤は月に2、3回にしてください", "回数|山本|夜勤|2|3").items.single() as AiInput.RuleDraft.StaffRange).let { it.lo to it.hi })
         assertEquals("2〜3 回", first("山本さんの夜勤は月に2、3回にしてください", "回数|山本|夜勤|3|2")[0])
+    }
+
+    /** [3.727.170] 「7日に2回まで」「半月で2回まで」は月の回数ではない＝月の回数として入れてよいかを聞く。「月に2回まで」は聞かない。 */
+    @Test fun timesInAFewDaysAreNotTakenAsTimesInAMonth() {
+        for (text in listOf("山本さんの遅番は7日に2回まで", "山本さんの遅番は10日で2回まで", "山本さんの遅番は半月で2回まで", "山本さんの遅番は半月に2回まで", "山本さんの遅番は2か月に2回まで", "山本さんの遅番は14日ごとに2回まで")) {
+            val p = rules(text, "回数|山本|遅番||2")
+            assertEquals(text, "山本昌幸 の Cｵ を、月の回数として入れますか？", p.rejected.single().ask!!.question)
+            assertTrue(text, p.items.isEmpty())
+        }
+        for (text in listOf("山本さんの遅番は月に2回まで", "山本さんの遅番は1か月に2回まで", "山本さんの遅番は1ヶ月に2回まで"))
+            assertEquals(text, listOf("" to "2"), rules(text, "回数|山本|遅番||2").items.map { (it as AiInput.RuleDraft.StaffRange).let { r -> r.lo to r.hi } })
     }
 }

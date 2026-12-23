@@ -1,5 +1,7 @@
 package com.magi.app.ui
 
+import com.magi.app.v6.DayCapHardRelief.PinHold
+import com.magi.app.v6.DayCapHardRelief.PinNeed
 import com.magi.app.v6.V6FinalPort
 import com.magi.app.v6.V6FinalPort.StopKind
 import org.junit.Assert.assertEquals
@@ -48,6 +50,38 @@ class StopExplanationTest {
         assertTrue(line(2, 5, mapOf("c3n" to 1, "covU" to 1))!!.contains("2 件まで減らしました（残りは 1件・1人）。"))
         assertTrue(line(4, 4)!!.contains("残る必須違反 4件はこれ以上減らせないと証明済みです"))
         assertNull(line(0, 3))
+    }
+
+    /** 回数固定を優先して残した必須は、どの終わり方でも「もう減らせない」と言わず、だれの何を何回にできれば減るかを言う（3.727.170）。 */
+    @Test fun aHardViolationHeldByAFixedCountSaysWhichCount() {
+        val hold = PinHold(1, "A 12/30(水)=休", listOf(PinNeed(0, 0, "Aさんの休", 9, 10)))
+        for (k in StopKind.values()) {
+            val e = stopExplanationOf(s(k, 2, early = k != StopKind.DEADLINE).copy(provenHard = 2, pinHold = hold, capDays = true))!!
+            assertEquals((if (k == StopKind.DEADLINE) "組む時間（120 秒）いっぱい探しました" else "84 秒で終えました") +
+                "。残る必須違反 2件は、Aさんの休を 10回（固定は 9回）にできれば、上限 0 の日に置いて減らせます（合計 2→1）。回数の固定を優先したので、そのままにしています。ゆるめるときは、ホームの「原因の診断」から。", e.line)
+            assertEquals(StopNext.RELAX_PIN, e.next)
+        }
+        val two = PinHold(0, "A 12/30(水)=休・B 12/30(水)=日", listOf(PinNeed(0, 0, "Aさんの休", 9, 10), PinNeed(1, 0, "Bさんの休", 8, 7)))
+        val line = stopExplanationOf(s(StopKind.NORMAL_STALL, 3).copy(pinHold = two), mapOf("covU" to 3))!!.line
+        assertTrue(line, line.contains("残る必須違反 3人は、Aさんの休を 10回（固定は 9回）、Bさんの休を 7回（固定は 8回）にできれば、上限 0 の日に置いてなくせます。"))
+        assertNull(stopExplanationOf(s(StopKind.NORMAL_STALL, 0).copy(pinHold = two)))
+    }
+
+    /** 上限 0 の日があるデータの証明は「その日に置かない範囲」のもの＝その範囲を言う。 */
+    @Test fun theProofNamesItsRangeWhenThereAreCapZeroDays() {
+        assertEquals("84 秒で終えました。残る必須違反 4件は、上限 0 の日に置かない範囲ではこれ以上減らせないと証明済みで、上限 0 の日に置いても減らせませんでした（希望・必要人数・担当の組み合わせで同時に満たせない）。希望の調整が必要です。",
+            stopExplanationOf(s(StopKind.HARD_FLOOR_PROVEN, 4).copy(provenHard = 4, capDays = true))!!.line)
+    }
+
+    /** 「止めていた回数固定」の一覧: 必須違反を残している固定が先頭に来て、何回にできれば減るかを言う。ほかは多い順のまま。 */
+    @Test fun thePinListPutsTheOneHoldingAHardViolationFirst() {
+        fun t(staff: Int, shift: Int, n: Int) = PinTargetView(staff, shift, "職員$staff", "シ$shift", 5, n)
+        val all = listOf(t(3, 1, 90), t(1, 2, 40), t(0, 0, 1))
+        val stop = s(StopKind.NORMAL_STALL, 1).copy(pinHold = PinHold(0, "", listOf(PinNeed(0, 0, "職員0さんのシ0", 5, 6))))
+        assertEquals(listOf(0, 3, 1), orderedPinTargets(all, stop).map { it.staff })
+        assertEquals(all, orderedPinTargets(all, null))
+        assertEquals("職員0 シ0：5回に固定（必須違反が残っている理由です。6回にできれば減らせます）", pinTargetText(all[2], stop))
+        assertEquals("職員3 シ1：5回に固定（90回の試行を止めました）", pinTargetText(all[0], stop))
     }
 
     /** 種別の順（[V6FinalPort.stopKindOf]）: 発火なし → 救済が減らした回 → 人員不足の床 → 希望の床 → 証明 → 壁 → 通常。 */

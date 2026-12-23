@@ -1954,7 +1954,7 @@ private fun FlatCell(
                     // [枠のハロー] 違反色と同系色のセル背景でも枠が埋没しないよう surface の縁取りを敷く。
                     vk == 1 -> Modifier.violationBorder(true, vioColor, 6.dp, halo = cs.surface)
                     vk == 2 -> Modifier.violationBorder(false, vioSoftColor, 6.dp, halo = cs.surface)
-                    // [3.719.0] セル地が surface と見分けにくい（1.5:1 未満）ときは設定に関係なく輪郭を引く（白地に白いシフト色など）。
+                    // [3.719.0] セル地が表の地（background＝紙色）と見分けにくい（1.5:1 未満）ときは設定に関係なく輪郭を引く（白いシフト色など）。
                     plainBorder || lowContrastOutline(bg.luminance(), cs.background.luminance()) -> Modifier.border(1.dp, cs.outline, RoundedCornerShape(6.dp))
                     else -> Modifier
                 })

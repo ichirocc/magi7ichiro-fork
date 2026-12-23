@@ -62,7 +62,11 @@ internal const val AI_ASK_NOTE = "端末内の AI が質問を条件に直し、
 internal const val AI_SUMMARY_BUTTON = "AI で要約する（端末内）"
 internal const val AI_WISH_NOTHING = "希望として読み取れる内容がありませんでした。「山本さんは 24日 休み」のように、誰が・何日に・どのシフトかを入れてください"
 internal const val AI_RULE_NOTHING = "ルールとして読み取れる内容がありませんでした。例のような言い方（入れない並び・続けたい並び・シフトの間隔・期間の回数・個人の回数・グループの日数）で入れてください"
-internal const val AI_PENDING_HINT = "確かめたいことが残っています。答えるか［この行は捨てる］を押すと登録できます"
+/** 聞き返しの問いを答えずに終える押し所。直している行の問いでは元の行が残るので、語を変える。 */
+internal const val AI_DROP = "この行は捨てる"
+internal const val AI_DROP_EDIT = "直すのをやめる（元の行のまま）"
+internal fun aiPendingHint(editing: Boolean) = "確かめたいことが残っています。答えるか［${if (editing) AI_DROP_EDIT else AI_DROP}］を押すと登録できます"
+internal const val AI_VOICE_FAILED = "聞き取れませんでした。もう一度話すか、文字で入れてください"
 internal const val AI_NONE_PICKED = "登録する行にチェックを付けてください"
 internal const val AI_NOT_TAKEN = "登録しないもの"
 internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取ります。登録の前に必ず確かめてください。初めて使うときは AI の準備に時間がかかることがあります（途中でやめられます）"
@@ -75,6 +79,7 @@ internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取りま
  * 入れても変わらない行・担当外の行は最初のチェックを外しておき（[preselect]）、問いが残っている間は登録を押せない（答え忘れた行が黙って消えない）。
  * 答えの照らし直し（[reparse]）は長い文では秒単位でかかるので画面のスレッドの外で行い、その間は札・［読み取る］・登録を止める（続けて押すと、まだ見ていない次の問いが消えた。3.727.168）。
  * 書いた・話した文は画面を回しても残す（声の入力の画面から戻る間に回しても消えない）。
+ * 文か読み取った行があるまま閉じようとしたら、ほかの入力の画面と同じ破棄の確認を挟む。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -99,7 +104,7 @@ internal fun <T> AiTextInputRow(
     val picked = remember { mutableStateListOf<Boolean>() }
     val pending = remember { mutableStateListOf<AiInput.Rejected>() }
     val dropped = remember { mutableStateListOf<AiInput.Rejected>() }
-    // 手で直している行（3.727.154）: 問い → 元の行。答えが通ったら元の行と置き換え、捨てたら元の行を残す
+    // 手で直している行（3.727.154）: 問い → 元の行。答えが通ったら元の行と置き換え、「決まりにしない」を選んだら元の行も外し、直すのをやめたら元の行を残す
     val replacing = remember { mutableStateMapOf<AiInput.Rejected, T>() }
     var editing by remember { mutableStateOf(-1) }
     fun take(p: AiInput.Parsed<T>, front: Boolean) {
@@ -110,8 +115,10 @@ internal fun <T> AiTextInputRow(
     }
     val cs = MaterialTheme.colorScheme
     val listen = rememberVoiceInput(vocabulary, onText = { said -> text = (if (text.isBlank()) said else "$text $said").take(AiInput.MAX_INPUT_CHARS) }, onError = { error = it })
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val requestClose: () -> Unit = { if (text.isNotBlank() || items.isNotEmpty() || pending.isNotEmpty()) confirmDiscard = true else open = false }
     MagiAlertDialog(
-        onDismissRequest = { open = false },   // 読み取り中でも閉じられる（閉じると読み取りは取り消される）
+        onDismissRequest = requestClose,   // 読み取り中でも閉じられる（閉じると読み取りは取り消される）
         title = { Text(button) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,7 +145,7 @@ internal fun <T> AiTextInputRow(
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending.firstOrNull()?.let { r ->
-                    AiFollowUp(r, left = pending.size, heard = heard, enabled = !busy,
+                    AiFollowUp(r, left = pending.size, heard = heard, enabled = !busy, drop = if (r in replacing) AI_DROP_EDIT else AI_DROP,
                         onAnswer = { v -> if (!busy) {
                             busy = true
                             scope.launch {
@@ -146,8 +153,8 @@ internal fun <T> AiTextInputRow(
                                 pending.remove(r)
                                 if (p == null) { error = AI_FAILED; if (r !in replacing) dropped += r }   // 答えた行を黙って消さない
                                 replacing.remove(r)?.let { old ->
-                                    // 通れば元の行と置き換え、まだ問いが続くなら次の問いへ引き継ぐ。同じ中身の行が 2 つあっても、直した行そのものを外す
-                                    if (p != null && p.items.isNotEmpty()) items.indexOfFirst { it === old }.takeIf { it >= 0 }?.let { items.removeAt(it); picked.removeAt(it) }
+                                    // 通れば元の行と置き換え、登録しない札（案内）なら元の行も外し、まだ問いが続くなら次の問いへ引き継ぐ。同じ中身の行が 2 つあっても、直した行そのものを外す
+                                    if (AiInput.dropsOld(p, v)) items.indexOfFirst { it === old }.takeIf { it >= 0 }?.let { items.removeAt(it); picked.removeAt(it) }
                                     else p?.rejected?.firstOrNull { it.ask != null }?.let { replacing[it] = old }
                                 }
                                 p?.let { take(it, front = true) }
@@ -184,7 +191,7 @@ internal fun <T> AiTextInputRow(
                         dropped.forEach { Text("${it.line} — ${it.reason}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
                     }
                     if (items.isNotEmpty() && !busy) {
-                        if (pending.isNotEmpty()) DisabledReason(AI_PENDING_HINT) else if (picked.none { it }) DisabledReason(AI_NONE_PICKED)
+                        if (pending.isNotEmpty()) DisabledReason(aiPendingHint(pending[0] in replacing)) else if (picked.none { it }) DisabledReason(AI_NONE_PICKED)
                     }
                 }
             }
@@ -193,17 +200,18 @@ internal fun <T> AiTextInputRow(
             val chosen = items.filterIndexed { n, _ -> picked.getOrElse(n) { false } }
             TextButton(onClick = { apply(chosen); open = false }, enabled = !busy && chosen.isNotEmpty() && pending.isEmpty()) { Text("選んだ ${chosen.size}件を登録") }
         },
-        dismissButton = { TextButton(onClick = { open = false }) { Text("やめる") } },
+        dismissButton = { TextButton(onClick = requestClose) { Text("やめる") } },
     )
+    if (confirmDiscard) DiscardConfirmDialog(onDiscard = { confirmDiscard = false; open = false }, onContinue = { confirmDiscard = false })
 }
 
 /**
- * 聞き返しの 1 問（3.727.147）: 読めなかった理由と問い、札（1 つ／複数）か数の欄、［この行は捨てる］。AI は呼び直さない。
+ * 聞き返しの 1 問（3.727.147）: 読めなかった理由と問い、札（1 つ／複数）か数の欄、答えずに終える［[drop]］。AI は呼び直さない。
  * 思考誘導（3.727.151）: 聞き取った文をそのまま見せ、文に近い札を「文に出てきた候補」として先に、残りを「ほか」に分ける。数の問いは文に出た数を札に。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, enabled: Boolean, onAnswer: (String) -> Unit, onDrop: () -> Unit) {
+internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, enabled: Boolean, onAnswer: (String) -> Unit, onDrop: () -> Unit, drop: String = AI_DROP) {
     val ask = r.ask ?: return
     val cs = MaterialTheme.colorScheme
     @Composable fun chips(options: List<AiInput.Option>, selected: (AiInput.Option) -> Boolean, onClick: (AiInput.Option) -> Unit) =
@@ -249,14 +257,14 @@ internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, enabled: 
                         modifier = Modifier.fillMaxWidth()) { Text("次へ") }
                 }
             }
-            TextButton(onClick = onDrop, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text("この行は捨てる") }
+            TextButton(onClick = onDrop, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) { Text(drop) }
         }
     }
 }
 
 /**
  * 音声入力: 端末標準の音声認識の画面を呼び、職員名・シフト記号を優先して聞き取らせる（マイクの権限はアプリに要らない）。押す関数を返す。
- * 優先語は主に端末内の認識が従うので、まず端末内だけで聞く。端末内の日本語が無い等で認識が失敗したら（利用者の取り消しは除く）、通信も使って 1 回聞き直す。
+ * 優先語は主に端末内の認識が従うので、まず端末内だけで聞く。端末内の日本語が無い等で認識が失敗したら（利用者の取り消しは除く）、通信も使って 1 回聞き直す。それも聞き取れなければ知らせる。
  */
 @Composable
 internal fun rememberVoiceInput(vocabulary: () -> List<String>, onText: (String) -> Unit, onError: (String) -> Unit): () -> Unit {
@@ -275,6 +283,7 @@ internal fun rememberVoiceInput(vocabulary: () -> List<String>, onText: (String)
                 triedOnline = true
                 try { voice.launch(speechIntent(offline = false)) } catch (_: ActivityNotFoundException) { onError(AI_VOICE_UNAVAILABLE) }
             }
+            r.resultCode != android.app.Activity.RESULT_CANCELED -> onError(AI_VOICE_FAILED)
         }
     }
     return {
@@ -309,8 +318,11 @@ internal fun AiAskRow(
     }
     val cs = MaterialTheme.colorScheme
     val listen = rememberVoiceInput(vocabulary, onText = { said -> text = (if (text.isBlank()) said else "$text $said").take(AiInput.MAX_INPUT_CHARS) }, onError = { error = it })
+    // まだ探していない文か、答えていない問いがあるときだけ確かめる（答えを読み終えたら、そのまま閉じる）
+    var confirmDiscard by remember { mutableStateOf(false) }
+    val requestClose: () -> Unit = { if (pending != null || (text.isNotBlank() && text != heard)) confirmDiscard = true else open = false }
     MagiAlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = requestClose,
         title = { Text(button) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -337,8 +349,9 @@ internal fun AiAskRow(
                 answer?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("閉じる") } },
+        confirmButton = { TextButton(onClick = requestClose) { Text("閉じる") } },
     )
+    if (confirmDiscard) DiscardConfirmDialog(onDiscard = { confirmDiscard = false; open = false }, onContinue = { confirmDiscard = false })
 }
 
 internal const val OVERSIGHT_HEADING = "人が見落としやすい点（決まりの外）"

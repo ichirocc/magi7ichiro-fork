@@ -348,10 +348,12 @@ object AiInput {
     internal fun norm(s: String): String =
         Normalizer.normalize(s, Normalizer.Form.NFKC).replace(Regex("[\\s　・]"), "").lowercase()
 
-    /** 職員名の照合: 名簿どおりの字 → 異体字を寄せて（音声の「高」で名簿の「髙」に当てる）→ 部分一致が 1 人だけ。 */
+    /** 職員名の照合: 名簿の字そのまま（札の値）→ 空白・全角半角を寄せて → 異体字を寄せて（音声の「高」で名簿の「髙」に当てる）→ 部分一致。どの段も 1 人だけのときに決める（同じ名前は [sameNamed]）。 */
     internal fun matchStaff(st: MagiState, raw: String): Int? {
+        val plain = raw.trim().removeSuffix("さん")
+        if (plain.isNotEmpty()) st.staff.indices.filter { st.staff[it].name.trim() == plain }.let { if (it.isNotEmpty()) return it.singleOrNull() }
         val asWritten = norm(raw).removeSuffix("さん")
-        st.staff.indexOfFirst { asWritten.isNotEmpty() && norm(it.name) == asWritten }.takeIf { it >= 0 }?.let { return it }
+        if (asWritten.isNotEmpty()) st.staff.indices.filter { norm(st.staff[it].name) == asWritten }.let { if (it.isNotEmpty()) return it.singleOrNull() }
         val q = fold(raw).removeSuffix("さん")
         if (q.isEmpty()) return null
         val names = st.staff.map { fold(it.name) }
@@ -364,6 +366,19 @@ object AiInput {
         if (q.length < 3) return null
         return names.indices.filter { names[it].length >= 3 && editDistanceAtMostOne(names[it], q) }.singleOrNull()
     }
+
+    /** [raw] に当たる職員が 2 人以上いて、名前がまったく同じか（札の字も同じになり選べない＝聞かずに [SAME_NAME] で知らせる）。 */
+    internal fun sameNamed(st: MagiState, raw: String): Boolean {
+        val names = st.staff.map { it.name.trim() }.filter { it.isNotEmpty() }
+        val plain = raw.trim().removeSuffix("さん"); val q = fold(raw).removeSuffix("さん")
+        if (q.isEmpty() || names.count { it == plain } > 1) return q.isNotEmpty()
+        if (plain in names) return false
+        val hit = names.filter { n -> fold(n).let { it == q || (q.length >= 2 && (it.contains(q) || q.contains(it))) } }
+        return hit.size > 1 && hit.distinct().size == 1
+    }
+    // シフトの名前ではない欄: 勤務そのもの（「夜勤の次の日は勤務を入れないで」は休みの話）・日や数・全員
+    private val NOT_SHIFT = Regex("^(?:(?:出勤|勤務|仕事|しごと|シフト|予定|(?:ほか|他|別)(?:の(?:シフト|勤務))?|何か|なにか|何も|なにも|全員|みんな|職員|スタッフ)日?)$|[0-9?]|次|翌|前の日|前日|連|続|以上|以内|まで|^$")
+    internal const val SAME_NAME = "$AI_IMAGE_SAME_NAME。編集タブ＞職員管理で名前を区別してから入れてください"
 
     /** 置き換え・挿入・削除のどれか 1 回以内で同じになるか。 */
     internal fun editDistanceAtMostOne(a: String, b: String): Boolean {
@@ -381,11 +396,13 @@ object AiInput {
         return diff + (a.length - i) + (b.length - j) <= 1
     }
 
-    /** シフトの照合: 記号 → 名前（全角・半角を寄せて）。 */
+    /** シフトの照合: 記号そのまま（札の値。「D」と「d」、「・」も別の記号）→ 全角・半角・大小を寄せた記号（2 つ以上に当たれば決めない＝聞く）→ 名前。 */
     internal fun matchShift(st: MagiState, raw: String): Int? {
+        val plain = raw.trim()
+        if (plain.isNotEmpty()) st.shifts.indexOfFirst { it.kigou.trim() == plain }.takeIf { it >= 0 }?.let { return it }
         val q = norm(raw)
         if (q.isEmpty()) return null
-        st.shifts.indexOfFirst { norm(it.kigou) == q }.takeIf { it >= 0 }?.let { return it }
+        st.shifts.indices.filter { norm(st.shifts[it].kigou) == q }.let { if (it.isNotEmpty()) return it.singleOrNull() }
         st.shifts.indexOfFirst { it.name.isNotBlank() && norm(it.name) == q }.takeIf { it >= 0 }?.let { return it }
         return synonymShift(st, q)
     }
@@ -680,8 +697,8 @@ object AiInput {
         }
     }
 
-    /** 「5日勤務したら」の「日勤」は、シフトの名前ではない（ルールの入口だけ。希望の「5日勤務」は、その日の話）。 */
-    internal val WORK_DAYS = Regex("(?<=[0-9一二三四五六七八九十])日勤務")
+    /** 「5日勤務したら」「連日勤務は避けて」の「日勤」は、シフトの名前ではない（ルールの入口だけ。希望の「5日勤務」は、その日の話）。 */
+    internal val WORK_DAYS = Regex("(?<=[0-9一二三四五六七八九十連毎終平休祝当翌前何数曜]|次の)日勤務")
     private val EVERYONE = listOf("全員", "みんな", "皆", "全て", "すべて")
     /** ルールの行の先頭の語（種類）。希望の入口にこの形の行が来たら、ルールの入口へ案内する。 */
     private val RULE_KINDS = setOf("禁止", "回避", "守る", "間隔", "期間", "回数", "連勤")
@@ -744,12 +761,19 @@ object AiInput {
     private fun noteOf(line: String): Rejected? =
         if (!line.startsWith("$NOTE|")) null else line.split('|', limit = 3).let { Rejected(it.getOrElse(1) { "" }, it.getOrElse(2) { "" }) }
 
-    private fun cells(line: String, keep: Set<String> = emptySet()): List<String>? {
+    private fun cells(line: String, keep: Set<String> = emptySet(), twins: Set<String> = emptySet()): List<String>? {
         val l = Normalizer.normalize(line, Normalizer.Form.NFKC).trim().trimStart('-', '*', '・', ' ')
         if (!l.contains('|')) return null
+        val asIs = if (twins.isEmpty()) emptyList() else line.split('|', '｜').map { it.trim() }
         // AI が見本の注記や記号の名前（「夜勤（3日の並びなら…）」「Dﾃ（夜勤）」）を欄に書き写すことがある＝括弧書きを外す。名前そのものの括弧 [keep] は残す
-        return l.split('|').map { v -> if (norm(v) in keep) v.trim() else v.replace(Regex("\\([^)]*\\)"), "").trim() }
+        return l.split('|').mapIndexed { n, v -> asIs.getOrNull(n)?.takeIf { it in twins } ?: if (norm(v) in keep) v.trim() else v.replace(Regex("\\([^)]*\\)"), "").trim() }
     }
+
+    /** 全角・半角だけが違う名前（記号「Ｄ」と「D」、「佐藤　花子」と「佐藤 花子」）。欄の字を半角に寄せると、押した札がもう片方になる＝書いたまま残す。 */
+    private fun twinNames(st: MagiState): Set<String> =
+        listOf(st.staff.map { it.name }, st.groups.map { it.name }, st.shifts.map { it.kigou }).flatMap { l -> l.map { it.trim() }.distinct().groupBy(::halfWidth).values.filter { it.size > 1 }.flatten() }.toSet()
+
+    private fun halfWidth(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFKC).trim()
 
     /** 括弧つきの名前（「山本（パート）」「新人(1年目)」、[norm] の形）。欄の括弧書きを外すと、札で答えても同じ問いに戻る。 */
     private fun parenNames(st: MagiState): Set<String> =
@@ -819,7 +843,7 @@ object AiInput {
         val dayed = HashSet<WishDraft>()
         val seen = HashSet<Pair<Int, Int>>()
         val checking = heard != null && heard.check
-        val parens = parenNames(st)
+        val parens = parenNames(st); val twins = twinNames(st)
         var ruleLike = false
         // 全員・グループを言った文（「ベテランは全員24日休み」）: 職員の欄が人の名前でない行は、その人たちの分としてまとめて確かめる
         val crowd = if (checking) crowdOf(st, heard!!) else null
@@ -852,7 +876,7 @@ object AiInput {
             val mark = MARK.find(line0)
             val line = if (mark == null) line0 else line0.substring(mark.range.last + 1)
             val done = if (checking) null else mark?.groupValues?.get(1)
-            val written = cells(line, parens) ?: return@flatMap emptyList()
+            val written = cells(line, parens, twins) ?: return@flatMap emptyList()
             // ルールの形の行（「禁止|夜勤|日勤」）は職員を聞き返さず、ルールの入口へ案内する
             if (checking && (written[0] in RULE_KINDS || (written.size >= 4 && written[0] in setOf("以外", "全員")))) { ruleLike = true; return@flatMap emptyList() }
             val spread = spreadDays(st, pad(written, 3))
@@ -928,6 +952,7 @@ object AiInput {
                     // 職員も日も文に無い行（決まりや雑談を希望の形に書いた行）は聞かない
                     if (checking && matchStaff(st, c[0]) == null && matchDay(st, c[1]) == null && noWishIn) { if (heard!!.said.counts.isNotEmpty()) ruleLike = true; continue }
                     val i = matchStaff(st, c[0]) ?: run {
+                        if (sameNamed(st, c[0])) { bad += Rejected(shown, SAME_NAME); return@run null }
                         val q = Rejected(shown, missing("職員", c[0]), c, staffAsk(st, 0, if (c[0] == "?") heard?.text.orEmpty() else c[0]))
                         val j = matchDay(st, c[1]); val k = matchShift(st, c[2])
                         if (checking && !r.confirmed && j != null && k != null) groups.getOrPut("s|${c[0]}|$k") { bad += q; AskGroup(q, null) }.days += j else bad += q
@@ -1464,7 +1489,7 @@ object AiInput {
             "以外", "全員" -> {
                 unground(c, 1, h) { v -> matchGroup(st, v)?.let { h.group(st, it) } }
                 unground(c, 2, h) { v -> h.period(st, periodCell(v)) }
-                unground(c, 3, h) { v -> splitShifts(v).map { matchShift(st, it) }.takeIf { l -> l.isNotEmpty() && l.none { it == null } }?.all { h.shift(st, it!!) } }
+                unground(c, 3, h) { v -> splitShifts(st, v).map { matchShift(st, it) }.takeIf { l -> l.isNotEmpty() && l.none { it == null } }?.all { h.shift(st, it!!) } }
                 unground(c, 4, h, count)
             }
         }
@@ -1475,7 +1500,7 @@ object AiInput {
     private fun scopeOf(st: MagiState, c: List<String>): Scope = when (c.getOrNull(0)) {
         "期間" -> Scope(listOfNotNull(matchShift(st, c.getOrElse(2) { "" })), monthly = if (c.getOrElse(1) { "" }.any { it.isDigit() }) false else null)
         "回数" -> Scope(listOfNotNull(matchShift(st, c.getOrElse(2) { "" })), staff = matchStaff(st, c.getOrElse(1) { "" }), monthly = true)
-        "以外", "全員" -> Scope(splitShifts(c.getOrElse(3) { "" }).mapNotNull { matchShift(st, it) }, group = matchGroup(st, c.getOrElse(1) { "" }), monthly = false)
+        "以外", "全員" -> Scope(splitShifts(st, c.getOrElse(3) { "" }).mapNotNull { matchShift(st, it) }, group = matchGroup(st, c.getOrElse(1) { "" }), monthly = false)
         else -> Scope()
     }
 
@@ -1501,7 +1526,7 @@ object AiInput {
         val ok = ArrayList<RuleDraft>(); val bad = ArrayList<Rejected>()
         val asked = HashSet<String>()
         val checking = heard != null && heard.check
-        val parens = parenNames(st)
+        val parens = parenNames(st); val twins = twinNames(st)
         val rest = st.shifts.firstOrNull { it.role == ShiftRole.Rest }
         var wishLike = false; var everyone = false; var onePerson = false; var removal = false
         /** グループの日数の行（以外・全員）があったか、同じシフトの並びを読んだ・聞いたシフト。 */
@@ -1518,7 +1543,7 @@ object AiInput {
         var told: Set<List<Int>> = emptySet()
         fun told(line0: String): List<List<Int>> {
             if (noteOf(line0) != null) return emptyList()
-            val c = cells(MARK.find(line0)?.let { line0.substring(it.range.last + 1) } ?: line0, parens)?.let { repairRule(st, it) }?.takeIf { it[0] in AiSequence.KINDS }?.let { groundRule(st, it, heard) } ?: return emptyList()
+            val c = cells(MARK.find(line0)?.let { line0.substring(it.range.last + 1) } ?: line0, parens, twins)?.let { repairRule(st, it) }?.takeIf { it[0] in AiSequence.KINDS }?.let { groundRule(st, it, heard) } ?: return emptyList()
             val on = heard!!.orders.orders.map { it.shifts }.toSet()
             return AiSequence.align(heard, c[0], c.drop(1).filter { it.isNotEmpty() }.map { matchShift(st, it) }).orEmpty().map { it.ks }.filter { it in on }
         }
@@ -1526,12 +1551,12 @@ object AiInput {
         var askedMonthLong = false
         fun owner(line0: String): AiMeaning.Owner? {
             if (noteOf(line0) != null) return null
-            val c = cells(MARK.find(line0)?.let { line0.substring(it.range.last + 1) } ?: line0, parens)?.let { repairRule(st, it) } ?: return null
+            val c = cells(MARK.find(line0)?.let { line0.substring(it.range.last + 1) } ?: line0, parens, twins)?.let { repairRule(st, it) } ?: return null
             fun number(n: Int) = c.getOrNull(n)?.filter { it.isDigit() }?.takeIf { it.length in 1..3 }?.toIntOrNull()
             return when (c[0]) {
                 "回数" -> matchStaff(st, c.getOrElse(1) { "" })?.let { i -> matchShift(st, c.getOrElse(2) { "" })?.let { k -> AiMeaning.Owner(i, null, listOf(k), listOfNotNull(number(3), number(4))) } }
                 "以外" -> matchGroup(st, c.getOrElse(1) { "" })?.let { g ->
-                    splitShifts(c.getOrElse(3) { "" }).map { matchShift(st, it) }.takeIf { l -> l.isNotEmpty() && l.none { it == null } }?.let { ks -> AiMeaning.Owner(null, g, ks.filterNotNull(), listOfNotNull(number(4))) }
+                    splitShifts(st, c.getOrElse(3) { "" }).map { matchShift(st, it) }.takeIf { l -> l.isNotEmpty() && l.none { it == null } }?.let { ks -> AiMeaning.Owner(null, g, ks.filterNotNull(), listOfNotNull(number(4))) }
                 }
                 else -> null
             }
@@ -1559,7 +1584,7 @@ object AiInput {
             val lineIn = if (prefix == null) line0 else line0.substring(prefix.range.last + 1)
             done = if (checking) "" else prefix?.groupValues?.get(1).orEmpty()
             confirmed = !checking && prefix != null && done.isEmpty()
-            val raw = cells(lineIn, parens)?.let { repairRule(st, it) } ?: return
+            val raw = cells(lineIn, parens, twins)?.let { repairRule(st, it) } ?: return
             written = raw
             val c0 = groundRule(st, raw, heard).let { if (checking) monthlyAsCount(st, it, heard!!) else it }
             line = if (c0 == raw) lineIn else c0.joinToString("|")
@@ -1569,7 +1594,7 @@ object AiInput {
             // 決まりを消す話（「…の禁止を取り消して」）から AI が作った行は入れない＝消し方を案内する
             if (checking && !confirmed && (c0[0] in RULE_KINDS || c0[0] == "以外" || c0[0] == "全員")) {
                 val staff = if (c0[0] == "回数") c0.getOrNull(1)?.let { matchStaff(st, it) } else null
-                val shifts = c0.drop(1).flatMap { splitShifts(it) }.mapNotNull { matchShift(st, it) }.distinct()
+                val shifts = c0.drop(1).flatMap { splitShifts(st, it) }.mapNotNull { matchShift(st, it) }.distinct()
                 if (AiMeaning.removes(heard!!, if (c0[0] == "回数") shifts.take(1) else shifts, staff)) { removal = true; return }
             }
             try {
@@ -1597,13 +1622,15 @@ object AiInput {
             val known = idx.filterNotNull().distinct()
             val miss = idx.indexOf(null)
             // 1 つの欄に並べたシフト（「禁止|夜勤|日勤、遅番」）は、1 つずつの行に
-            if (checking && miss >= 0) splitShifts(c[slots[miss]]).let { ws -> if (ws.size > 1 && ws.all { matchShift(st, it) != null }) { for (w in ws) sequence(c.toMutableList().also { it[slots[miss]] = w }); return } }
-            val said = if (checking) AiSequence.align(heard!!, c[0], idx) else null
+            if (checking && miss >= 0) splitShifts(st, c[slots[miss]]).let { ws -> if (ws.size > 1 && ws.all { matchShift(st, it) != null }) { for (w in ws) sequence(c.toMutableList().also { it[slots[miss]] = w }); return } }
+            // 文に書いてあるのに登録に無い（1 つに決まらない）シフトの名前は、ほかの並びで埋めずに聞く（読めた欄だけで文の並びになる「禁止|全員|夜勤|日勤」は、そのまま合わせる）
+            val strange = checking && miss >= 0 && heard!!.orders.orders.none { known.size > 1 && it.shifts == idx.filterNotNull() } && c[slots[miss]].let { w -> !NOT_SHIFT.containsMatchIn(fold(w)) && fold(w) in heard.raw.text }
+            val said = if (checking && !strange) AiSequence.align(heard!!, c[0], idx) else null
             if (checking && known.size == 1) spanOf(known[0])?.let { (d, m) -> windowed(d, st.shifts[known[0]].kigou, "$m"); return }
             when {
                 // どのシフトも文に無く、並び・続け方の話も無い文（「特に決まりはないです」）から AI が作った行
                 checking && known.isEmpty() && !heard!!.orders.cued(heard.raw.text) -> {}
-                said != null -> said.forEach { ordered(it, asIs = it.word == c[0] && it.ks == idx, turned = want && it.word != c[0] && it.ks.distinct().size > 1 && heard!!.orders.rests(it.ks.last())) }
+                said != null -> said.forEach { ordered(it, asIs = it.word == c[0] && it.ks == idx, turned = it.word != c[0] && it.ks.distinct().size > 1 && heard!!.orders.rests(it.ks.last()).let { off -> if (want) off else !off && it.word == "守る" && AiSequence.bare(heard, it.ks) }) }
                 slots.size > 5 -> back(Rejected(line, "並びは 2〜5 日で書きます"), idx)
                 // 「5日勤務したら次の日は休み」に 守る|日勤|休み と書いた行: 日数で数える決まり（期間の制約）
                 checking && want && miss >= 0 && rest != null && heard!!.ruleSaid.cycle != null && known.all { heard.orders.rests(it) } -> listOf("期間", "?", rest.kigou, heard.ruleSaid.counts.singleOrNull()?.toString() ?: "?").let { p -> line = p.joinToString("|"); written = p; period(p) }
@@ -1634,7 +1661,7 @@ object AiInput {
             // 決まったら、残りの確かめの札にも持ち回る（済みの印 s）
             if (!want && word != null && 's' !in done) done += 's'
             accept(if (want) RuleDraft.Wanted(sym, line) else RuleDraft.Forbidden(sym, line, weak = (word ?: r.word) == "回避"), { AiSequence.part(it, r.ks) }) { h ->
-                if (want) AiSequence.wanted(st, h, r.ks, line, done, owners, taken = told) else if (turned) AiSequence.turned(st, h, r.ks, line, done, owners) else AiSequence.forbidden(st, h, r.ks, line, done, owners, word = word ?: r.word, weigh = by.takeIf { word == null }, taken = told) }
+                if (want && turned) AiSequence.turnedBack(st, h, r.ks, line, done, owners) else if (want) AiSequence.wanted(st, h, r.ks, line, done, owners, taken = told) else if (turned) AiSequence.turned(st, h, r.ks, line, done, owners) else AiSequence.forbidden(st, h, r.ks, line, done, owners, word = word ?: r.word, weigh = by.takeIf { word == null }, taken = told) }
             line = before.first; done = before.second
         }
         val sequences = HashSet<Pair<Boolean, List<Int>>>()
@@ -1685,6 +1712,8 @@ object AiInput {
             val h = heard!!; val of = Scope(listOf(k))
             if (AiMeaning.gapTalk(h) || h.orders.orders.isNotEmpty() || h.orders.runs.isNotEmpty() || h.orders.cued(h.raw.text)) return null
             val d = h.windows.filter { h.window(it, of) }.singleOrNull() ?: return null
+            // 「夜勤は連日にならないようにして、休みは7日に1回以上」の 7 日は、休みの話
+            if (h.raw.sentences.flatMap { it.split('、') }.any { p -> d in numbersIn(p) && h.raw.shiftsSaid(p).let { ks -> ks.isNotEmpty() && k !in ks } }) return null
             return (h.said.counts + h.ruleSaid.counts).filter { it != d && it in 1 until d && h.count(it, of) }.distinct().singleOrNull()?.let { d to it }
         }
         /** 間隔・種類の読めない行を、期間の行として読む。 */
@@ -1745,8 +1774,11 @@ object AiInput {
             val i = matchStaff(st, m[1])
             if (i == null) {
                 val k = matchShift(st, m[2])
+                if (sameNamed(st, m[1])) { back(Rejected(line, SAME_NAME), listOf(k)); return }
                 val everyoneWord = m[1] == "?" || m[1].isBlank() || matchGroup(st, m[1]) != null || EVERYONE.any { norm(it) == norm(m[1]) }
                 when {
+                    // 名簿に無い名前の「夜勤なし」（「山田さんは夜勤なしで」）: 文に 0 という数は無い＝空けた欄を戻して、誰の話かを聞く
+                    checking && !everyoneWord && k != null && written.getOrNull(4) == "0" && AiMeaning.noneFor(heard!!, m[1], k) -> { m[4] = "0"; back(Rejected(m.joinToString("|"), missing("職員", m[1]), m.toList(), staffAsk(st, 1, m[1])), listOf(k)) }
                     // 職員も回数も無い行は聞かない（読めた決まりに数えない＝文の「山本さんは夜勤なし」は [AiMeaning.missed] が知らせる。「山本さん以外は夜勤なし」は全員・グループの話）
                     checking && (3..4).none { n -> m[n].any { it.isDigit() } } -> { rows[rows.size - 1] = listOf(""); if (k != null && everyoneWord && AiMeaning.noneAtAll(heard!!, k)) everyone = true }
                     // 職員の名前の無い文（「夜勤は月8回まで」「新人の夜勤は月2回まで」）は全員・グループの話＝職員を聞かずに案内する
@@ -1837,7 +1869,7 @@ object AiInput {
             // 「第3週」と言った週を AI が今月の日付で書いた → 週の言い方に戻す（毎月その週に効く）
             val period = periodCell(c[2]).let { heard?.weeks?.get(rangeKey(it)) ?: it }
             val wins = com.magi.app.v6.FreeDayRule.windows(period, st.startDate, st.dayCount)
-            val ks = splitShifts(c[3])
+            val ks = splitShifts(st, c[3])
             val idx = ks.map { matchShift(st, it) }
             val n = c[4].filter { it.isDigit() }.toIntOrNull()
             val longest = wins?.maxOf { it[1] - it[0] + 1 } ?: 0
@@ -1882,7 +1914,7 @@ object AiInput {
             else if (checking && c0.all { it == "?" || it.isBlank() }) {}   // 何も読めていない行は聞かない
             else if (checking && kindOf(c0)?.let { row -> groundRule(st, row, heard).let { c -> line = c.joinToString("|"); rows[rows.size - 1] = c; written = row; if (c[0] == "回数") staffRange(c) else period(c) } } != null) {}
             // 種類の読めない行も、文が並び・続け方を言っていれば並びの行（文に合わない行は捨てる＝言った並びは [finish] が聞く）
-            else if (checking && (heard!!.orders.orders.isNotEmpty() || heard.orders.runs.isNotEmpty())) c0.flatMap { splitShifts(it) }.mapNotNull { matchShift(st, it) }.let { ks -> if (ks.isNotEmpty()) AiSequence.align(heard, "禁止", ks)?.forEach { ordered(it, asIs = false) } }
+            else if (checking && (heard!!.orders.orders.isNotEmpty() || heard.orders.runs.isNotEmpty())) c0.flatMap { splitShifts(st, it) }.mapNotNull { matchShift(st, it) }.let { ks -> if (ks.isNotEmpty()) AiSequence.align(heard, "禁止", ks)?.forEach { ordered(it, asIs = false) } }
             else back(Rejected(line, "ルールの種類が分かりません", c0, Ask(0, "どの種類のルールですか？", AskType.CHOICE, listOf(
                 Option("並びの禁止", "禁止"), Option("続けたい並び（できるだけ守る）", "守る"), Option("シフトの間隔", "間隔"), Option("期間の最低回数", "期間"), Option("個人の回数", "回数"), Option("指定シフト以外の日", "以外"), Option("全員がそろう日", "全員")))),
                 c0.drop(1).map { matchShift(st, it) }.filter { it != null })
@@ -2831,8 +2863,10 @@ object AiInput {
         append("質問: ").append(resolveDays(st, text).take(MAX_INPUT_CHARS)).append('\n')
     }
 
-    /** グループの照合: 名前 → 記号（全角・半角を寄せて）。 */
+    /** グループの照合: 名前そのまま（札の値）→ 名前 → 記号（全角・半角を寄せて）。 */
     internal fun matchGroup(st: MagiState, raw: String): Int? {
+        val plain = raw.trim()
+        if (plain.isNotEmpty()) st.groups.indexOfFirst { it.name.trim() == plain }.takeIf { it >= 0 }?.let { return it }
         val q = norm(raw).removeSuffix("グループ")
         if (q.isEmpty()) return null
         st.groups.indexOfFirst { norm(it.name) == q || norm(it.name).removeSuffix("グループ") == q }.takeIf { it >= 0 }?.let { return it }
@@ -2852,7 +2886,7 @@ object AiInput {
         if (heard?.check == false) written.firstNotNullOfOrNull(::noteOf)?.let { return Parsed(emptyList(), listOf(it)) }
         val done = when (heard?.check) { null -> null; true -> ""; else -> written.firstNotNullOfOrNull { MARK.find(it) }?.groupValues?.get(1) }
         val line0 = written.map { MARK.replace(it, "") }.firstOrNull { l -> cells(l)?.firstOrNull() == "探す" } ?: "探す|?|?|?|"
-        val c = pad(cells(line0, parenNames(st))!!, 5).toMutableList()
+        val c = pad(cells(line0, parenNames(st), twinNames(st))!!, 5).toMutableList()
         unground(c, 1, heard) { v ->
             fun one(w: String) = matchGroup(st, w)?.let { heard!!.group(st, it) } ?: matchStaff(st, w)?.let { heard!!.staff(st, it) && !heard.said.excluded(it) }
             if (norm(v) == norm("全員")) heard!!.everyone() else targets(st, v).let { ws -> if (ws.size > 1) ws.all { one(it) == true } else one(v) }
@@ -2860,7 +2894,7 @@ object AiInput {
         // 範囲を言った文（「12/8〜12/14で」）の開始日・終了日は、その範囲の両端だけ（中の日を両端にした行は、聞き返す）
         unground(c, 2, heard) { v -> matchDay(st, v)?.let { heard!!.edge(st, it, first = true) } }
         unground(c, 3, heard) { v -> matchDay(st, v)?.let { heard!!.edge(st, it, first = false, from = matchDay(st, c[2])) } }
-        unground(c, 4, heard) { v -> splitShifts(v).map { matchShift(st, it) }.takeIf { l -> l.none { it == null } }?.all { heard!!.shift(st, it!!) } }
+        unground(c, 4, heard) { v -> splitShifts(st, v).map { matchShift(st, it) }.takeIf { l -> l.none { it == null } }?.all { heard!!.shift(st, it!!) } }
         val line = c.joinToString("|")
         fun no(reason: String, ask: Ask?) = Parsed<DayQuery>(emptyList(), listOf(excludedLast(guide(Rejected(line, reason, c, ask), heard), heard, st)))
         val who = c[1]
@@ -2868,7 +2902,7 @@ object AiInput {
         val g = if (many.size > 1) null else matchGroup(st, who)
         val i = if (many.size > 1) null else matchStaff(st, who)
         if (done != null) {
-            val ex = splitShifts(c[4]).mapNotNull { matchShift(st, it) }.toSet()
+            val ex = splitShifts(st, c[4]).mapNotNull { matchShift(st, it) }.toSet()
             fun members(x: Int) = st.staff.indices.filter { st.staff[it].groupIdx == x }.toSet()
             val all = if (many.size > 1) many.flatMap { w -> matchGroup(st, w)?.let(::members) ?: setOf(matchStaff(st, w)!!) }.toSet() else i?.let { setOf(it) } ?: g?.let(::members)
             AiMeaning.search(st, heard!!, c, line, all, g, ex, done, if (many.size > 1) many.map { w -> matchGroup(st, w)?.let { st.groups[it].name } ?: st.staff[matchStaff(st, w)!!].name } else emptyList())?.let { return Parsed(emptyList(), listOf(it)) }
@@ -2880,8 +2914,9 @@ object AiInput {
             norm(who) == norm("全員") -> { staff = st.staff.indices.toList(); label = "全員" }
             g != null -> { staff = st.staff.indices.filter { st.staff[it].groupIdx == g }; label = "${st.groups[g].name}グループ" }
             i != null -> { staff = listOf(i); label = st.staff[i].name }
+            sameNamed(st, who) -> return no(SAME_NAME, null)
             else -> return no(if (who == "?") "対象が文にありません" else "対象「$who」がグループにも職員にも見つかりません", Ask(1, "誰について探しますか？", AskType.CHOICE,
-                listOf(Option("全員", "全員")) + st.groups.map { Option("${it.name}グループ", it.name) } + rankedStaff(st, if (who == "?") heard?.text.orEmpty() else who).map { Option(st.staff[it].name, st.staff[it].name) }))
+                listOf(Option("全員", "全員")) + st.groups.map { Option("${it.name}グループ", it.name) } + staffOptions(st, if (who == "?") heard?.text.orEmpty() else who)))
         }
         if (staff.isEmpty()) return no("$label に職員がいません", null)
         // 範囲を言った文では、その範囲の端を札にする（開いた中の日を並べない）
@@ -2892,7 +2927,7 @@ object AiInput {
         val from = matchDay(st, c[2]) ?: return no(if (c[2] == "?") missing("開始日", c[2]) else "開始日「${c[2]}」が期間にありません", edgeAsk(2, "いつから探しますか？", first = true))
         val to = matchDay(st, c[3]) ?: return no(if (c[3] == "?") missing("終了日", c[3]) else "終了日「${c[3]}」が期間にありません", edgeAsk(3, "いつまで探しますか？", first = false))
         if (to < from) return no("終了日が開始日より前です", dayAsk(st, 3, "いつまで探しますか？（${DayText.short(st.startDate, from)} 以降）"))
-        val exIdx = splitShifts(c[4]).map { matchShift(st, it) ?: return no(missing("除くシフト", it), shiftsAsk(st, 4, "どのシフト以外にしたいですか？（複数可）")) }.toSet()
+        val exIdx = splitShifts(st, c[4]).map { matchShift(st, it) ?: return no(missing("除くシフト", it), shiftsAsk(st, 4, "どのシフト以外にしたいですか？（複数可）")) }.toSet()
         return Parsed(listOf(DayQuery(label, staff, from..to, exIdx)), emptyList())
     }
 
@@ -2951,10 +2986,17 @@ object AiInput {
         return (if (r.confirmed) "$CONFIRMED|" else "") + c.joinToString("|")
     }
 
+    /** ［直す］の問いの答え [value] のあと、元の行を一覧から外すか: 答えが通って置き換わった（[p]）か、登録しない札（案内）を選んだ。 */
+    internal fun dropsOld(p: Parsed<*>?, value: String): Boolean = p != null && (p.items.isNotEmpty() || value.startsWith("$NOTE|"))
+
     /** 足りない欄を ? で埋める（AI が欄を落としても「形が違います」で捨てずに聞き返す）。 */
     private fun pad(c: List<String>, n: Int): List<String> = if (c.size >= n) c else c + List(n - c.size) { "?" }
 
-    private fun splitShifts(raw: String): List<String> = raw.split(Regex("[、,，/・\\s]+")).filter { it.isNotBlank() }
+    /** シフトを並べた欄を切る。欄の全体か「、」で切った片が記号そのもの（札の値。「日/夜」「／」）なら、その中では切らない。 */
+    internal fun splitShifts(st: MagiState, raw: String): List<String> {
+        fun symbol(s: String) = s.isNotBlank() && st.shifts.any { halfWidth(it.kigou) == halfWidth(s) }
+        return if (symbol(raw)) listOf(raw.trim()) else raw.split('、').flatMap { p -> if (symbol(p)) listOf(p.trim()) else p.split(Regex("[,，/・\\s]+")).filter { it.isNotBlank() } }
+    }
 
     /** 職員の札の並び: 書かれた名前と同じ字が多い人を先に（同じなら名簿の順）。 */
     internal fun rankedStaff(st: MagiState, raw: String): List<Int> {
@@ -2963,7 +3005,9 @@ object AiInput {
     }
 
     private fun staffAsk(st: MagiState, slot: Int, raw: String) =
-        Ask(slot, "どの職員ですか？", AskType.CHOICE, rankedStaff(st, raw).map { Option(st.staff[it].name, st.staff[it].name) })
+        Ask(slot, "どの職員ですか？", AskType.CHOICE, staffOptions(st, raw))
+    /** 職員の札。まったく同じ名前の人は、札を押しても決められないので出さない（[sameNamed]）。 */
+    private fun staffOptions(st: MagiState, raw: String) = rankedStaff(st, raw).filter { i -> st.staff.count { it.name.trim() == st.staff[i].name.trim() } == 1 }.map { Option(st.staff[it].name, st.staff[it].name) }
 
     private fun shiftOptions(st: MagiState) = st.shifts.map { Option(if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou, it.kigou) }
     private fun shiftAsk(st: MagiState, slot: Int, q: String) = Ask(slot, q, AskType.CHOICE, shiftOptions(st))

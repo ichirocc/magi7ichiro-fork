@@ -16,7 +16,7 @@
 | 画面の変更案・代行 | `FixApplyGate.apply`（変更案の適用・`AgentLoop`） | `betterReport` | 断る（手動固定・希望固定のセルを変える案） | `exactPinRegression` | 断る | `newHardFamilyViolation`＋`ViolationIdentity.newHard`（族の件数と、職員・日・枠の同一性） |
 | 設定の緩和 | `RelaxTrial`→`relaxAndApply` | 試算の必須数の再現（`postCheckOk`） | 固定セルは手順から外す | ― | ― | 再現しなければ復旧 |
 | 最終番兵 | `V6FinalPort` の段の比較（入力・探索・統合・後処理を候補に `pickBestStage`）＋`checkResultWorse` | `betterReport` で最良の段（入力は必ず候補） | 手動固定を崩した段・規則 A（`keepsWishPins`、3.727.39）を破った段を外す | ― | 新しく置いた段を外し、戻した盤面を候補に足す | 件数（hard の悪化を断る）。**同一性は採否に使わず、入力に無かった必須違反をログ「必須の入れ替わり」に出す**（3.727.46、MAGI-021） |
-| 上限 0 の日の救済 | `DayCapHardRelief`（最終番兵のあと。1〜2 セルの手 `apply`、3.727.96 → CP-SAT `applyCpsat`、3.727.158） | チェッカーの hard が減るものだけ。1〜2 セルの手はその中で `betterReport` の最良、CP-SAT は 必須 → 置く数 → 重み | 固定セルは動かさない。CP-SAT の答えは `holdsManualPins`・`keepsWishPins` で断る | CP-SAT は `exactPinRegression` で断る。1〜2 セルの手は**見ない**（必須を減らすほうを先にする） | 断る（日の上限 0 だけ許す） | 件数（hard が減るときだけ）。入れ替わりはログ「必須の入れ替わり」 |
+| 上限 0 の日の救済 | `DayCapHardRelief`（最終番兵のあと。1〜2 セルの手 `apply`、3.727.96 → CP-SAT `applyCpsat`、3.727.158） | チェッカーの hard が減るものだけ。1〜2 セルの手はその中で `betterReport` の最良、CP-SAT は 必須 → 置く数 → 重み | 固定セルは動かさない。CP-SAT の答えは `holdsManualPins`・`keepsWishPins` で断る | どちらも `exactPinRegression` で断る（救済の前の盤面より目標から離さない）＝**回数固定が必須より先**（3.727.170、利用者の決定。旧: 1〜2 セルの手は見なかった）。断った手のうち必須がいちばん減る 1 つを `Result.pinHold` でログとホームの説明に、固定ごとの数を `pinBlocks` で［回数の固定が最適化に与えた影響］に出す | 断る（日の上限 0 だけ許す） | 件数（hard が減るときだけ）。入れ替わりはログ「必須の入れ替わり」 |
 
 読み方:
 - 「―」はその層では検査しない（下の層か、別の仕組みが受け持つ）。回数固定は**研磨と画面の変更案の層の方針**で、探索層は low/high の重みで罰するだけ
