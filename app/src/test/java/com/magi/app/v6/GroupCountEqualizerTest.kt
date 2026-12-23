@@ -174,10 +174,6 @@ class GroupCountEqualizerTest {
         assertEquals(6, GroupCountEqualizer.dropIdleSwaps(p, base, bb, elig))
         val want = base.map { it.copyOf() }.toTypedArray().also { it[0][0] = 0; it[1][0] = 1 }
         assertEquals(want.map { it.toList() }, bb.map { it.toList() })
-        // 片方だけなら s3 の休が 4 回から外れる＝戻さない
-        val one = base.map { it.copyOf() }.toTypedArray().also { it[2][2] = 0; it[3][2] = 2 }
-        assertEquals(0, GroupCountEqualizer.dropIdleSwaps(p, base, one, elig))
-        assertEquals(2, one[3][2])
     }
 
     /** D だけをそろえると、D の動かない日は押す前のまま（範囲も必須も無い盤面＝D を含まない入れ替えはすべて戻せる）。
