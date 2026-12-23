@@ -1244,7 +1244,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                             val rowZero = (0 until t).all { perDay[it][kk] == 0 }
                             val bg0 = tallyHex(ui.shiftColorHex.getOrNull(kk)) ?: cs.surfaceVariant
                             val bg = if (rowZero) bg0.copy(alpha = 0.35f) else bg0
-                            val fg = if (rowZero) cs.onSurfaceVariant else ensureReadable(bg0, tallyHex(ui.shiftTextHex.getOrNull(kk)) ?: cs.onSurfaceVariant)
+                            val fg = if (rowZero) cs.onSurface else ensureReadable(bg0, tallyHex(ui.shiftTextHex.getOrNull(kk)) ?: cs.onSurfaceVariant)
                             TallyBox(labW, rh, bg, true) {
                                 Text(ui.shiftSymbols[kk], style = MaterialTheme.typography.bodySmall, fontWeight = if (rowZero) FontWeight.Normal else FontWeight.Bold, color = fg, maxLines = 1)
                             }
@@ -1749,7 +1749,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                             val quiet = focusMode && vk == 0 && wkk != 2 && !cellFocused
                             val bg = if (quiet) rawBg.copy(alpha = 0.30f) else rawBg
                             // [コントラスト] 淡い背景に沈まないよう記号色をWCAGで保証（色データは不変）。
-                            val fg = if (quiet) cs.onSurfaceVariant else ensureReadable(rawBg, shiftTextC.getOrNull(k) ?: cs.onSurface)
+                            val fg = if (quiet) cs.onSurface else ensureReadable(rawBg, shiftTextC.getOrNull(k) ?: cs.onSurface)
                             // [希望バッジ] 未反映（割付≠希望）のときは希望シフトの記号をバッジでセルに重ねる
                             //   （旧: 桃ドットのみで「何を希望していたか」が編集シートを開かないと分からなかった）。
                             val wishSym = if (wkk == 2) ui.wishes["$i,$d"]?.let { ui.shiftSymbols.getOrNull(it) } ?: "" else ""
@@ -1950,7 +1950,7 @@ private fun FlatCell(
                 .then(when {
                     // 編集中・注目も実線枠と同じ描き方（印の下）。旧: Modifier.border の 5dp ハローが 4dp の primary を覆い、白い輪しか見えなかった。
                     editing -> Modifier.violationBorder(true, cs.primary, 6.dp, halo = cs.surface, strokeDp = 4.dp)
-                    focused -> Modifier.violationBorder(true, cs.primary, 6.dp)   // [ジャンプ] 注目セル
+                    focused -> Modifier.violationBorder(true, cs.primary, 6.dp, halo = cs.surface)   // [ジャンプ] 注目セル
                     // [枠のハロー] 違反色と同系色のセル背景でも枠が埋没しないよう surface の縁取りを敷く。
                     vk == 1 -> Modifier.violationBorder(true, vioColor, 6.dp, halo = cs.surface)
                     vk == 2 -> Modifier.violationBorder(false, vioSoftColor, 6.dp, halo = cs.surface)

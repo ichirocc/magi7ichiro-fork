@@ -112,6 +112,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     // [分割V3] MagiViewModelIo.kt 等の extension ファイルが参照するため internal 化（var の書き込みは本体のみ＝private set）。
     //   _ui は update も extension 側から呼ぶ（UiState は copy ベースの単方向フローのみ＝書き手の規約は不変）。
     internal val _ui = MutableStateFlow(UiState())
+    /** 勤務表の画像の読み取りの今（[startAiImage]）。null＝していない。画面の作り直しで仕事も結果も消えないよう、画面でなくここに置く。 */
+    internal val aiImage = MutableStateFlow<AiImage.Session?>(null)
+    internal var aiImageJob: Job? = null
+    /** 聞き返しの答えを照らし直すときの、読み取った文の下ごしらえ（どのデータの・どの文か）。同じ文の問いに続けて答える間だけ使い回す。 */
+    @Volatile internal var aiHeard: Triple<MagiState, String, AiInput.Heard>? = null
     val ui: StateFlow<UiState> = _ui.asStateFlow()
 
     internal var originalJson: String? = null
@@ -166,11 +171,14 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         return jobToken
     }
 
-    internal fun endBoardJob(token: Int) {
-        if (phases.end(token)) {
+    /** 自分が始めた仕事を終えたら true（後から始まった仕事に替わっていれば false＝後片付けはそちらに任せる）。 */
+    internal fun endBoardJob(token: Int): Boolean {
+        val mine = phases.end(token)
+        if (mine) {
             activeRunSerial = 0
             _ui.update { it.copy(keepScreenOn = false) }
         }
+        return mine
     }
 
     /** 画面のメッセージで「何の実行中か」を言うための名前。背景 Worker には名前が無いので既定を返す。 */
@@ -214,6 +222,9 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal class AltSnap(val scheds: List<Array<IntArray>>, val summaries: List<String>, val applied: Int, val boardKey: Long, val stateKey: Long, val lines: List<AltLine> = emptyList(), val worse: List<Boolean> = emptyList())
     internal val undoStack = ArrayDeque<UndoSnap>()
     private val redoStack = ArrayDeque<UndoSnap>()   // [Web反映] undo で退避→redo で復元（手動修正ループ）
+    /** 段 [serial] を積んだときに消えたやり直しの段 [redo] と、30 段を超えて落ちた古い段 [oldest]（段ごと外すときに戻す＝[rollbackBoardCommit]）。 */
+    private class PushLoss(val serial: Long, val redo: List<UndoSnap>, val oldest: List<UndoSnap>)
+    private var pushLoss: PushLoss? = null
     private fun snapNow(label: String? = null, colorKey: String? = null): UndoSnap? {
         val st = state ?: return null; val sc = currentSchedule ?: return null
         val alts = alternativeScheds.takeIf { it.isNotEmpty() && altBoardKey == boardKey(sc) && altStateKey == stateKey(st) }
@@ -399,10 +410,10 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             val seq = { e: Int -> p.cons3n.getOrNull(e)?.seq?.joinToString("→") { k -> shift(k) } ?: "#$e" }
             com.magi.app.v6.HardCauseText.lines(cores, staff, shift, day, seq)
                 .forEach { logOpIfChanged("I", "必須の原因（証明・この中の 1 件を緩めないと消えない）$it") }
-            // 求めている間に盤面が変わっていたら出さない（別の盤面の説明になる）。
+            // 求めている間に盤面か条件が変わっていたら出さない（別の盤面の説明になる。条件を変えると stopSummary が消える）。
             val blocks = com.magi.app.v6.HardCauseText.blocks(cores, staff, shift, day, seq)
             val shown = board.map { it.toList() }
-            _ui.update { if (it.hasResult && it.boundSummary != null && it.schedule == shown) it.copy(hardCauses = blocks) else it }
+            _ui.update { if (it.hasResult && it.stopSummary != null && it.schedule == shown) it.copy(hardCauses = blocks) else it }
         }
     }
 
@@ -1042,7 +1053,9 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         if (invalidate) dropCsvPartial()
         val snap = snapNow(label, colorKey) ?: return false
         undoStack.addLast(snap)
-        while (undoStack.size > 30) undoStack.removeFirst()
+        val oldest = ArrayList<UndoSnap>()
+        while (undoStack.size > 30) oldest += undoStack.removeFirst()
+        pushLoss = PushLoss(snap.serial, redoStack.toList(), oldest)
         redoStack.clear()   // 新しい操作は redo 履歴を無効化（標準的な undo/redo 挙動）
         if (!invalidate) { _ui.update { it.copy(canUndo = true, canRedo = false) }; return true }
         // [3.475.0/論理監査] 盤面/設定が変わる操作は必ずここを通る＝改善提案（別の盤面で計算した差分）を
@@ -2022,7 +2035,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     //   (100単位/秒)に補正し、閾値5000＝「50秒無改善」で発火させる(class は Web 忠実移植のまま)。
                     //   [監査(6)] callback の elapsed はフェーズ境界で巻き戻るローカル時計＝長いフェーズ後に族が永久に
                     //   フラグ不能になるため、最適化開始からの単調な壁時計(startMs基準)を使う。
-                    if (rep != null) hf63.updateFromBreakdown(rep.breakdown, ((System.currentTimeMillis() - startMs) / 10L).toInt())
+                    //   上限 0 の日の救済の知らせは探索の外＝数えない（後処理と救済の時間まで「改善の無い時間」になり、減らせない制約と出ていた）。
+                    if (rep != null && !phase.startsWith(com.magi.app.v6.DAYCAP_RELIEF_PHASE)) hf63.updateFromBreakdown(rep.breakdown, ((System.currentTimeMillis() - startMs) / 10L).toInt())
                     // [3.393.0] 壁時計とフェーズ名を前倒しで出す（UI 押し出しの間引き判定と操作ログの
                     //   スロットル判定が同じ値を見るように。旧はログ側だけがここより後で計算していた）。
                     val wallElapsed = System.currentTimeMillis() - runWall0
@@ -2193,7 +2207,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     ) }
                     lastResultHard = newHard
                     // [3.727.73/S5] 残った必須違反の原因（CP-SAT の最小の組）を結果の表示の後に裏で求め、操作ログへ。
-                    if (res.report.hard > 0 && res.bound != null) explainHardCauses(st0.withSchedule(res.schedule), res.schedule.copy2D(), res.report.hard)
+                    //   下限の行（res.bound）が無くても求める＝上限 0 の日に置いた勤務表は下限の範囲の外だが、原因は同じように求まる。
+                    if (res.report.hard > 0) explainHardCauses(st0.withSchedule(res.schedule), res.schedule.copy2D(), res.report.hard)
                 }
                 lastC1Plateau?.logLines()?.take(4)?.forEach { logOp("W", it.removePrefix("[W] ")) }
                 // [3.475.0/論理監査] 採用した盤面の族を覚える。旧: 入力維持の分岐でも捨てた盤面（res.report）
@@ -2779,9 +2794,14 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         val undoSerial = undoStack.lastOrNull()?.serial
         // 当てなかった・止めた・失敗したときは押す前へ戻す: 積んだ段を外し、pushUndo が外した表示（完了要約・直し方など）も戻す
         //   （[rollbackBoardCommit]＝下書きづくりの停止・失敗と同じ）。いちばん上の段が自分のものでなければ段は触らず盤面だけ戻す。
-        fun revertToBefore() {
+        //   返事 [text] は、戻した盤面を数え直してから出す（押したときに調べている途中なら、その検査は [beginBoardJob] が取り消している）。
+        suspend fun giveBack(text: String, isError: Boolean = false) = withContext(NonCancellable) {
             if (undoSerial != null && undoStack.lastOrNull()?.serial == undoSerial) rollbackBoardCommit(st0, sched0, result0, ui0)
             else { currentSchedule = sched0; resultSchedule = result0; state = st0; autoSave() }
+            runCatching {
+                val rep = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st0, sched0) }
+                pushReport(st0, sched0, rep, nonCancellable = true) { it.copy(messageIsError = isError, running = false, message = text) }
+            }.onFailure { _ui.update { it.copy(running = false, messageIsError = isError, message = text, schedule = sched0.map { r -> r.toList() }) } }
         }
         // equalizing＝進捗の行・札を組み直しの語と枠で出す印。経過は 0 から（前の作成の経過を 1 拍見せない）。finally で必ず下ろす。
         _ui.update { it.copy(messageIsError = false, running = true, equalizing = true, elapsedMs = 0, fixSuggestions = emptyList(), message = GROUP_EQUALIZE_RESOLVING) }
@@ -2799,8 +2819,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // そろえる対象なし（選んだシフトに 2 人以上で比べるグループが無い）＝組み直しに入らず、段も残さない。
                 if (eq.noTarget) {
-                    revertToBefore()
-                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = true, resolved = false)) }
+                    giveBack(groupEqualizeUnchangedText(noTarget = true, resolved = false))
                     logOp("I", "回数をそろえて組み直す 完了（$which）: そろえる対象なし（組み直しなし）")
                     terminalLogged = true
                     return@launch
@@ -2819,8 +2838,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 val before0 = com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0))
                 // 何も変わらなかったら当てない＝「組み直しました X→X」と空の元に戻す段を残さない（積んだ段は外す）。
                 if (finalSched.contentDeepEquals(before0)) {
-                    revertToBefore()
-                    _ui.update { it.copy(messageIsError = false, running = false, message = groupEqualizeUnchangedText(noTarget = false, resolved = ranResolve, unfixedStaff = unfixed)) }
+                    giveBack(groupEqualizeUnchangedText(noTarget = false, resolved = ranResolve, unfixedStaff = unfixed))
                     logOp("I", "回数をそろえて組み直す 完了（$which）: 変化なし（" +
                         (if (res == null) "CP-SAT が使えない" else if (!res.ran) "固定する回数が無いため組み直しなし" else "採った部分 ${res.accepted}・${res.wallMs / 1000}秒$unfixedLog") + "）")
                     terminalLogged = true
@@ -2847,25 +2865,14 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     " 必須=${finalReport.hard}")
                 terminalLogged = true
             } catch (e: CancellationException) {
-                withContext(NonCancellable) {
-                    // 押す前へ戻す（空の元に戻すの段を残さない・外した表示も戻す）。そのあと戻した盤面を数え直して表示をそろえる。
-                    revertToBefore()
-                    runCatching {
-                        val rep = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st0, sched0) }
-                        pushReport(st0, sched0, rep, nonCancellable = true) { it.copy(messageIsError = false, running = false, message = GROUP_EQUALIZE_RESOLVE_STOPPED) }
-                    }.onFailure { _ui.update { it.copy(running = false, messageIsError = false, message = GROUP_EQUALIZE_RESOLVE_STOPPED) } }
-                    logOp("I", "回数をそろえて組み直す 停止: そろえる前の勤務表へ戻した")
-                    terminalLogged = true
-                }
+                giveBack(GROUP_EQUALIZE_RESOLVE_STOPPED)
+                logOp("I", "回数をそろえて組み直す 停止: そろえる前の勤務表へ戻した")
+                terminalLogged = true
                 throw e
             } catch (e: Throwable) {
                 logOp("W", "回数をそろえて組み直す 失敗: ${e.javaClass.simpleName}: ${e.message}")
                 terminalLogged = true
-                withContext(NonCancellable) {
-                    revertToBefore()
-                    _ui.update { it.copy(running = false, messageIsError = true, message = GROUP_EQUALIZE_RESOLVE_FAILED,
-                        schedule = sched0.map { r -> r.toList() }) }
-                }
+                giveBack(GROUP_EQUALIZE_RESOLVE_FAILED, isError = true)
             } finally {
                 endFgRunGuard()
                 if (!terminalLogged) logOp("W", "回数をそろえて組み直す 終了: 完了・停止・失敗のいずれも記録されませんでした")
@@ -3518,18 +3525,22 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         return pinsMoved
     }
 
-    /** [3.592.0] importCsv・下書きづくりの診断失敗時、pushUndo直後の状態(st/sched)へ戻す。pushUndoが積んだ段も外す。
-     *  [ui0] は pushUndo の前の画面状態＝pushUndo と開始時の書き込みが外した完了要約・直し方・結果の旗も戻す。 */
+    /** [3.592.0] importCsv・下書きづくり・そろえて組み直すの中止や失敗のとき、pushUndo直後の状態(st/sched)へ戻す。pushUndoが積んだ段も外し、消えたやり直しの段を戻す。
+     *  [ui0] は pushUndo の前の画面状態＝pushUndo・beginBoardJob と開始時の書き込みが外した表示（完了要約・終わり方・原因・直し方・代行の記録・結果の旗）も戻す。
+     *  置き換え前の勤務表のカードは、控え（[preDraft]）が残っているときだけ（取込は控えを捨てる）。 */
     internal fun rollbackBoardCommit(st: MagiState, sched: Array<IntArray>, result: Array<IntArray>?, ui0: UiState) {
         currentSchedule = sched
         state = st
         resultSchedule = result
         // 外した段の盤面へ戻る＝元に戻すと同じく、その段に退避した「他の案」も戻す。
-        val alts = undoStack.removeLastOrNull()?.alts
+        val own = undoStack.removeLastOrNull(); val alts = own?.alts
+        pushLoss?.takeIf { it.serial == own?.serial }?.let { undoStack.addAll(0, it.oldest); redoStack.clear(); redoStack.addAll(it.redo) }
+        pushLoss = null
         restoreAlts(alts)
-        _ui.update { it.copy(canUndo = undoStack.isNotEmpty(), alternatives = alts?.summaries ?: emptyList(), alternativeLines = alts?.lines ?: emptyList(), alternativesWorse = alts?.worse ?: emptyList(), alternativeApplied = alts?.applied ?: -1,
+        _ui.update { it.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty(), alternatives = alts?.summaries ?: emptyList(), alternativeLines = alts?.lines ?: emptyList(), alternativesWorse = alts?.worse ?: emptyList(), alternativeApplied = alts?.applied ?: -1,
             hasResult = ui0.hasResult, engineRan = ui0.engineRan, ranBeforeEdit = ui0.ranBeforeEdit, relaxedBoard = ui0.relaxedBoard, runSummary = ui0.runSummary, runDelta = ui0.runDelta, fixSuggestions = ui0.fixSuggestions, fixTiers = ui0.fixTiers,
-            fixSearched = ui0.fixSearched, fixFocusName = ui0.fixFocusName, stalledHardFamilies = ui0.stalledHardFamilies) }
+            fixSearched = ui0.fixSearched, fixFocusName = ui0.fixFocusName, fixDoneKey = ui0.fixDoneKey, fixFailedKey = ui0.fixFailedKey, stalledHardFamilies = ui0.stalledHardFamilies,
+            stopSummary = ui0.stopSummary, boundSummary = ui0.boundSummary, hardCauses = ui0.hardCauses, agentRecord = ui0.agentRecord, preDraftNotice = ui0.preDraftNotice.takeIf { preDraft != null }) }
         autoSave()
     }
 

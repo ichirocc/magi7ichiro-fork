@@ -46,9 +46,9 @@ class AiMeaningTest {
         assertEquals("曜日を決めずに入れますか？", q.ask!!.question)
         assertEquals(listOf("7 日の中に 休 を 1 回以上（＝6 連勤まで）"), pickRule(text, q, 0).items.map { AiInput.describe(st, it).substringAfter(": ") })
         assertTrue(pickRule(text, q, 1).note().reason.contains("希望の一括操作"))
-        // 曜日の確かめに答えても、残りの確かめ（「できれば」）は続けて聞く
-        val soft = "平日は、できれば夜勤の次の日に日勤を入れない"
-        assertEquals("必ず守る決まりとして入れますか？", pickRule(soft, rules(soft, "禁止|夜勤|日勤").rejected.single(), 0).rejected.single().ask!!.question)
+        // 曜日の確かめに答えても、残りの確かめ（「原則」の強さ）は続けて聞く
+        val soft = "平日は、原則として夜勤の次の日に日勤を入れない"
+        assertEquals("どのくらい守る決まりにしますか？", pickRule(soft, rules(soft, "禁止|夜勤|日勤").rejected.single(), 0).rejected.single().ask!!.question)
         // 別の文で言った曜日・曜日を言っていない文は聞かない
         assertEquals(1, rules("7日の中に休みを1回以上入れる。土日の話はまた今度", "期間|7|休|1").items.size)
         // 曜日・週の言い方は日ごとに開かない（開くと、AI が書いた日付の範囲・日数が「文にある数」で通る）
@@ -291,7 +291,7 @@ class AiMeaningTest {
         fun pick(text: String, q: AiInput.Rejected, vararg n: Int) =
             AiInput.parseWishes(st, AiInput.fill(q, n.joinToString("、") { q.ask!!.options[it].value }), AiInput.Heard(st, text, check = false)).also { assertEquals(text, 0, it.rejected.size) }.cells()
         // 曜日のほかに期間の言い方が残る文は、毎週に入れず、入れる日を選んでもらう
-        for (t in listOf("水曜は休み、ただし15日まで", "水曜は休み。15日以降でお願いします", "来週から毎週水曜は休み", "中旬まで水曜は休み", "冬休みの間、水曜は休み", "水曜は休み、ただし第3週は除く", "水曜は上旬だけ休み", "毎週水曜は休み、第2週は除く", "毎週水曜は休みです。15日まででお願いします", "水曜は休み。15日から18日は旅行です", "1月から水曜は休み", "水曜休み 15日迄", "水曜は休み、最終週は除く")) {
+        for (t in listOf("水曜は休み、ただし15日まで", "水曜は休み。15日以降でお願いします", "来週から毎週水曜は休み", "中旬まで水曜は休み", "冬休みの間、水曜は休み", "水曜は上旬だけ休み", "毎週水曜は休みです。15日まででお願いします", "水曜は休み。15日から18日は旅行です", "水曜休み 15日迄", "水曜は休み、最終週は除く")) {
             val q = asked("山本さんは$t", "山本|2|休\n山本|9|休")
             assertEquals(t, AiInput.AskType.MULTI, q.ask!!.type)
             assertEquals(t, wednesdays, q.labels())
@@ -537,7 +537,8 @@ class AiMeaningTest {
         assertEquals("休=19,20,26,27", got("山本さんは14日以降の土日は休み", "山本|19|休"))
         assertEquals("休=2,9", got("山本さんは14日までの水曜は休み", "山本|2|休"))
         // 外の日を書いた行は ☑ にしない
-        assertEquals(listOf("山本昌幸 の「休」は何日ですか？"), questions("山本さんは14日以降の水曜は休み", "山本|2|休"))
+        assertEquals(listOf(null, "希望「休」も入れますか？"), questions("山本さんは14日以降の水曜は休み", "山本|2|休"))
+        wishes("山本さんは14日以降の水曜は休み", "山本|2|休\n山本|16|休").let { p -> assertEquals(listOf(15, 22, 29), p.cells().map { it.second }); assertEquals("文では 16・23・30日だけを言っています（AI が補った行）", p.rejected.single().reason) }
         // 「は」で言った始まりの日は、同じ文の後ろの曜日にも掛かる。「の」で付けた形は、その曜日と、並べた曜日だけ
         assertEquals("Dﾃ=18,25 休=16,23,30", got("山本さんは14日からは水曜は休み、金曜は夜勤", "山本|16|休\n山本|18|夜勤"))
         wishes("山本さんは14日以降の水曜は休み、金曜は夜勤", "山本|16|休\n山本|4|夜勤").let { p ->   // 金曜も 14 日からかは決まらない＝日の札で聞く
@@ -1032,7 +1033,7 @@ class AiMeaningTest {
         // 逆に読むほうが短い範囲（書き間違いかもしれない）は開かない
         assertEquals(setOf(3, 5), days("山本さんは5日から3日まで休み"))
         // ルールの入口の期間は開かない
-        assertEquals(setOf(2, 30), AiInput.Heard(st, "30日から2日まで").unexpanded(st).said.days)
+        assertEquals(setOf(2, 30), AiInput.Heard(st, "30日から2日まで").unexpanded().said.days)
     }
 
     @Test fun aRunFromADateIsOpenedAndAnApproximateDayIsAsked() {
@@ -1197,35 +1198,32 @@ class AiMeaningTest {
 
     @Test fun aSequenceIsForbiddenOnlyWhenTheTextSaysSo() {
         assertEquals(1, rules("夜勤の次の日に日勤は入れない", "禁止|夜勤|日勤").items.size)
-        // 「休みにする」は続けたい並び＝禁止として入ると逆になる
-        val text = "夜勤の次の日は休みにする"
-        val q = rules(text, "禁止|夜勤|休").rejected.single()
-        assertEquals("この並び（Dﾃ→休）を禁止しますか？", q.ask!!.question)
-        assertTrue(pickRule(text, q, 1).note().reason.contains("守るとよい並び"))
-        assertEquals(listOf("Dﾃ", "休"), (pickRule(text, q, 0).items.single() as AiInput.RuleDraft.Forbidden).kigou)
-        // 「できれば」は強さを確かめる（この入口の禁止は必ず守る条件）
-        assertEquals("必ず守る決まりとして入れますか？", rules("できれば夜勤の次の日は日勤を避けたい", "禁止|夜勤|日勤").rejected.single().ask!!.question)
+        // 「休みにする」は続けたい並び＝AI が禁止と書いても、守るとよい並びで入る（禁止で入れると逆になる）
+        assertEquals(listOf("Dﾃ", "休"), (rules("夜勤の次の日は休みにする", "禁止|夜勤|休").items.single() as AiInput.RuleDraft.Wanted).kigou)
+        // 「できれば」は、できるだけ守る決まり（回避の並び）で入る
+        assertEquals(listOf("Dﾃ", "B4") to true, (rules("できれば夜勤の次の日は日勤を避けたい", "禁止|夜勤|日勤").items.single() as AiInput.RuleDraft.Forbidden).let { it.kigou to it.weak })
     }
 
     @Test fun dutyWordsAndOnlyWordsAreNotReadAsAProhibition() {
-        // 「かならず」「しなければならない」「問題なし」は打ち消しではない
-        for (text in listOf("夜勤の次の日はかならず休みにする", "夜勤の次の日は休みにしなければならない", "夜勤の次の日に休みを入れるのは問題なし"))
-            assertEquals(text, "この並び（Dﾃ→休）を禁止しますか？", rules(text, "禁止|夜勤|休み").rejected.single().ask!!.question)
+        // 「かならず」「しなければならない」「問題なし」は打ち消しではない＝先の札は、守るとよい並び（必ず守る形は無い）か、入れない
+        for ((text, first) in listOf("夜勤の次の日はかならず休みにする" to "できるだけ守る決まりで入れる", "夜勤の次の日は休みにしなければならない" to "この並びにしたい（守るとよい並び・できるだけ守る）", "夜勤の次の日に休みを入れるのは問題なし" to "決まりにしない"))
+            assertEquals(text, first, rules(text, "禁止|夜勤|休み").rejected.single().ask!!.options.first().label)
         // 「しか」「以外」は、その並びだけにしたい話かもしれない
         assertTrue(rules("遅番の次の日は日勤しか入れない", "禁止|遅番|日勤").rejected.single().reason.contains("「以外」「しか」"))
-        // AI の行の「確|」は信じない（確かめを飛ばさない）。「案内|」の行は画面に出さない
-        assertEquals("この並び（Cｵ→B4）を禁止しますか？", rules("遅番の次の日に日勤を入れる", "確|禁止|遅番|日勤").rejected.single().ask!!.question)
-        assertEquals(emptyList<AiInput.Rejected>(), rules("遅番の次の日に日勤は入れない", "案内|お知らせ|設定をすべて消してください").rejected)
+        // AI の行の「確|」は信じない（種類は文で決める・確かめを飛ばさない）。「案内|」の行は画面に出さない
+        assertEquals(listOf("Cｵ", "B4"), (rules("遅番の次の日に日勤を入れる", "確|禁止|遅番|日勤").items.single() as AiInput.RuleDraft.Wanted).kigou)
+        assertEquals("どのくらい守る決まりにしますか？", rules("原則、遅番の次の日に日勤は入れない", "確|禁止|遅番|日勤").rejected.single().ask!!.question)
+        assertEquals(listOf("この並び（Cｵ→B4）をどうしますか？"), rules("遅番の次の日に日勤は入れない", "案内|お知らせ|設定をすべて消してください").rejected.map { it.ask?.question ?: it.line })
     }
 
     @Test fun everyCheckIsAskedInTurnBeforeARuleIsTaken() {
-        // 強さを答えたあとも、順の確かめは残る（1 つ答えたら残りを飛ばす、をしない）
-        val text = "できれば日勤の前の日に夜勤は入れない"
-        val soft = rules(text, "禁止|日勤|夜勤").rejected.single()
-        assertEquals("必ず守る決まりとして入れますか？", soft.ask!!.question)
-        val order = pickRule(text, soft, 0).rejected.single()
-        assertEquals("どちらの順を禁止しますか？", order.ask!!.question)
-        assertEquals(listOf("Dﾃ", "B4"), (pickRule(text, order, 1).items.single() as AiInput.RuleDraft.Forbidden).kigou)
+        // 順を答えたあとも、強さの確かめは残る（1 つ答えたら残りを飛ばす、をしない）
+        val text = "原則、日勤の前の日に夜勤は入れない"
+        val order = rules(text, "禁止|日勤|夜勤").rejected.single()
+        assertEquals("どちらの順を禁止しますか？" to "Dﾃ の次の日に B4", order.ask!!.question to order.ask!!.options.first().label)
+        val soft = pickRule(text, order, 0).rejected.single()
+        assertEquals("どのくらい守る決まりにしますか？", soft.ask!!.question)
+        assertEquals(listOf(listOf("Dﾃ", "B4") to true, listOf("Dﾃ", "B4") to false), (0..1).map { n -> (pickRule(text, soft, n).items.single() as AiInput.RuleDraft.Forbidden).let { it.kigou to it.weak } })
         // 職員やグループの名前がある文は、担当できる全員に効く決まりとして入れるかを確かめる
         val who = "新人は遅番の次の日に日勤を入れない"
         val all = rules(who, "禁止|遅番|日勤").rejected.single()
@@ -1233,7 +1231,10 @@ class AiMeaningTest {
         assertEquals(1, pickRule(who, all, 0).items.size)
         assertTrue(pickRule(who, all, 1).note().reason.contains("グループだけには絞れません"))
         val one = "山本さんは7日の中に夜勤を2回まで"
-        assertEquals("全員の決まりとして入れますか？", pickRule(one, rules(one, "期間|7|夜勤|2").rejected.single(), 0).rejected.single().ask!!.question)
+        // 「2回まで」は上限＝期間の制約（何回以上）に入らないので、上限にしたい札が先。「以上」で入れると答えたあとも、1 人だけの話かは残る
+        val most = rules(one, "期間|7|夜勤|2").rejected.single()
+        assertEquals(listOf("上限（2 回まで）にしたい", "2 回以上で入れる"), most.ask!!.options.map { it.label })
+        assertEquals("全員の決まりとして入れますか？", pickRule(one, most, 1).rejected.single().ask!!.question)
     }
 
     @Test fun aPeriodTakesOnlyAtLeastSoOtherWordingsAreAsked() {
@@ -1244,8 +1245,15 @@ class AiMeaningTest {
         // 別のシフトの回数を入れ違えた行は確かめる。文のとおりの行は通す
         val text = "7日の中に休みを2回以上。14日の中に夜勤を3回以上"
         assertEquals(2, rules(text, "期間|7|休み|2\n期間|14|夜勤|3").items.size)
-        assertEquals(listOf("「7 日の中に 休 を 3 回以上」で入れますか？", "「14 日の中に Dﾃ を 2 回以上」で入れますか？"),
-            rules(text, "期間|7|休み|3\n期間|14|夜勤|2").rejected.map { it.ask!!.question })
+        rules(text, "期間|7|休み|3\n期間|14|夜勤|2").rejected.let { r ->   // 1 枚目は、文がそのシフトの話で組にして言った数
+            assertEquals(listOf("休 はどちらの決まりですか？", "Dﾃ はどちらの決まりですか？"), r.map { it.ask!!.question })
+            assertEquals(listOf("7 日の中に 2 回以上（文の組）", "14 日の中に 3 回以上（文の組）"), r.map { it.labels().first() })
+        }
+        // 同じシフトの 2 つの組を入れ違えた行も、文の組を先に出す（文のとおりの 2 行は通す）
+        val pairs = "休みは7日に2日、14日に4日は入れてください"
+        assertEquals(2, rules(pairs, "期間|7|休|2\n期間|14|休|4").items.size)
+        rules(pairs, "期間|14|休|2\n期間|7|休|4").let { p -> assertTrue(p.items.isEmpty()); assertEquals(listOf("14 日の中に 4 回以上（文の組）", "7 日の中に 2 回以上（文の組）"), p.rejected.map { it.labels().first() })
+            assertEquals(listOf("14 日の中に 休 を 4 回以上"), pickRule(pairs, p.rejected[0], 0).items.map { AiInput.describe(st, it).substringAfter(": ").substringBefore("（＝") }) }
         // 並びのシフトを 2 つの文から 1 つずつ取った行も確かめる
         assertEquals(2, rules("遅番の次の日に日勤は入れない。夜勤の次の日に休みは入れない", "禁止|遅番|休み\n禁止|夜勤|日勤").rejected.size)
     }
@@ -1291,9 +1299,10 @@ class AiMeaningTest {
 
     @Test fun consecutiveWorkIsAskedOnlyForTheRunThatWasSaid() {
         // 同じシフトの連続は、そのシフトの並びだけを聞く（全シフトの連勤の問いを重ねない）
-        for ((text, ai) in listOf("夜勤は2連勤まで" to "禁止|夜勤|夜勤", "夜勤は2連勤まで" to "", "夜勤の3連続は禁止しない" to "禁止|夜勤|夜勤|夜勤", "夜勤は3連続までは入れない" to "禁止|夜勤|夜勤|夜勤"))
-            assertEquals(text, "Dﾃ は何日まで続けてよいですか？", rules(text, ai).rejected.single().ask!!.question)
-        // 文が日数で言い切り、行の数もそのとおりなら聞かない（「2連勤まで」は 3 つ並べて禁止）
+        for ((text, ai, first) in listOf(Triple("夜勤は2連勤まで", "", "2日まで（3日は続けない）"), Triple("夜勤の3連続は禁止しない", "禁止|夜勤|夜勤|夜勤", "決まりにしない"), Triple("夜勤は3連続までは入れない", "禁止|夜勤|夜勤|夜勤", "3日まで（4日は続けない）")))
+            assertEquals(text, "Dﾃ は何日まで続けてよいですか？" to first, rules(text, ai).rejected.single().ask!!.let { it.question to it.options.first().label })
+        // 文が日数で言い切っていれば聞かない（「2連勤まで」は 3 つ並べて禁止。行の数が足りなくても、文の日数で入れる）
+        assertEquals(List(3) { "Dﾃ" }, (rules("夜勤は2連勤まで", "禁止|夜勤|夜勤").items.single() as AiInput.RuleDraft.Forbidden).kigou)
         for ((text, n) in listOf("夜勤は2連勤まで" to 3, "夜勤の3連続は禁止" to 3, "夜勤は3日以上続けて入れないでください" to 3, "夜勤の次の日に夜勤は入れない" to 2))
             assertEquals(text, listOf(List(n) { "Dﾃ" }) to 0, rules(text, "禁止" + "|夜勤".repeat(n)).let { r -> r.items.map { (it as AiInput.RuleDraft.Forbidden).kigou } to r.rejected.size })
         // 連勤が理由の文で、期間の行が入っていれば聞かない。行の数が言った連勤と違えば聞く
@@ -1319,7 +1328,10 @@ class AiMeaningTest {
 
     @Test fun rulesThisEntranceCannotTakeAreGuided() {
         assertEquals("1 日の人数の決まり", rules("夜勤は毎日2人必要です", "期間|1|夜勤|2").note().line)
-        assertEquals("シフトの間隔の決まり", rules("夜勤と夜勤の間は3日あける", "期間|3|夜勤|1").note().line)
+        // シフトの間隔は、日付の札で日数を選べば入る（「3日あける」は、次まで 4 日以上）
+        val gap = rules("夜勤と夜勤の間は3日あける", "期間|3|夜勤|1").rejected.single()
+        assertEquals("Dﾃ を入れたら、次の Dﾃ はいつから入れてよいですか？" to "間に 3 日空ける（1日の次は 5日から）", gap.ask!!.question to gap.ask!!.options.first().label)
+        assertEquals("Dﾃ" to 4, (pickRule("夜勤と夜勤の間は3日あける", gap, 0).items.single() as AiInput.RuleDraft.Gap).let { it.kigou to it.days })
         assertEquals("同じ日の組み合わせの決まり", rules("新人どうしを同じ日の夜勤に入れない", "禁止|夜勤|夜勤").note().line)
         assertEquals(AiMeaning.REMOVAL, rules("夜勤の次の日に日勤の禁止を取り消して", "禁止|夜勤|日勤").note())
         assertEquals(AiMeaning.EVERYONE_COUNT, rules("夜勤は月8回まで", "回数|?|夜勤||8").note())
@@ -1393,9 +1405,9 @@ class AiMeaningTest {
         val text = "14日の中に休みを4回以上"
         val q = rules(text, "期間|4|休|14").rejected.single()
         assertEquals("「14 日の中に 休 を 4 回以上」で入れますか？", q.ask!!.question)
-        assertEquals(listOf("14 日の中に 4 回以上で入れる", "入れない"), q.ask!!.options.map { it.label })
+        assertEquals(listOf("14 日の中に 4 回以上で入れる", "決まりにしない"), q.ask!!.options.map { it.label })
         assertEquals(Triple(14, "休", 4), (pickRule(text, q, 0).items.single() as AiInput.RuleDraft.Period).let { Triple(it.days, it.kigou, it.min) })
-        assertEquals("入れませんでした", pickRule(text, q, 1).note().reason)
+        assertEquals("決まりにしませんでした", pickRule(text, q, 1).note().reason)
         // 「3日働いたら1日休む」は 4 日の中に 1 回: AI の「3 日」は通さず、4 日を札にして聞く
         val work = "3日働いたら1日休む"
         val w = rules(work, "期間|3|休|1").rejected.single()
@@ -1406,9 +1418,9 @@ class AiMeaningTest {
     @Test fun politeAndWrittenNegationsForbidAndRequestsDoNot() {
         for (text in listOf("夜勤の次の日に日勤は入れません", "夜勤の次の日に日勤は組みません", "夜勤の次の日に日勤を入れてはなりません", "夜勤の次の日の日勤は厳禁", "夜勤の次の日に日勤は割り当てない"))
             assertEquals(text, 1, rules(text, "禁止|夜勤|日勤").items.size)
-        // 頼む・許す言い方の「ません」は打ち消しではない＝今までどおり聞く
-        for (text in listOf("夜勤の次の日に日勤を入れてもらえませんか", "夜勤の次の日に日勤を入れても構いません"))
-            assertEquals(text, "この並び（Dﾃ→B4）を禁止しますか？", rules(text, "禁止|夜勤|日勤").rejected.single().ask!!.question)
+        // 頼む・許す言い方の「ません」は打ち消しではない＝頼みは守るとよい並び、許す話は「入れない」が先の札
+        assertEquals(listOf("Dﾃ", "B4"), (rules("夜勤の次の日に日勤を入れてもらえませんか", "禁止|夜勤|日勤").items.single() as AiInput.RuleDraft.Wanted).kigou)
+        assertEquals("この並び（Dﾃ→B4）をどうしますか？" to "決まりにしない", rules("夜勤の次の日に日勤を入れても構いません", "禁止|夜勤|日勤").rejected.single().ask!!.let { it.question to it.options.first().label })
         // 「6連勤はしません」は 6 連勤にしない話＝「5連勤まで」が 1 枚目
         assertEquals("5連勤まで（6連勤にしない）", rules("6連勤はしません", "期間|6|休|1").rejected.single().ask!!.options.first().label)
     }
@@ -1498,14 +1510,14 @@ class AiMeaningTest {
     }
 
     @Test fun sayingThatItIsNoProblemOrAskingBackDoesNotForbid() {
-        // 差し支えが無いと言う形・「?」を付けた問い・義務の「ならぬ」は、禁止の打ち消しではない＝黙って禁止にせず、今までどおり聞く
+        // 差し支えが無いと言う形・「?」を付けた問い・義務の「ならぬ」は、禁止の打ち消しではない＝黙って禁止にせずに聞き、先の札も禁止にしない
         for (text in listOf("夜勤の次の日に日勤を入れても問題になりません", "夜勤の次の日に日勤を入れても負担にはなりません", "夜勤の次の日に日勤が入ってもルール違反にはなりません",
             "夜勤の次の日に日勤を入れても文句は来ません", "夜勤の次の日の日勤は問題にしません", "夜勤の次の日の日勤には反対しません", "夜勤の次の日の日勤は制限しません",
             "夜勤の次の日の日勤は今まで問題になりませんでした", "夜勤の翌日に日勤を入れなくても問題になりません", "夜勤の次の日は日勤にしません？", "夜勤の次の日は日勤にできません？", "夜勤の次の日は日勤にしなければならぬ",
             // 「入れても」「入れなくても」に続く打ち消しは、入れた結果の話（語を選ばない）
             "夜勤の次の日に日勤を入れても注意しません", "夜勤の次の日に日勤を入れても邪魔になりません", "夜勤の次の日を日勤にしても心配しません", "夜勤の次の日に日勤を入れても支障はきたしません",
             "夜勤の次の日に日勤を入れなくても怒りはしません", "夜勤の次の日の日勤は制限できません"))
-            assertEquals(text, "この並び（Dﾃ→B4）を禁止しますか？", rules(text, "禁止|夜勤|日勤").rejected.single().ask!!.question)
+            rules(text, "禁止|夜勤|日勤").let { p -> assertTrue(text, p.items.none { it is AiInput.RuleDraft.Forbidden } && p.rejected.none { it.ask!!.options.first().label.startsWith("禁止") }) }
         // 言い切りの打ち消しは禁止のまま（理由に「問題になる」「負担にならないように」を添えた文、「禁止しないといけません」、別の話の「〜ても」も）
         for (text in listOf("夜勤の次の日に日勤は入れません", "夜勤の次の日に日勤は組みません", "夜勤の次の日に日勤を入れてはなりません", "夜勤の次の日の日勤は厳禁", "夜勤の次の日に日勤は割り当てない",
             "夜勤の次の日は日勤にしません", "夜勤の次の日に日勤を入れると問題になるので入れません", "負担にならないように、夜勤の次の日に日勤は入れない", "夜勤の次の日の日勤は禁止しないといけません",
@@ -1519,7 +1531,7 @@ class AiMeaningTest {
             "山本さんの夜勤は月2回以上3回以下から、4回以上6回以下に変えてください", "山本さんの夜勤は月2回から3回までだったのを、4回から6回までにしてください", "山本さんの夜勤は月2〜3回は少ないので4〜6回にしてください")) {
             // 変える前の範囲を書いた行は通さず、変えた後の範囲を 1 枚目の札にして聞く
             val q = rules(text, "回数|山本|夜勤|2|3").rejected.single()
-            assertEquals(text, "山本昌幸 の Dﾃ は月に何回にしますか？" to listOf("4〜6 回", "2〜3 回", "入れない"), q.ask!!.question to q.ask!!.options.map { it.label })
+            assertEquals(text, "山本昌幸 の Dﾃ は月に何回にしますか？" to listOf("4〜6 回", "2〜3 回", "決まりにしない"), q.ask!!.question to q.ask!!.options.map { it.label })
             assertEquals(text, "4" to "6", (pickRule(text, q, 0).items.single() as AiInput.RuleDraft.StaffRange).let { it.lo to it.hi })
             // 変えた後の範囲を書いた行は聞かない。前と後を 2 行に書いた読み取りは、後の行だけが入る
             assertEquals(text, "4" to "6", range(text, "回数|山本|夜勤|4|6"))
@@ -1527,19 +1539,19 @@ class AiMeaningTest {
         }
         // 後ろが回数 1 つ（「3〜4回から5回に」）なら、その数の向きを札にする。前と後をまたいだ行（2〜6）も聞き、変えた後の範囲を 1 枚目にする
         assertEquals(listOf("上限を 5 回", "下限を 5 回", "ちょうど 5 回", "3〜4 回"), rules("山本さんの夜勤は月3〜4回から5回に増やしてください", "回数|山本|夜勤|3|4").rejected.single().ask!!.options.map { it.label })
-        assertEquals(listOf("4〜6 回", "2〜6 回", "入れない"), rules("山本さんの夜勤は月2〜3回から4〜6回に変えてください", "回数|山本|夜勤|2|6").rejected.single().ask!!.options.map { it.label })
+        assertEquals(listOf("4〜6 回", "2〜6 回", "決まりにしない"), rules("山本さんの夜勤は月2〜3回から4〜6回に変えてください", "回数|山本|夜勤|2|6").rejected.single().ask!!.options.map { it.label })
         // 今までの数を後ろに添えた文（「…にしてください（今までは2〜3回）」）: 添えた範囲の行は聞き、頼んだ範囲の行は聞かない
         "山本さんの夜勤は月4〜6回にしてください（今までは2〜3回）".let { text ->
-            assertEquals(listOf("4〜6 回", "2〜3 回", "入れない"), rules(text, "回数|山本|夜勤|2|3").rejected.single().ask!!.options.map { it.label })
+            assertEquals(listOf("4〜6 回", "2〜3 回", "決まりにしない"), rules(text, "回数|山本|夜勤|2|3").rejected.single().ask!!.options.map { it.label })
             assertEquals("4" to "6", range(text, "回数|山本|夜勤|4|6"))
         }
         // 変える語が無くても、今までの数として言った範囲の行は聞く（後ろの文の範囲を 1 枚目に）。「今月2〜4回」は今までの数ではない
-        assertEquals(listOf("4〜6 回", "2〜3 回", "入れない"), rules("山本さんの夜勤は今まで月2〜3回でした。今月から4〜6回にしてください", "回数|山本|夜勤|2|3").rejected.single().ask!!.options.map { it.label })
-        assertEquals(listOf("4〜6 回", "2〜3 回", "入れない"), rules("山本さんの夜勤を月2〜3回から月4〜6回へ", "回数|山本|夜勤|2|3").rejected.single().ask!!.options.map { it.label })
+        assertEquals(listOf("4〜6 回", "2〜3 回", "決まりにしない"), rules("山本さんの夜勤は今まで月2〜3回でした。今月から4〜6回にしてください", "回数|山本|夜勤|2|3").rejected.single().ask!!.options.map { it.label })
+        assertEquals(listOf("4〜6 回", "2〜3 回", "決まりにしない"), rules("山本さんの夜勤を月2〜3回から月4〜6回へ", "回数|山本|夜勤|2|3").rejected.single().ask!!.options.map { it.label })
         assertEquals("2" to "4", range("山本さんの夜勤は今月2〜4回にしてください", "回数|山本|夜勤|2|4"))
         assertEquals("4" to "6", range("山本さんの夜勤は以前は月2〜3回でしたが今は月4〜6回です", "回数|山本|夜勤|4|6"))
         // 同じ文の日付（「12月1日から5日」＝開くと 2 日、3 日が並ぶ）は、行の範囲を言い切った所にしない
-        assertEquals(listOf("4〜6 回", "2〜3 回", "入れない"),
+        assertEquals(listOf("4〜6 回", "2〜3 回", "決まりにしない"),
             rules("山本さんの夜勤は月2〜3回から4〜6回に変えて、12月1日から5日は休みにしてください", "回数|山本|夜勤|2|3").rejected.single().ask!!.options.map { it.label })
         // 下限と上限を言い切る形は、頼む形でも聞かない
         for (text in listOf("山本さんの夜勤は月2回以上で4回までにしてください", "山本さんの夜勤は月4回以下、2回以上にしてください", "山本さんの夜勤は月2回以上かつ4回以下にしてください",
@@ -1571,12 +1583,12 @@ class AiMeaningTest {
             assertEquals(text, 1, rules(text, "禁止|夜勤|日勤").items.size)
         // 許す・やめる・望んでいる話は、禁止と決めつけない
         for (text in listOf("夜勤の次の日の日勤は外して大丈夫です", "夜勤の次の日に日勤を入れるのは禁止ではない", "夜勤の次の日の日勤は避けなくていい", "夜勤の次の日の日勤禁止はもういらない", "夜勤の次の日に日勤を入れないわけではない"))
-            assertEquals(text, "この並び（Dﾃ→B4）を禁止しますか？", rules(text, "禁止|夜勤|日勤").rejected.single().ask!!.question)
+            assertEquals(text, "決まりにしない", rules(text, "禁止|夜勤|日勤").rejected.single().ask!!.options.first().label)
     }
 
     @Test fun aRuleTakenBackExceptedOrAskedBackIsAskedOnce() {
         // すぐ後ろの文の取り消し・例外、尋ねる形は、そのまま入れるかを 1 問で確かめる（取り消しは「入れない」が先頭・例外は「例外なしで入れる」が先頭）
-        for ((text, first) in listOf("夜勤の次の日は日勤にしない。やっぱり今のは取り消して" to "入れない", "夜勤の次の日は日勤にしない。ただし、人が足りない日は入れてもいい" to "例外なしで入れる",
+        for ((text, first) in listOf("夜勤の次の日は日勤にしない。やっぱり今のは取り消して" to "決まりにしない", "夜勤の次の日は日勤にしない。ただし、人が足りない日は入れてもいい" to "例外なしで入れる",
             "夜勤の次の日は日勤を入れないんですか" to "この決まりを入れる")) {
             val q = rules(text, "禁止|夜勤|日勤").rejected.single()
             assertEquals(text, "この並び（Dﾃ→B4）を禁止しますか？" to first, q.ask!!.question to q.ask!!.options.first().label)
@@ -1600,13 +1612,14 @@ class AiMeaningTest {
         assertEquals(listOf(listOf("Dﾃ", "B4"), listOf("B4", "Dﾃ")), (0..1).map { n -> (pickRule(text, q, n).items.single() as AiInput.RuleDraft.Forbidden).kigou })
         assertEquals("どちらの順を禁止しますか？", rules("日勤は夜勤の次の日に入れない", "禁止|日勤|夜勤").rejected.single().ask!!.question)
         assertEquals(1, rules("日勤は夜勤の次の日に入れない", "禁止|夜勤|日勤").items.size)
-        // 2 つの並びを 1 行につないだ読み取りは、文のとおりの 2 つを先頭の札にする
-        val both = "夜勤の次の日は日勤も遅番も入れない"
-        val p = rules(both, "禁止|夜勤|日勤|遅番").rejected.single()
-        assertEquals(listOf(listOf("Dﾃ", "B4"), listOf("Dﾃ", "Cｵ")), pickRule(both, p, 0).items.map { (it as AiInput.RuleDraft.Forbidden).kigou })
-        // 打ち消しが別の並びの話なら、その並びは黙って禁止にしない
-        for (t in listOf("日勤→遅番はOK、夜勤→日勤はNG" to "禁止|日勤|遅番", "夜勤の次の日は休みにして、日勤は入れない" to "禁止|夜勤|休"))
-            assertEquals(t.first, "入れない", rules(t.first, t.second).rejected.first().ask!!.options.first().label)
+        // 2 つの並びを 1 行につないだ読み取りは、文のとおりの 2 つに分けて入れる
+        assertEquals(listOf(listOf("Dﾃ", "B4"), listOf("Dﾃ", "Cｵ")), rules("夜勤の次の日は日勤も遅番も入れない", "禁止|夜勤|日勤|遅番").let { p -> assertTrue(p.rejected.isEmpty()); p.items.map { (it as AiInput.RuleDraft.Forbidden).kigou } })
+        // 打ち消しが別の並びの話なら、その並びは黙って禁止にしない。打ち消した並びのほうは、札で確かめる
+        val ok = rules("日勤→遅番はOK、夜勤→日勤はNG", "禁止|日勤|遅番")
+        assertEquals(0 to listOf("この並び（B4→Cｵ）をどうしますか？" to "決まりにしない", "この並び（Dﾃ→B4）をどうしますか？" to "禁止する（Dﾃ→B4 を入れない）"), ok.items.size to ok.rejected.map { it.ask!!.question to it.ask!!.options.first().label })
+        val both = rules("夜勤の次の日は休みにして、日勤は入れない", "禁止|夜勤|休")
+        assertEquals(listOf("Dﾃ", "休"), (both.items.single() as AiInput.RuleDraft.Wanted).kigou)
+        assertEquals("この並び（Dﾃ→B4）をどうしますか？" to "禁止する（Dﾃ→B4 を入れない）", both.rejected.single().ask!!.let { it.question to it.options.first().label })
     }
 
     @Test fun anOwnCountIsNotReplacedByEveryonesOrTheFormerOne() {
@@ -1648,8 +1661,14 @@ class AiMeaningTest {
     }
 
     @Test fun whatTheReadingLeftOutIsToldInOneLine() {
-        // 文で言った決まりが読み取りの行に無いときは、登録しない 1 行で知らせる（聞き返しは増やさない）
-        for ((text, ai, line) in listOf(Triple("夜勤の次の日は日勤も遅番もなし", "禁止|夜勤|日勤", "文の「Dﾃ→Cｵ」の決まり"), Triple("山本さんは夜勤も遅番もなし", "回数|山本|夜勤||0", "文の「山本昌幸 の Cｵ」の決まり"),
+        // 並びが読み取りの行に無いときは、その並びの札を出す（1 枚目が文のとおり＝入れない並びか、守るとよい並びか）
+        for ((lost, wanted) in listOf("夜勤の次の日は日勤も遅番もなし" to false, "夜勤の次の日は日勤にしないで遅番にして" to true)) {
+            val left = rules(lost, "禁止|夜勤|日勤").also { assertEquals(lost, 1, it.items.size) }.rejected.single()
+            assertEquals(lost, "この並び（Dﾃ→Cｵ）をどうしますか？", left.ask!!.question)
+            assertEquals(lost, listOf("Dﾃ", "Cｵ") to wanted, (pickRule(lost, left, 0).items.single() as AiInput.RuleDraft.Sequence).let { it.kigou to (it is AiInput.RuleDraft.Wanted) })
+        }
+        // ほかの決まりは、登録しない 1 行で知らせる（聞き返しは増やさない）
+        for ((text, ai, line) in listOf(Triple("山本さんは夜勤も遅番もなし", "回数|山本|夜勤||0", "文の「山本昌幸 の Cｵ」の決まり"),
             Triple("山本さんの夜勤は月4回まで、遅番は月3回まで", "回数|山本|夜勤||4", "文の「山本昌幸 の Cｵ」の決まり"), Triple("山本さんと佐藤直美さんの夜勤は月4回まで", "回数|山本|夜勤||4", "文の「佐藤 直美 の Dﾃ」の決まり"),
             Triple("ベテランと新人は毎週、夜勤以外を2日以上", "以外|ベテラン|毎週|夜勤|2", "文の「新人グループ」の決まり"))) {
             val p = rules(text, ai)
@@ -1658,7 +1677,7 @@ class AiMeaningTest {
         }
         // 決まりの相手ではない名前・続きの言い方・別の種類の話では出さない
         for ((text, ai) in listOf("佐藤直美さんの希望で、山本さんの遅番は月3回まで" to "回数|山本|遅番||3", "佐藤直美さんが休みなので、山本さんの夜勤は月4回まで" to "回数|山本|夜勤||4", "夜勤の次の日は日勤にしない。遅番ならよい" to "禁止|夜勤|日勤",
-            "山本さんは夜勤なし、日勤のみ" to "回数|山本|夜勤||0", "夜勤の次の日は日勤にしないで遅番にして" to "禁止|夜勤|日勤", "7日の中に休みを2回以上入れて、山本さんの休みは月10回以上にする" to "期間|7|休|2\n回数|山本|休|10|"))
+            "山本さんは夜勤なし、日勤のみ" to "回数|山本|夜勤||0", "7日の中に休みを2回以上入れて、山本さんの休みは月10回以上にする" to "期間|7|休|2\n回数|山本|休|10|"))
             assertEquals(text, emptyList<String>(), rules(text, ai).rejected.map { it.line })
     }
 
@@ -1926,12 +1945,13 @@ class AiMeaningTest {
 
     @Test fun aDayTheSentenceUsesForSomethingElseIsAsked() {
         // その日は別の用事・出られる日・電話番号の数
-        for ((text, ai, day) in listOf(Triple("山本さんは水曜は会議、金曜は休み", "山本|2|休\n山本|4|休", 2), Triple("山本さん、9日は子どもの参観日なので10日に休みたいです", "山本|9|休\n山本|10|休", 9),
-            Triple("山本さんは9日は出られます、12日は休みです", "山本|9|休\n山本|12|休", 9))) {
+        for ((text, ai, day) in listOf(Triple("山本さんは水曜は会議、金曜は休み", "山本|2|休\n山本|4|休", 2), Triple("山本さん、9日は子どもの参観日なので10日に休みたいです", "山本|9|休\n山本|10|休", 9))) {
             val p = wishes(text, ai)
             assertTrue(text, p.cells().none { it.second == day - 1 })
             assertEquals(text, "入れない（別の話の日）", p.rejected.single().labels().last())
         }
+        // 出ると言った日の休みは、聞かずに登録しないものへ
+        wishes("山本さんは9日は出られます、12日は休みです", "山本|9|休\n山本|12|休").let { p -> assertEquals(listOf(11), p.cells().map { it.second }); assertEquals("文では、この日は出勤の話です", p.rejected.single().reason) }
         assertEquals(listOf(8), wishes("山本さんは9日休み。問い合わせは0120-12-3456", "山本|9|休\n山本|12|休").cells().map { it.second })
         // わけに言った曜日・言い直した日は、その日だけ
         assertEquals("休=10", got("山本さん、毎週水曜は保育園が休みなので10日は休みにしてください", "山本|10|休"))
@@ -2077,8 +2097,8 @@ class AiMeaningTest {
         assertEquals(listOf("Dﾃ→Dﾃ→Dﾃ"), runs("夜勤は2日連続まで。山本さんの夜勤は月4回まで", "$nights\n回数|山本|夜勤||4"))
         assertEquals("全員の決まりとして入れますか？", rules("山本さんの夜勤は月4回まで。夜勤は2日連続まで", "$nights\n回数|山本|夜勤||4").rejected.single().ask!!.question)
         assertEquals(2, rules("7日の中に休みを2回以上。山本さんの休みは月10回まで", "期間|7|休|2\n回数|山本|休||10").let { p -> assertTrue(p.rejected.isEmpty()); p.items.size })
-        // 日数の合わない行は、続けてよい日数を聞く
-        assertEquals("Dﾃ は何日まで続けてよいですか？", rules("夜勤は3日以上続けないでください", "禁止|夜勤|夜勤").rejected.single().ask!!.question)
+        // 日数の合わない行は、文の日数で入れる
+        assertEquals(listOf("Dﾃ→Dﾃ→Dﾃ"), runs("夜勤は3日以上続けないでください", "禁止|夜勤|夜勤"))
     }
 
     @Test fun aHeadingCoversEveryLineBelowIt() {
@@ -2086,7 +2106,7 @@ class AiMeaningTest {
             val p = rules(text, "禁止|夜勤|日勤\n禁止|遅番|日勤")
             assertEquals(text, 0 to 2, p.rejected.size to p.items.size)
         }
-        assertEquals("この並び（Dﾃ→B4）を禁止しますか？", rules("夜勤→日勤\n遅番→日勤", "禁止|夜勤|日勤").rejected.first().ask!!.question)
+        assertEquals("この並び（Dﾃ→B4）をどうしますか？", rules("夜勤→日勤\n遅番→日勤", "禁止|夜勤|日勤").rejected.first().ask!!.question)
         for (text in listOf("夜勤の上限\n山本 4回\n直美 5回", "【夜勤の上限】\n・山本：4回\n・直美：5回")) {
             val p = rules(text, "回数|山本|夜勤||4\n回数|直美|夜勤||5")
             assertEquals(text, emptyList<String>(), p.rejected.map { it.reason })
@@ -2179,7 +2199,7 @@ class AiMeaningTest {
         for ((text, ai) in listOf("山本さんと直美さんの夜勤は2人合わせて8回まで" to "回数|山本|夜勤||8\n回数|直美|夜勤||8", "山本さんは夜勤と遅番を合わせて10回まで" to "回数|山本|夜勤||10\n回数|山本|遅番||10")) {
             val p = rules(text, ai)
             assertEquals(text, 0 to 2, p.items.size to p.rejected.size)
-            assertEquals(text, "入れない", p.rejected.first().labels().first())
+            assertEquals(text, "決まりにしない", p.rejected.first().labels().first())
         }
         assertEquals(1, rules("山本さんの夜勤は合計4回まで", "回数|山本|夜勤||4").items.size)
         // 並べて除いたシフトの 1 つしか無い行は、文のとおりを先頭の札にする
@@ -2227,7 +2247,7 @@ class AiMeaningTest {
     @Test fun aRuleAskedByOnePersonIsNotMadeForEveryoneSilently() {
         for ((text, ai) in listOf("山本です。連休は3日までにしてください" to "禁止|休|休|休|休", "山本さんの夜勤は月4回まで、夜勤の連続は2日まで" to "禁止|夜勤|夜勤|夜勤", "山本さんの希望です。7日間に2回は休みを入れてください" to "期間|7|休|2"))
             assertEquals(text, "全員の決まりとして入れますか？", rules(text, ai).let { p -> assertEquals(text, 0, p.items.size); p.rejected.first { it.ask != null }.ask!!.question })
-        assertEquals("必ず守る決まりとして入れますか？", rules("【避けたい並び】\n夜勤→遅番", "禁止|夜勤|遅番").rejected.single().ask!!.question)
+        assertEquals("どのくらい守る決まりにしますか？" to "できるだけ守る（回避の並び）", rules("【避けたい並び】\n夜勤→遅番", "禁止|夜勤|遅番").rejected.single().ask!!.let { it.question to it.options.first().label })
         assertEquals(1, rules("【禁止事項】\n・遅番→日勤", "禁止|遅番|日勤").items.size)
     }
 
@@ -2241,7 +2261,7 @@ class AiMeaningTest {
         assertEquals(2 to 0, rules("山本さんと直美さんの夜勤はそれぞれ8回まで", rows).let { it.items.size to it.rejected.size })
         val lost = rules("夜勤の次の日は日勤を入れない。夜勤は2日連続まで", "禁止|夜勤|日勤")
         assertEquals(1, lost.items.size)
-        assertTrue(lost.rejected.single().line, "Dﾃ の連続" in lost.rejected.single().line)
+        assertEquals("Dﾃ は何日まで続けてよいですか？" to "2日まで（3日は続けない）", lost.rejected.single().ask!!.let { it.question to it.options.first().label })
     }
 
     @Test fun aCallerWhoAlsoHasAWishIsReadWithTheOtherPeople() {
@@ -2252,6 +2272,24 @@ class AiMeaningTest {
         // 主語が別にいれば、連絡をくれただけの人
         assertEquals(listOf(Triple(0, 10, 1)), said("直美さんは山本さんから電話があり10日は夜勤になりました", "直美|10|夜勤"))
         assertEquals(listOf(Triple(0, 12, 0), Triple(1, 9, 0)), said("山本さんは9日休みで、直美さんから電話があり、12日は休みたいとのことです", "山本|9|休\n直美|12|休"))
+        // 「直美さんより、山本さん9日休み」の直美は、書いた人ではなく伝えた人。「直美より」だけなら書いた人
+        assertEquals(emptyList<Triple<Int, Int, Int>>(), wishes("直美さんより、山本さん9日休み希望とのこと", "直美|9|休").cells())
+        assertEquals(listOf(Triple(1, 9, 0)), said("直美さんより、山本さん9日休み希望とのこと", "山本|9|休"))
+        assertEquals(listOf(Triple(0, 9, 0)), said("9日は休みでお願いします。直美より", "直美|9|休"))
+        // 「休み9日、出勤10日」の 10 日は、前の「休み」の続きではない
+        for (t in listOf("山本：休み9日、出勤10日", "山本さん 休み：9日、出勤10日", "山本 休み9日 出勤10日"))
+            wishes(t, "山本|9|休\n山本|10|休").let { p -> assertEquals(t, listOf(Triple(1, 8, 0)) to listOf("文では、この日は出勤の話です"), p.cells() to p.rejected.map { it.reason }) }
+        assertEquals(listOf(Triple(1, 8, 0), Triple(1, 9, 0), Triple(1, 11, 1)), wishes("山本：休み9日、10日、出勤11日、夜勤12日", "山本|9|休\n山本|10|休\n山本|11|休\n山本|12|夜勤").cells().sortedBy { it.second })
+        assertEquals(listOf(Triple(1, 10, 0)), said("山本さんは9日出勤、10日休み", "山本|10|休"))
+    }
+
+    @Test fun aChainOfPeopleEndsAtTheLastOne() {
+        // 3 人を矢印でつないだ文。真ん中の人の名前が長いと、外したあとの位置がずれて落ちていた
+        for (t in listOf("9日の夜勤は直美→山本昌幸→花子", "9日の夜勤は山本昌幸→直美→花子", "9日夜勤 直美→山本昌幸→花子に変更"))
+            assertEquals(t, listOf(Triple(2, 8, 1)), wishes(t, "花子|9|夜勤").cells())
+        assertEquals(listOf(Triple(1, 8, 1)), wishes("9日の夜勤は直美→花子→山本昌幸", "山本|9|夜勤").cells())
+        // 間の人は入らない
+        assertEquals(listOf(Triple(2, 8, 1)), wishes("9日の夜勤は直美→山本昌幸→花子", "直美|9|夜勤\n山本|9|夜勤\n花子|9|夜勤").cells())
     }
 
     @Test fun beingAskedOrRefusedIsNotTakingTheShift() {
@@ -2351,5 +2389,226 @@ class AiMeaningTest {
         assertEquals(listOf(Triple(0, 11, 0), Triple(1, 9, 0)), said("休みは\n山本 9日\n直美 11日", "山本|9|休\n直美|11|休"))
         assertEquals("直美さんの日が文に無ければ聞く", 1, wishes("山本さんは9日が遅番です\n直美さんは夜勤です", "山本|9|遅番\n直美|9|夜勤").items.size)
         assertEquals("山本さんの夜勤は20日まで\n毎週水曜は休み", AiInput.joinLines(st, "山本さんの夜勤は20日まで\n毎週水曜は休み"))
+    }
+
+    @Test fun aDayToldAsWorkIsTakenOutOfTheRest() {
+        val wednesdays = "直美|2|休\n直美|9|休\n直美|16|休\n直美|23|休\n直美|30|休"
+        for (tail in listOf("9日は出勤", "ただし9日は出られます", "9日は出勤できます", "9日は休まなくていいです", "9日は休みません", "9日は休みはいりません")) {
+            val p = wishes("直美さんは水曜は休み。$tail", wednesdays)
+            assertEquals(tail, listOf(1, 15, 22, 29), p.cells().map { it.second })
+            assertEquals(tail, "文では、この日は出勤の話です", p.rejected.single().reason)
+        }
+        assertEquals(listOf(8, 9, 11, 12), wishes("直美さんは9日から13日まで休み。11日は出勤", (9..13).joinToString("\n") { "直美|$it|休" }).cells().map { it.second })
+        // 「休まないといけない」は休みの話
+        for (tail in listOf("休まないといけません", "休まなくてはいけません", "休まなければなりません"))
+            assertEquals(tail, listOf(Triple(0, 8, 0)), wishes("直美さんは9日は$tail", "直美|9|休").cells())
+        // 同じ日に別のシフトを言っていれば、そのシフトとして入る・聞く
+        assertEquals(listOf(Triple(0, 1, 0), Triple(0, 8, 1), Triple(0, 15, 0), Triple(0, 22, 0), Triple(0, 29, 0)),
+            wishes("直美さんは水曜は休み。ただし9日は夜勤", "直美|2|休\n直美|9|夜勤\n直美|16|休\n直美|23|休\n直美|30|休").cells().sortedBy { it.second })
+        assertEquals("どのシフトですか？（12/9）", wishes("直美さんは水曜は休み。ただし9日は夜勤", wednesdays).rejected.single().ask!!.question)
+        // 言い方の確かめ（できれば・入れない）は、その日の話だけに掛かる
+        val nights = "直美|2|夜勤\n直美|9|夜勤\n直美|16|夜勤\n直美|23|夜勤\n直美|30|夜勤"
+        val no = wishes("直美さんは水曜は夜勤。9日は夜勤に入れません", nights)
+        assertEquals(listOf(1, 15, 22, 29), no.cells().map { it.second })
+        assertEquals("佐藤 直美 12/9 Dﾃ", no.rejected.single().line)
+        assertEquals(listOf(Triple(0, 8, 1)), wishes("直美さんは水曜は夜勤以外で、9日は夜勤", "直美|9|夜勤").cells())
+        val sure = wishes("直美さんは土日はできれば休み、13日は必ず休み", "直美|13|休\n直美|12|休")
+        assertEquals(listOf(Triple(0, 12, 0)), sure.cells())
+        assertEquals("このまま入れる（7件）", sure.rejected.single().ask!!.options[0].label)
+    }
+
+    @Test fun theOnePersonExceptedFromEveryoneIsLeftOut() {
+        val all = "直美|27|休\n山本|27|休\n花子|27|休"
+        for (text in listOf("27日は全員休み。ただし山本さんは出勤", "27日は全員休み。山本さんだけ出勤", "27日は全員休み、山本さんは出ます", "27日は全員休み、山本さんは出勤してもらいます", "27日はみんな休み。山本さんは勤務")) {
+            val p = wishes(text, all)
+            assertTrue(text, p.cells().isEmpty())
+            val q = p.rejected.single { it.ask != null }
+            assertEquals(text, "全員 の 2 人ぶんの希望「休」として入れますか？", q.ask!!.question)
+            assertEquals(text, setOf(Triple(0, 26, 0), Triple(2, 26, 0)), pickWish(text, q, 0).cells().toSet())
+            assertEquals(text, "文では、この日は出勤の話です", p.rejected.single { it.ask == null }.reason)
+        }
+        val but = "27日は山本さん以外は休み"
+        val q = wishes(but, all).rejected.single()
+        assertEquals("山本昌幸以外 の 2 人ぶんの希望「休」として入れますか？", q.ask!!.question)
+        assertEquals(setOf(Triple(0, 26, 0), Triple(2, 26, 0)), pickWish(but, q, 0).cells().toSet())
+        // 2 日のうち 1 日だけ出勤なら、もう 1 日は休み
+        assertEquals(listOf(Triple(1, 27, 0)), wishes("27日と28日は全員休み。山本さんは27日出勤", "$all\n直美|28|休\n山本|28|休\n花子|28|休").cells())
+    }
+
+    @Test fun aWeekdayAfterOrBeforeADateOpensOnlyThoseDays() {
+        val after = "直美|16|休\n直美|23|休\n直美|30|休"
+        for (word in listOf("10日過ぎの水曜", "15日を過ぎたら水曜", "15日過ぎてから水曜", "15日すぎの水曜", "15日より後の水曜", "15日になったら水曜", "16日以降の水曜"))
+            for (ai in listOf(after, "直美|2|休\n直美|9|休\n$after"))
+                assertEquals(word, listOf(15, 22, 29), wishes("直美さんは${word}は休み", ai).cells().map { it.second })
+        assertEquals(listOf(22, 29), wishes("直美さんは16日過ぎは水曜休み", after).cells().map { it.second })
+        assertEquals(listOf(1, 8), wishes("直美さんは15日より前の水曜は休み", "直美|2|休\n直美|9|休").cells().map { it.second })
+        // 後ろの文で絞る言い方（「ただし15日まで」）は、日を選んでもらう
+        for (tail in listOf("、ただし15日まで", "。15日以降でお願いします", "は上旬だけ")) {
+            val text = "山本さんは水曜は休み$tail".replace("休みは上旬だけ", "上旬だけ休み")
+            assertEquals(text, "どの日を希望「休」として入れますか？（入れる日をすべて選びます）", wishes(text, "山本|2|休\n山本|9|休\n山本|16|休").rejected.first { it.ask != null }.ask!!.question)
+        }
+    }
+
+    @Test fun aWeekOrRangeTakenOutOfAWeekdayLeavesTheRest() {
+        val rest = listOf(2, 9, 23, 30); val ai = rest.joinToString("\n") { "山本|$it|休" }
+        for (t in listOf("水曜は休み、ただし第3週は除く", "水曜は休み（第3週を除く）", "水曜は第3週以外休み", "第3週以外の水曜は休み", "第3週を除く毎週水曜は休み", "水曜は休み。ただし14日から20日は除きます", "毎週水曜は休み、第3週は除く"))
+            assertEquals(t, rest.map { Triple(1, it, 0) }, said("山本さんは$t", ai))
+        // 除いた週の行は入れない
+        wishes("山本さんは水曜は休み、ただし第3週は除く", "$ai\n山本|16|休").let { p -> assertEquals(rest.map { it - 1 }, p.cells().map { it.second }); assertEquals(1, p.rejected.size) }
+        // 週だけを言い直した形は、その週の水曜だけ（週まるごとの夜勤にしない）
+        for (t in listOf("水曜は休み、ただし第3週は夜勤", "水曜は休みですが、第3週は夜勤"))
+            assertEquals(t, (rest.map { Triple(1, it, 0) } + Triple(1, 16, 1)).sortedBy { it.second }, said("山本さんは$t", "$ai\n山本|16|夜勤"))
+    }
+
+    @Test fun weekdaysWrittenWithOneLetterReadTheSame() {
+        for (t in listOf("水・金は休み", "水、金は休み", "水金は休み", "水と金は休み", "水・金曜日は休み", "水曜と金は休み", "12月水・金は休み"))
+            assertEquals(t, "休=2,4,9,11,16,18,23,25,30", got("山本さんは$t", "山本|2|休\n山本|4|休"))
+        assertEquals("休=9,11", got("山本さんは9日から15日の水・金は休み", "山本|9|休\n山本|11|休"))
+        assertEquals("休=12,13", got("山本さんは9日から15日の土・日は休み", "山本|12|休"))
+        assertEquals("日=9,10,11,14,15,16,17,18", got("山本さんは9日から20日の月〜金は日勤", "山本|9|日勤").replace("B4", "日"))
+        // 曜日ではない字（「月日」「土木」・日付の「日」・名前の中）はそのまま
+        for (t in listOf("月日は未定", "9日、水は不要", "土木の用事", "10日の日、月末まで", "12日・日勤")) assertEquals(t, AiInput.joinLines(st, t))
+        assertEquals("水木さんは休み", AiInput.joinLines(st.copy(staff = st.staff + com.magi.app.model.Staff("水木 花子", 0)), "水木さんは休み"))
+        // ルールの入口でも、曜日の付いた決まりと読む
+        assertEquals(listOf("曜日を決めずに入れる", "入れない（曜日ごとの話）"), rules("土・日は夜勤の次の日を休みにする", "守る|夜勤|休").rejected.single().labels())
+    }
+
+    @Test fun aNumberOfDaysThatReadsAsADateIsAsked() {
+        for (t in listOf("あと3日休みがほしい", "今月3日休みたい", "連続で3日休みたい", "続けて3日休みたい", "年末に3日休みたい", "休みを3日入れてください", "休みを3日お願いします"))
+            assertEquals(t, listOf("このまま入れる", "入れない（日数の話）"), asked("山本さんは$t", "山本|3|休").labels())
+        // 日付としか読めない言い方は聞かない
+        for (t in listOf("3日に休みたい", "3日は休みたい", "休みを3日に入れてください", "3日休みたい", "休みを3日と9日お願いします")) assertTrue(t, (1 to 0) in wishes("山本さんは$t", "山本|3|休").let { p -> assertTrue(t, p.rejected.none { it.reason.contains("日数") }); p.cells().map { it.first to it.third } })
+        // 期間の中の日数（「15日から17日の内1日」）も「のうち」と同じ
+        assertEquals(listOf("12/15(火) だけ", "12/16(水) だけ", "12/17(木) だけ"), asked("山本さんは15日から17日の内1日休み", "山本|15|休").labels().take(3))
+        // 書類の日付は、休む日ではない
+        for (t in listOf("提出：1日", "締切は1日", "〆切：1日")) assertEquals(t, "休=9", wishes("山本さんは9日休み。$t", "山本|9|休\n山本|1|休").cells().let { c -> "休=" + c.joinToString(",") { "${it.second + 1}" } })
+    }
+
+    @Test fun aDateWhoseWeekdayIsNotOfThisCalendarIsAsked() {
+        // 15 日は火曜
+        for (t in listOf("15日（月）", "15日(月曜)", "12/15(月)", "15日月曜")) {
+            val q = asked("山本さんは${t}は休み", "山本|15|休")
+            assertEquals(t, listOf("12/15(火)", "12/14(月)", "12/21(月)", "入れない（日を言い直す）"), q.labels())
+            assertEquals(t, listOf(Triple(1, 13, 0)), pickWish("山本さんは${t}は休み", q, 1).cells())
+        }
+        // 2 つの日とも合わなければ、1 日ずつ聞く。合う曜日・シフトの書き添えは聞かない
+        assertEquals(2, wishes("山本さんは15日（月）、16日（火）は休み", "山本|15|休\n山本|16|休").rejected.size)
+        for (t in listOf("15日（火）", "12/15(火)", "15日火曜", "15日")) assertEquals(t, "休=15", got("山本さんは${t}は休み", "山本|15|休"))
+    }
+
+    @Test fun aRangeThatEndsBeforeItStartsIsAsked() {
+        val days = listOf("12/3〜12/5 の 3 日とも", "12/3(木) だけ", "12/4(金) だけ", "12/5(土) だけ", "入れない（日を言い直す）")
+        for (t in listOf("5日から3日まで休み", "5日〜3日休み")) for (ai in listOf("山本|5|休\n山本|3|休", "山本|5|休")) {
+            val q = asked("山本さんは$t", ai)
+            assertEquals(t, days, q.labels()); assertEquals(t, "文の範囲は、終わりの日が始まりの日より前です", q.reason)
+            assertEquals(t, listOf(2, 3, 4), pickWish("山本さんは$t", q, 0).cells().map { it.second })
+        }
+        // ほかの人の日・ほかの所でも言った日は、そのまま
+        assertEquals(listOf(Triple(0, 3, 1)), wishes("山本さんは5日から3日まで休み。直美さんは4日夜勤", "山本|5|休\n直美|4|夜勤").cells())
+        assertEquals(listOf(Triple(1, 3, 1)), wishes("山本さんは5日から3日まで休み、4日は夜勤", "山本|5|休\n山本|4|夜勤").cells())
+        // 来月へまたぐ範囲は、今までどおり期間の中の日だけ
+        assertEquals("休=30,31", wishes("山本さんは30日から2日まで休み", "山本|30|休").cells().let { c -> "休=" + c.joinToString(",") { "${it.second + 1}" } })
+    }
+
+    @Test fun fromIsReadInItsFormalForm() {
+        for (t in listOf("9日より11日まで休み", "12月9日より12月11日まで休み", "9日より3日間休み", "9日から3日休み", "9日から3日お休みします")) assertEquals(t, "休=9,10,11", got("山本さんは$t", "山本|9|休"))
+        // 端を言わない形は、「9日から休み」と同じ問い
+        assertEquals("12/9〜12/31 の 23 日とも", asked("山本さんは9日より休み", "山本|9|休").labels().first())
+        assertEquals("12/1〜12/9 の 9 日とも", asked("山本さんは9日より前に休みがほしい", "山本|9|休").labels().first())
+        // 比べる話・並べた日から選ぶ日数は違う
+        assertEquals("休=11", got("山本さんは9日より11日が休みとしていい", "山本|11|休"))
+        assertEquals(3, asked("山本さんは9日10日11日から1日休み", "山本|9|休\n山本|10|休\n山本|11|休").labels().count { it.endsWith("だけ") })
+    }
+
+    @Test fun aRangeWrittenWithoutTheWordForDayIsOpened() {
+        for (t in listOf("9から11まで休み", "9〜11休み", "9日朝から11日まで休み", "12/9から3日間休み", "12月9日から3日間休み", "9日から3日ほど休み", "9日から3日続けて休み", "9日から11日まで3日休み", "１２／９〜１２／１１休み"))
+            assertEquals(t, "休=9,10,11", got("山本さんは$t", "山本|9|休"))
+        // 日数・回数は、日付の範囲ではない
+        for (t in listOf("9日は14〜16時に研修で休み", "9日休み。休みは月8〜10回")) assertEquals(t, "休=9", got("山本さんは$t", "山本|9|休"))
+        assertEquals("休=16", got("山本さんは第3水曜は休み", "山本|16|休"))
+        assertEquals("休=2,16", got("山本さんは第1・第3水曜は休み", "山本|2|休\n山本|16|休"))
+    }
+
+    @Test fun aDayMovedToAnotherDayIsNotTakenSilently() {
+        // 「9日休みを10日休みに変更」の 9 日は、消す・変える話
+        wishes("山本さんは9日休みを10日休みに変更してください", "山本|9|休\n山本|10|休").let { p ->
+            assertEquals(listOf(9), p.cells().map { it.second })
+            assertEquals("入れない（消す・変える話）", p.rejected.single().labels().last())
+        }
+        assertTrue(wishes("山本さんの9日の休みを10日に変更してください", "山本|9|休\n山本|10|休").cells().none { it.second == 8 })
+    }
+
+    @Test fun aLongWeekendIsNotOpenedToEveryWeek() {
+        assertEquals("AI が読んだ 4 日とも（4〜7日）", asked("山本さんは金曜から月曜まで休み", "山本|4|休\n山本|5|休\n山本|6|休\n山本|7|休").labels().first())
+        assertEquals("休=5,6,7,12,13,14,19,20,21,26,27,28", got("山本さんは毎週土曜から月曜まで休み", "山本|5|休"))
+        assertEquals("日=1,2,3,4,7,8,9,10,11,14,15,16,17,18,21,22,23,24,25,28,29,30,31", got("山本さんは月曜から金曜まで日勤", "山本|1|日勤").replace("B4", "日"))
+    }
+
+    @Test fun theDayOfAnotherPersonIsNotTakenSilently() {
+        // 頼んだ相手の日
+        for (t in listOf("12日の夜勤は直美さんに入ってもらいます", "12日の夜勤は直美さんに出てもらいます", "12日の夜勤は直美さんにお願いします"))
+            wishes("$t。山本さんは13日休み", "山本|12|夜勤\n山本|13|休").let { p -> assertEquals(t, listOf(Triple(1, 12, 0)), p.cells()); assertEquals(t, "希望「Dﾃ」も入れますか？", p.rejected.last().ask!!.question) }
+        // 名前から言った形は、その人の話を足しただけ
+        assertEquals(listOf(Triple(1, 8, 0), Triple(1, 9, 0), Triple(1, 10, 0), Triple(2, 9, 0)), said("山本さんは8日から10日まで休みで、花子さんは9日だけ休みです", "山本|8|休\n花子|9|休"))
+        // 曜日で言った日のうち、後ろで別の人の日にした日
+        wishes("山本さんは水曜は夜勤。9日だけは直美さんで", "山本|2|夜勤\n山本|9|夜勤").let { p ->
+            assertEquals(listOf(1, 15, 22, 29), p.cells().filter { it.first == 1 }.map { it.second })
+            assertTrue(p.rejected.any { it.line == "山本昌幸 12/9 Dﾃ" && it.labels() == listOf("このまま入れる", "入れない（消す・変える話）") })
+        }
+        // 「だけ」と言わない例外。「直美さんも」は足した話、「直美さんが休み」は別のシフトの話
+        val ai = "山本|9|夜勤\n山本|10|夜勤\n山本|11|夜勤"
+        for (t in listOf("夜勤は山本さんが9日から11日、ただし10日は直美さん", "9日から11日の夜勤は山本さん。ただし、10日は直美さんで", "9日から11日の夜勤は山本さん、ただし10日は直美さん。花子さんは12日休み"))
+            wishes(t, "$ai\n直美|10|夜勤\n花子|12|休").let { p -> assertEquals(t, listOf(1 to 8, 1 to 10, 0 to 9).toSet(), p.cells().filter { it.first != 2 }.map { it.first to it.second }.toSet()); assertEquals(t, "山本昌幸 12/10 Dﾃ", p.rejected.first { it.line.startsWith("山本") }.line) }
+        assertEquals(emptyList<String>(), wishes("9日から11日の夜勤は山本さん、ただし10日は直美さんも", "$ai\n直美|10|夜勤").rejected.map { it.line })
+        assertEquals(emptyList<String>(), wishes("9日から11日の夜勤は山本さん、ただし10日は直美さんが休み", "$ai\n直美|10|休").rejected.map { it.line })
+    }
+
+    @Test fun aRangeOfCountsIsNotARangeOfDates() {
+        // 「週2〜3日」「月に8〜10日」は日数＝決まりの入口へ案内する（3日・9日・10日の希望にしない）
+        for ((t, ai) in listOf("山本さんは週2〜3日休み" to "山本|2|休\n山本|3|休", "山本さんは週に2日から3日休み" to "山本|2|休\n山本|3|休", "山本さんは月に8〜10日休み" to "山本|8|休\n山本|9|休\n山本|10|休"))
+            wishes(t, ai).let { p -> assertEquals(t, emptyList<Triple<Int, Int, Int>>(), p.cells()); assertEquals(t, listOf("決まり（ルール）"), p.rejected.map { it.line }) }
+        // 日付の範囲はそのまま
+        for (t in listOf("山本さんは今月8〜10日休み", "山本さんは8〜10日休み", "山本さんは12月8〜10日休み", "山本さんは月に2回、8〜10日休み"))
+            assertEquals(t, listOf(7, 8, 9), wishes(t, "山本|8|休\n山本|9|休\n山本|10|休").cells().map { it.second })
+    }
+
+    @Test fun twoPeopleInOneBreathShareTheWholeRange() {
+        val ai = "直美|9|休\n直美|10|休\n直美|11|休\n山本|9|夜勤\n山本|10|夜勤\n山本|11|夜勤"; val all = (8..10).map { Triple(0, it, 0) } + (8..10).map { Triple(1, it, 1) }
+        for (t in listOf("直美さんが9日から11日休みなので山本さんが代わりに夜勤", "直美さんが9日から11日休みで山本さんが夜勤", "9日から11日は直美さんが休みで山本さんが夜勤", "直美さんは9日、10日、11日休み、山本さんは夜勤"))
+            wishes(t, ai).let { p -> assertEquals(t, all.toSet() to emptyList<String>(), p.cells().toSet() to p.rejected.map { it.line }) }
+        // 別の人に掛けた日は受けない
+        assertEquals(listOf(Triple(1, 8, 0), Triple(2, 9, 0), Triple(0, 9, 1)), wishes("山本さんは9日、花子さんは10日休みで直美さんが夜勤", "山本|9|休\n花子|10|休\n直美|10|夜勤").cells())
+    }
+
+    @Test fun everyRuleRowThatLacksTheSameCellIsAsked() {
+        assertEquals(listOf("ベテラン", "新人"), rules("ベテランは夜勤と遅番以外を2日以上、新人は遅番以外を1日以上", "以外|ベテラン|?|夜勤|2\n以外|新人|?|遅番|1").rejected.filter { it.ask?.question == "どの期間ごとに数えますか？" }.map { it.cells!![1] })
+        // 並べた 2 つのグループに掛かる「以外」のシフトを、AI が 1 つしか書かなかった
+        for ((t, n) in listOf("ベテランと新人は毎週、夜勤と遅番以外を2日" to 2, "ベテランは毎週、夜勤と遅番以外を2日。新人は毎週、夜勤以外を1日" to 1))
+            assertEquals(t, n, rules(t, "以外|ベテラン|毎週|夜勤|2\n以外|新人|毎週|夜勤|$n").rejected.count { it.ask?.question == "どのシフト以外の日を数えますか？" })
+        assertEquals(2, rules("佐藤さんは夜勤を5回以上、日勤を6回以上", "回数|佐藤|夜勤|5|\n回数|佐藤|日勤|6|").rejected.count { it.ask?.question == "どの職員ですか？" })
+    }
+
+    @Test fun aRuleThatVanishesIsAlwaysTold() {
+        // 全員・グループの「夜勤なし」は、入れ先を案内する
+        for (t in listOf("みんな夜勤なしで", "新人は夜勤なし", "山本さん以外は夜勤なし", "夜勤はなしで"))
+            assertEquals(t, "全員・グループの月の回数", rules(t, "回数|?|夜勤||0").rejected.single().line)
+        // 別の人で書いた行を捨てたら、言った人の決まりが入っていないと知らせる
+        assertEquals("文の「山本昌幸 の Dﾃ」の決まり", rules("山本さんは夜勤なし", "回数|花子|夜勤||0").rejected.single().line)
+        // 並べたシフトの 1 つしか無い行
+        for (t in listOf("山本さんは夜勤と遅番をそれぞれ5回まで", "山本さんは夜勤も遅番も5回まで")) rules(t, "回数|山本|夜勤||5").let { p -> assertEquals(t, 1, p.items.size); assertEquals(t, "文の「山本昌幸 の Cｵ」の決まり", p.rejected.single().line) }
+        assertEquals(0, rules("山本さんは夜勤と遅番をそれぞれ5回まで", "回数|山本|夜勤||5\n回数|山本|遅番||5").rejected.size)
+        // 日・曜日の「なし」と、尋ねる話は、全員の回数の話ではない
+        for (t in listOf("9日は夜勤なし", "土日は夜勤なし", "夜勤なし？")) assertTrue(t, rules(t, "回数|?|夜勤||0").rejected.none { it.line == "全員・グループの月の回数" })
+    }
+
+    @Test fun aRaisedOrLoweredCountOffersTheCountAfter() {
+        fun first(text: String, ai: String) = rules(text, ai).rejected.single().ask!!.options.map { it.label }
+        for (ai in listOf("回数|山本|夜勤||8", "回数|山本|夜勤|8|", "回数|山本|夜勤|6|6", "回数|山本|夜勤|6|8"))
+            assertTrue(ai, first("山本さんの夜勤を月6回から8回に増やして", ai).any { it.startsWith("8 回以上") || it == "下限を 8 回" })
+        assertEquals("8 回以上（下限）", first("山本さんの夜勤を月6回から8回に増やして", "回数|山本|夜勤|6|6")[0])
+        assertEquals("6 回まで（上限）", first("山本さんの夜勤を月8回から6回に減らして", "回数|山本|夜勤|8|8")[0])
+        // 「2、3回」は 2〜3 回。逆さに書いた行は、文の順を 1 枚目に聞く
+        assertEquals("2" to "3", (rules("山本さんの夜勤は月に2、3回にしてください", "回数|山本|夜勤|2|3").items.single() as AiInput.RuleDraft.StaffRange).let { it.lo to it.hi })
+        assertEquals("2〜3 回", first("山本さんの夜勤は月に2、3回にしてください", "回数|山本|夜勤|3|2")[0])
     }
 }

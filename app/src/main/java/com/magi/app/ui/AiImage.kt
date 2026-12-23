@@ -43,10 +43,13 @@ internal fun aiImageTargetSize(width: Int, height: Int, shortEdge: Int = AI_IMAG
  * 日数がちょうど合い、1 日目が記号か空の行だけ。取り込みは勤務表 CSV（重ね合わせ）と同じ経路・同じ確認へ渡す（[csv]）。
  */
 object AiImage {
+    /** 読み取りの今（3.727.168）。[progress]＝途中の進み具合（終わったら null）。画面の作り直し（回転・分割・折りたたみ・文字の大きさ）で消えないよう、ViewModel が持つ。 */
+    data class Session(val progress: String?, val read: Read? = null, val error: String? = null)
+
     /** [shift]＝シフトの番号（読めないセルは -1＝取り込まない）、[wish]＝背景が黄色系・グレー系（希望）、[unread]＝読めなかった語（空＝画像でも空のセル）。 */
     data class Cell(val shift: Int, val wish: Boolean, val unread: String = "")
-    /** [blockedWishes]＝色つきだが拡張希望の指定日なので希望にしないセルの数。[tailBlank]＝最後の日だけ空（1 セル落として末尾にカンマを付けた答えと見分けられない＝札で確かめてもらう）。 */
-    data class Row(val staff: Int, val cells: List<Cell>, val blockedWishes: Int = 0, val tailBlank: Boolean = false)
+    /** [blockedWishes]＝色つきだが拡張希望の指定日なので希望にしないセルの数。[headBlank]・[tailBlank]＝1 日目・最後の日が空（1 セル落として端にカンマを付けた答え＝日が 1 つずれた行と見分けられない。空のセルがほかにあっても同じなので、札で確かめてもらう）。 */
+    data class Row(val staff: Int, val cells: List<Cell>, val blockedWishes: Int = 0, val headBlank: Boolean = false, val tailBlank: Boolean = false)
     sealed interface RowRead {
         data class Ok(val row: Row) : RowRead
         /** 画像にその職員の行が無い（AI が「なし」と答えた）。 */
@@ -195,8 +198,7 @@ object AiImage {
             }
         }
         if (cells.none { it.shift >= 0 }) return RowRead.Bad("シフト記号を読めませんでした")
-        val tailBlank = days >= 2 && tokens.last().isEmpty() && tokens.dropLast(1).none { it.isEmpty() }
-        return RowRead.Ok(Row(staff, cells, blocked, tailBlank))
+        return RowRead.Ok(Row(staff, cells, blocked, headBlank = tokens.first().isEmpty(), tailBlank = tokens.last().isEmpty()))
     }
 
     /** 勤務表 CSV（重ね合わせ）の形: 「氏名, 1 日目, 2 日目, …」。読めないセルは空欄＝今の値を残す。 */
@@ -258,8 +260,8 @@ object AiImage {
         val blocked = read.rows.sumOf { it.blockedWishes }
         val replaced = wishes(read.rows).count { w -> st.wishes["${w.staff},${w.day}"].let { it != null && it != w.shift } }
         val rest = st.staff.size - read.rows.size - read.bad.size - read.absent.size
-        val tail = read.rows.filter { it.tailBlank }.map { it.staff }
         fun names(ix: List<Int>) = ix.take(5).joinToString("・") { st.staff[it].name } + if (ix.size > 5) " ほか${ix.size - 5}名" else ""
+        fun shifted(day: String, ix: List<Int>) = if (ix.isEmpty()) null else "⚠ ${names(ix)}の行は${day}が空です。画像では空でなければ、1 セル読み落として日が 1 つずれています（取り込む前に確かめてください）"
         val main = listOfNotNull(
             "${read.rows.size}/${st.staff.size}名の行を読み取りました（${read.rows.sumOf { r -> r.cells.count { it.shift >= 0 } }}セル）",
             monthLine(st, read),
@@ -267,7 +269,8 @@ object AiImage {
             if (unread.isNotEmpty()) "読めない記号 ${unread.size}個（$unreadTop）は取り込みません（今の値のまま）" else null,
             if (unsure > 0) "AI が読めなかったセル ${unsure}個は取り込みません（今の値のまま）" else null,
             if (blank > 0) "空のセル ${blank}個は今の値のままにします" else null,
-            if (tail.isNotEmpty()) "⚠ ${names(tail)}の行は最後の日だけ空です（1 セル読み落として日が 1 つずれていないか、取り込む前に確かめてください）" else null,
+            shifted("最後の日", read.rows.filter { it.tailBlank }.map { it.staff }),
+            shifted(" 1 日目", read.rows.filter { it.headBlank }.map { it.staff }),
             if (blocked > 0) "拡張希望の指定日にある色つきのセル ${blocked}個は、希望に入れません" else null,
             if (replaced > 0) "⚠ 色つきのセル ${replaced}個は今の希望と違います（希望として入れると置き換えます）" else null,
         )

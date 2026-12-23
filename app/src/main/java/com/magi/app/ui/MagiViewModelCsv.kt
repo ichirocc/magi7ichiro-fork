@@ -104,6 +104,8 @@ internal fun MagiViewModel.runCsvImport(
 ) {
     val word = importWord(image != null)
     _ui.update { it.copy(messageIsError = false, running = true, message = "${word}中…") }
+    // 取り込まずに終わったとき（確認待ち・氏名の不一致・中止・失敗）は盤面が変わらない＝始めに外す代行の記録を戻す
+    val record = _ui.value.agentRecord; var applied = false
     val boardToken = beginBoardJob(MagiPhase.Importing)
     var pushedUndo = false
     var ui0 = _ui.value; var result0 = resultSchedule
@@ -166,6 +168,7 @@ internal fun MagiViewModel.runCsvImport(
                 relaxedBoard = false, engineRan = false, ranBeforeEdit = false, keptPrevious = false,   // [3.475.0] CSV取込は手操作扱い
                 message = msg,
             ) }
+            applied = true
             if (res.matched in 1 until total && image == null) {
                 logOp("W", "CSV取込 一部のみ反映: ${res.matched}/${total}名一致（${total - res.matched}名は氏名不一致）")
             }
@@ -187,7 +190,7 @@ internal fun MagiViewModel.runCsvImport(
                 else "CSVを取り込めませんでした（${failureWords(e, FailureKind.LOAD)}）。ファイルの中身を確認して、もう一度お試しください"
             _ui.update { it.copy(running = false, message = what, messageIsError = true) }
         } finally {
-            endBoardJob(boardToken)
+            if (endBoardJob(boardToken) && !applied) _ui.update { it.copy(agentRecord = record) }
         }
     }
 }

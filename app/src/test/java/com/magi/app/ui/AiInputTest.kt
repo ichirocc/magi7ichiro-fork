@@ -109,7 +109,7 @@ class AiInputTest {
         val p = AiInput.parseRules(st, "ほか|1|2\n禁止|Dﾃ\n期間|7|休|?\n回数|山本|Dﾃ||\n以外|G|来週|休|1")
         assertEquals(5, p.rejected.size)
         val (kind, seq, period, range, free) = p.rejected
-        assertEquals(listOf("禁止", "期間", "回数", "以外", "全員"), kind.ask!!.options.map { it.value })
+        assertEquals(listOf("禁止", "守る", "間隔", "期間", "回数", "以外", "全員"), kind.ask!!.options.map { it.value })
         assertEquals(2 to AiInput.AskType.CHOICE, seq.ask!!.slot to seq.ask!!.type)
         assertEquals(AiInput.Ask(3, "7 日の中に 休 を何回以上？", AiInput.AskType.NUMBER, min = 1, max = 7, unit = "回"), period.ask)
         assertEquals(4 to 31, range.ask!!.slot to range.ask!!.max)

@@ -522,13 +522,13 @@ internal const val HOME_NEXT_ALL = "問題をすべて見る"
 internal data class HomeNextItem(val rank: Int, val name: String, val reason: String, val tag: String?, val tourAt: Int, val cell: Pair<Int, Int>, val family: String = "")
 
 /** 主ボタン「1を開く（アリフの並び）」（UI-S1・画面案）。名前と種類の短い語が入らなければ「1を開く」。 */
-internal fun homeOpenFirstLabel(item: HomeNextItem, fontScale: Float = 1f): String {
+internal fun homeOpenFirstLabel(item: HomeNextItem, fontScale: Float = 1f, widthDp: Int = 360): String {
     val kind = when (item.family) {
         "c3n" -> "並び"; "c3w" -> "希望の前日"; "pref" -> "希望"; "extWish" -> "拡張希望"; "groupViol" -> "担当外"
         else -> breakdownLabels[item.family] ?: "問題"
     }
     val full = "${item.rank}を開く（${item.name}の$kind）"
-    return if (full.length <= (HOME_BUTTON_MAX_CHARS / fontScale).toInt()) full else "${item.rank}を開く"
+    return if (fitsHomeButton(full, fontScale, widthDp)) full else "${item.rank}を開く"
 }
 
 /**
@@ -1926,7 +1926,8 @@ internal fun progressSummary(ui: UiState): String {
         else -> "要調整 –"
     }
     val secLeft = (((ui.budgetSec + com.magi.app.v6.POST_RESERVE_SEC + com.magi.app.v6.CHAIN_RESERVE_SEC) * 1000L - ui.elapsedMs).coerceAtLeast(0L) / 1000L)
-    parts += "残り %d:%02d".format(secLeft / 60, secLeft % 60)
+    // 枠を使い切ったあとも、上限 0 の日の救済（最大 20 秒）などで続くことがある。「残り 0:00」のままだと、終わったように見えて止めてしまう（止めると結果は残らない）。
+    parts += if (secLeft > 0L) "残り %d:%02d".format(secLeft / 60, secLeft % 60) else RUN_FINISHING
     // [3.396.0] 反復数（「1.2M回」「毎秒40K」）は**作り手の指標**なので操作画面から外した。
     //   初見の人は必ず「これ何の回数？」と聞く＝その時点でこの表示は失敗している。知りたいのは
     //   「あとどれくらい」と「良くなっているか」の2つで、それは上の2項目が既に答えている。
@@ -1935,6 +1936,9 @@ internal fun progressSummary(ui: UiState): String {
     //   毎秒表示を足したのは、この観点では逆向きだったので戻す。
     return parts.joinToString("  ・  ")
 }
+
+/** 作成の枠（予算＋仕上げと玉突き）を使い切ったあとの「残り」の代わり。 */
+internal const val RUN_FINISHING = "仕上げ中"
 
 internal const val FIX_ORIGIN_UNKNOWN_MESSAGE = "案を作ったときの勤務表が分からないため適用しませんでした。もう一度探してください"
 

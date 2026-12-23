@@ -1,8 +1,5 @@
 package com.magi.app.ui
 
-import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,83 +20,46 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-
-/** 画像を開く（大きさは [aiImageTargetSize]）。開けなければ理由（例外）を返す。 */
-private suspend fun loadBitmap(context: Context, uri: Uri): Pair<Bitmap?, Throwable?> = withContext(Dispatchers.IO) {
-    try {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
-            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val (w, h) = aiImageTargetSize(info.size.width, info.size.height)
-            if (w != info.size.width || h != info.size.height) decoder.setTargetSize(w, h)
-        } to null
-    } catch (e: CancellationException) { throw e } catch (e: Throwable) { null to e }
-}
 
 /**
- * 勤務表の画像を選び、端末内の AI で読み取って確かめてから取り込む（3.727.157）。[read] は職員 1 名ずつ読み、進み具合（[AiImage.progressText]）を返す。
- * [apply] の先で勤務表 CSV（重ね合わせ）と同じ確認が出て、勤務表も希望もそこで［取り込む］を押すまで入らない。閉じると読み取りは取り消される。
- * 読み取りの間は画面を消さない（AI は前面にいる間だけ使える）。
+ * 勤務表の画像を選び、端末内の AI で読み取って確かめてから取り込む（3.727.157）。選ぶと [start] が職員 1 名ずつ読み始め、進み具合と結果は [now] に届く（ViewModel が持つ＝画面を回しても消えない）。
+ * [apply] の先で勤務表 CSV（重ね合わせ）と同じ確認が出て、勤務表も希望もそこで［取り込む］を押すまで入らない。閉じる（[close]）と読み取りは取り消される。
+ * 読み取りの間は画面を消さない（AI は前面にいる間だけ使える。設定する所は `MagiApp` の 1 か所）。
  */
 @Composable
 internal fun AiImageImportRow(
-    enabled: Boolean,
-    read: suspend (Bitmap, (Int, Int) -> Unit) -> Pair<AiImage.Read?, String?>,
+    enabled: Boolean, now: AiImage.Session?, start: (Uri) -> Unit, close: () -> Unit,
     summary: (AiImage.Read) -> AiImage.Summary?, apply: (AiImage.Read, Boolean) -> Unit,
-    loadFailed: (Throwable) -> Unit,
 ) {
-    var uri by remember { mutableStateOf<Uri?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri = it }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(start) }
     MagiOutlinedButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = enabled,
         modifier = Modifier.fillMaxWidth()) { Text(AI_IMAGE_BUTTON) }
-    val picked = uri ?: return
-    val context = LocalContext.current
-    var busy by remember(picked) { mutableStateOf(true) }
-    var progress by remember(picked) { mutableStateOf(AiImage.progressText(AiImage.PREPARING, 0)) }
-    var error by remember(picked) { mutableStateOf<String?>(null) }
-    var result by remember(picked) { mutableStateOf<AiImage.Read?>(null) }
-    var withWishes by remember(picked) { mutableStateOf(true) }
-    LaunchedEffect(picked) {
-        val (bitmap, failure) = loadBitmap(context, picked)
-        if (bitmap == null) { failure?.let(loadFailed); error = AI_IMAGE_LOAD_FAILED }
-        else {
-            val (r, e) = read(bitmap) { done, total -> progress = AiImage.progressText(done, total) }
-            result = r; error = e ?: AI_IMAGE_NOTHING.takeIf { r != null && r.rows.isEmpty() && r.bad.isEmpty() }
-        }
-        busy = false
-    }
-    val view = LocalView.current
-    DisposableEffect(busy) {
-        val before = view.keepScreenOn
-        if (busy) view.keepScreenOn = true
-        onDispose { view.keepScreenOn = before }
-    }
+    val session = now ?: return
+    val busy = session.progress != null
+    val error = session.error
+    val result = session.read
+    var withWishes by rememberSaveable { mutableStateOf(true) }
     val cs = MaterialTheme.colorScheme
     val wishCount = result?.let { AiImage.wishes(it.rows).size } ?: 0
     val parts = remember(result) { result?.let(summary) }
     MagiAlertDialog(
-        onDismissRequest = { uri = null },
+        onDismissRequest = close,
         title = { Text(AI_IMAGE_BUTTON) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(AI_IMAGE_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
-                    Text("読み取り中… $progress", style = MaterialTheme.typography.bodyMedium)
+                    Text("読み取り中… ${session.progress}", style = MaterialTheme.typography.bodyMedium)
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 parts?.let { p ->
@@ -118,9 +78,8 @@ internal fun AiImageImportRow(
             }
         },
         confirmButton = {
-            val r = result
-            TextButton(onClick = { r?.let { apply(it, withWishes) }; uri = null }, enabled = !busy && r != null && r.rows.isNotEmpty()) { Text(AI_IMAGE_NEXT) }
+            TextButton(onClick = { result?.let { apply(it, withWishes) }; close() }, enabled = !busy && result != null && result.rows.isNotEmpty()) { Text(AI_IMAGE_NEXT) }
         },
-        dismissButton = { TextButton(onClick = { uri = null }) { Text("やめる") } },
+        dismissButton = { TextButton(onClick = close) { Text("やめる") } },
     )
 }

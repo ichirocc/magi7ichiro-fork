@@ -24,7 +24,11 @@ internal fun stopExplanationOf(s: V6FinalPort.StopSummary, breakdown: Map<String
         V6FinalPort.StopKind.WISH_FLOOR ->
             StopExplanation("${s.usedSec} 秒で終えました。残る必須違反 ${hard}は同時に満たせない希望によるものです。希望の調整が必要です。", StopNext.REVIEW_WISHES)
         V6FinalPort.StopKind.HARD_FLOOR_PROVEN ->
-            StopExplanation("${s.usedSec} 秒で終えました。残る必須違反 ${hard}はこれ以上減らせないと証明済みです（希望・必要人数・担当の組み合わせで同時に満たせない）。希望の調整が必要です。", StopNext.REVIEW_WISHES)
+            // 証明したのは「上限 0 の日に置かない」範囲の最少。最終段がその日に置いて減らしたら、残った件数の証明ではない（残りをもう減らせないとは言わない）。
+            //   証明の件数は人員不足の人数も 1 件ずつ数えた合計＝比べる残りも同じ数え方で言い、単位ごとの内訳は括弧で添える。
+            if (s.provenHard != null && s.remainingHard < s.provenHard)
+                StopExplanation("${s.usedSec} 秒で終えました。上限 0 の日に置かない範囲では必須違反 ${s.provenHard} 件が最少と証明できたので、上限 0 の日に置いて ${s.remainingHard} 件まで減らしました${if (hard == "${s.remainingHard}件") "" else "（残りは ${hard}）"}。希望か、上限 0 の日の見直しが必要です。", StopNext.REVIEW_WISHES)
+            else StopExplanation("${s.usedSec} 秒で終えました。残る必須違反 ${hard}はこれ以上減らせないと証明済みです（希望・必要人数・担当の組み合わせで同時に満たせない）。希望の調整が必要です。", StopNext.REVIEW_WISHES)
         V6FinalPort.StopKind.C3N_WALL_CERTIFIED ->
             StopExplanation("${s.usedSec} 秒で終えました。残る必須違反 ${hard}は希望で固定された禁止の並びです。希望の調整が必要です。", StopNext.REVIEW_WISHES)
         V6FinalPort.StopKind.C3N_WALL_EMPIRICAL ->

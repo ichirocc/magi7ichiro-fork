@@ -130,15 +130,16 @@ class AiImageTest {
     }
 
     @Test fun aRowThatMayHaveLostACellIsFlaggedAndTwoRowsAreNotGuessed() {
-        // 最後だけ空でほかが全部記号の行: 最後の日が空なのか、1 セル落として末尾にカンマを付けたのか見分けられない＝取り込むが札で確かめてもらう
+        // 端の日が空の行: その日が空なのか、1 セル落として端にカンマを付けたのか見分けられない＝取り込むが札で確かめてもらう
         val tail = ok(0, "休,Dﾃ,Aｱ,休,")
         assertEquals(listOf(0, 1, 2, 0, -1), tail.cells.map { it.shift })
         assertTrue(tail.tailBlank)
-        assertTrue(AiImage.summary(st, AiImage.Read(listOf(tail), emptyList(), listOf(1))).any { it.startsWith("⚠ 佐藤 直美の行は最後の日だけ空です") })
-        // 読めないセルがあっても、空なのが最後だけなら付ける。空のセルがほかにもある行・最後まで記号の行には付けない
-        assertTrue(ok(0, "休,?,B9,休,").tailBlank)
-        assertEquals(false, ok(0, ",Dﾃ,Aｱ,休,").tailBlank)
-        assertEquals(false, ok(0, "休,Dﾃ,Aｱ,休,休").tailBlank)
+        assertTrue(AiImage.summary(st, AiImage.Read(listOf(tail), emptyList(), listOf(1))).any { it.startsWith("⚠ 佐藤 直美の行は最後の日が空です") })
+        // 読めないセル・ほかの日の空のセルがあっても付ける（1 セル落とした行は、もとの空のセルも残る）。端まで記号の行には付けない
+        assertTrue(ok(0, "休,?,B9,休,").tailBlank); assertTrue(ok(0, "休,,Aｱ,休,").tailBlank)
+        ok(0, ",Dﾃ,Aｱ,休,").let { assertTrue(it.headBlank && it.tailBlank) }; ok(0, ",休,Dﾃ,Aｱ,休").let { r -> assertTrue(r.headBlank && !r.tailBlank)
+            assertTrue(AiImage.summary(st, AiImage.Read(listOf(r), emptyList(), listOf(1))).any { it.startsWith("⚠ 佐藤 直美の行は 1 日目が空です") }) }
+        ok(0, "休,Dﾃ,Aｱ,休,休").let { assertTrue(!it.headBlank && !it.tailBlank) }
         // 空白で区切った 2 行の答えは、どちらがその職員の行か決めない
         assertEquals("答えが 2 行以上あります", (AiImage.parseRow(st, 0, "休 休 休 休 休\nDﾃ Dﾃ Dﾃ Dﾃ Dﾃ") as AiImage.RowRead.Bad).reason)
         assertEquals(listOf(0, 1, 2, 0, 0), ok(0, "休 Dﾃ Aｱ 休 休").cells.map { it.shift })
