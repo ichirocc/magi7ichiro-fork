@@ -65,9 +65,9 @@ internal object AiMeaning {
     private val ONLY = Regex("以外|(?<!た)しか(?![しもた])")
     private val WHO_TAIL = Regex("(さん|様|君|くん|ちゃん|氏|グループ|メンバー|職員|スタッフ|の人|担当|者)$")
     // 決まりの強さ: 「できるだけ」とはっきり言う語（[SOFTLY]）・どちらにも読める語（[SOFTISH]）・「必ず」（[FIRMLY]）
-    const val SOFT = "できれば|出来れば|なるべく|なるたけ|なるだけ|(?:でき|出来)るだけ|(?:でき|出来)る限り|(?:可能な|できる|出来る|無理のない)(?:範囲|程度)(?:内)?(?:で|に)?|可能なら|可能な限り|可能であれば|極力|できたら|出来たら|余裕が?あれば|(?:無理|難しい|厳しい|だめ|ダメ)(?:なら|だったら|でも|ときは|場合は)、?(?:しょうがな|仕方な|しかたな|いい(?!な|か)|構い?わ?|かま)|(?:難し|厳し)ければ|努力(?:目標|義務)|回避の?並び"
+    const val SOFT = "できれば|出来れば|なるべく|なるたけ|なるだけ|(?:でき|出来)るだけ|(?:でき|出来)る限り|(?:可能な|できる|出来る|無理のない)(?:範囲|程度)(?:内)?(?:で|に)?|可能なら|可能な限り|可能であれば|極力|できたら|出来たら|余裕が?あれば|(?:無理|難しい|厳しい|だめ|ダメ)(?:なら|だったら|でも|ときは|場合は)、?(?:しょうがな|仕方な|しかたな|いい(?!な|か)|構い?わ?|かま)|(?:難し|厳し)ければ|努力(?:目標|義務)|回避の?並び|(?:でき|出来)るかぎり|(?:あまり|余り)(?!に|の)|あんまり(?!に)|そんなに"
     val SOFTLY = Regex(SOFT)
-    val SOFTISH = Regex("望ましい|(?:望ま|好ま)しくな|勘弁|(?:避け|控え)(?:たい|られ)|基本|原則|目標|配慮|理想|しょうがな|仕方(?:が|の)?な|しかた(?:が|の)?な|やむ(?:を|なし)|あげたい|特段の|(?:ほう|方)が(?:いい|良い|よい|無難|助か|嬉し|うれし|あり?がた)|努め|心がけ|心掛け|回避")
+    val SOFTISH = Regex("望ましい|(?:望ま|好ま)しくな|勘弁|(?:避け|控え)(?:たい|られ)|基本|原則|目標|配慮|理想|しょうがな|仕方(?:が|の)?な|しかた(?:が|の)?な|やむ(?:を|なし)|あげたい|特段の|(?:ほう|方)が(?:いい|良い|よい|無難|助か|嬉し|うれし|あり?がた)|(?:もらえ|いただけ|頂け|くれ)(?:る|ます)?と、?(?:助か|あり?がた|有り?難|嬉し|うれし|幸い)|努め|努力|気を(?:つけ|付け)|(?:避ける|控える|減らす|なくす)方向で|多用|頻繁|しょっちゅう|普段は|ふだんは|心がけ|心掛け|回避")
     val FIRMLY = Regex("絶対|ぜったい|必ず(?!しも)|かならず(?!しも)|決して|けっして|厳禁|厳守|徹底|必須|マスト|何があっても|例外な[くし]")
     val SAME_DAY = Regex("同じ日|同日|一緒|同時|組み合わせ|組合せ|ペア")
     private val UPPER = Regex("(?<!今|いま|これ|それ|月)まで|以下|以内|上限|最大|多くて|(超え|こえ|越え|上回ら)(ない|ません|ず|ぬ)")
@@ -90,7 +90,8 @@ internal object AiMeaning {
     private fun atLeast(h: AiInput.Heard, k: Int, c: String, tail: String): Boolean = !denies(tail) && !PERMITS.containsMatchIn(c) &&
         (AT_LEAST.containsMatchIn(c) || h.said.wordsOf(k).any { w -> Regex("(?:回|日|度)は${Regex.escape(w)}(?:[、。にでをと]|$)").containsMatchIn(c) })
     private fun worded(c: String) = UPPER.containsMatchIn(c) || LOWER.containsMatchIn(c) || UNDER.containsMatchIn(c) || EXACT.containsMatchIn(c)
-    private val CHANGE = Regex("に変|に増|に減|にして|へ変|へ増|へ減|から(?:増|減|変)")
+    // 回数を変える話の言い方。文の終わりの「5回に」と「→」も、変える話
+    private val CHANGE = Regex("[にへ](?:変|増|減|上げ|下げ|引き[上下]げ|落と)|にして|から(?:増|減|変|上げ|下げ)|→|回[にへ](?=[。、]|$)")
     private val TOGETHER = Regex("そろ|揃|同じ日|一斉|全員が出|全員出勤|みんなで|全員で|合同|集ま")
     private val ALL_HANDS = Regex("そろ|揃|一斉|全員|みんな|合同|集ま")
     private val EXCEPT = Regex("以外|除|のぞ|抜き|ぬき|ほか")
@@ -147,7 +148,7 @@ internal object AiMeaning {
     // 間を空ける日数（「2日連続」の 2、「5日に1回」の 5 は違う）。「2〜3日」は両方
     private val SPACE_DAYS = Regex("(?:([0-9]{1,2})(?:〜|~|-|から|か))?$DAY_SPAN(?!連|続|目|曜|に[1一]|の中|以内に)")
     private val ASKS_COUNT = Regex("ですか|ますか|\\?|教えて|何回|どれくらい|どのくらい|いくつ")
-    private val MONTHLY = Regex("毎月|ひと月|[1一]か月|(?<![\\d一二三四五六七八九十])月(に|あたり|当たり|間)?[\\d一二三四五六七八九十]+(回|日)|(?<![\\d一二三四五六七八九十])月に")
+    private val MONTHLY = Regex("毎月|ひと月|(?<![0-9])[1一][かヶケカヵ]月|(?<![\\d一二三四五六七八九十半かヶケカヵ])月(に|あたり|当たり|間)?[\\d一二三四五六七八九十]+(回|日)|(?<![\\d一二三四五六七八九十半かヶケカヵ])月に")
     private val WISH_WORD = Regex("希望|休みたい|休ませて|入りたい")
     private val NTH_DAY = Regex("[0-9一二三四五六七八九十]日目")
 
@@ -164,6 +165,9 @@ internal object AiMeaning {
     private const val TO_UPPER = "この入口の「期間の制約」は「何回以上」だけです。1 人あたりの月の上限は年間マスターの③「回数（1人あたり）」、同じシフトを空ける日数は「次の○○まで5日以上空ける」と言い直すと入ります"
     private const val TO_FREE = "そのシフトの無い日を数える決まりは「指定シフト以外の日」です（グループごと・毎週か第○週）。「ベテランは毎週、夜勤以外を2日以上」のように、グループを付けて言い直してください"
     private const val TO_SPAN = "期間の制約は 1 つの期間だけには絞れません。その期間だけの休み・シフトは、勤務表の下の「希望の一括操作」で希望として入れます"
+    private const val TO_WORK_DAYS = "この入口に、勤務の日数そのものを決める決まりはありません。休みの回数で「7日の中に休みを2回以上」のように言い直してください（1 人の月の回数なら「○○さんの休みは月9回以上」）"
+    private val WORK_DAYS = Regex("(?<!連続)(?<!連)(?:勤務|出勤|労働|働[くき])[^、。]{0,14}(?<![0-9])[0-9]{1,2}日(?:間)?(?:まで(?!に(?!し|す|抑|留|と))|以内|以下|に(?:し|す|抑|留)|が?(?:上限|限度)|を?超え|より(?:多|増))|(?<![0-9])[0-9]{1,2}日(?:間)?(?:まで|以内|以下)(?:の|しか)?(?:勤務|出勤|働)")
+    private val WORK_SPAN = Regex("(?<![来今先再])月(?![曜末初])|か月|ヶ月|週|[0-9]日(?:間)?(?:で|の(?:中|うち))")
     private const val TO_MONTH = "「個人の回数」は 1 か月の回数だけです。週・期間ごとの決まりは、担当できる全員に効く「7日の中に○回以上」の形で入れます"
     internal const val COUNT_QUESTION = "回数を尋ねる文のようです（決まりは入れません）。今の設定は、年間マスターの③「回数（1人あたり）」で見られます"
     /** 全員・グループの月の回数を言った文への案内（この入口の「個人の回数」は 1 人ずつ）。 */
@@ -258,9 +262,9 @@ internal object AiMeaning {
         val row = ok("連勤|$n")
         return when {
             signed(st, h) || named(st, h, c) -> ask(line, "連勤の上限は担当できる全員に効きます", "全員の決まりとして入れますか？", listOf(
-                AiInput.Option("全員の決まりで入れる（${n}連勤まで）", row), AiInput.Option("入れない（1 人だけの話）", note("1 人だけの決まり（${n}連勤まで）", TO_ONE))))
+                AiInput.Option("全員の決まりで入れる（${n}連勤まで）", row), AiInput.Option("決まりにしない（1 人だけの話）", note("1 人だけの決まり（${n}連勤まで）", TO_ONE))))
             groupsIn(st, c).isNotEmpty() -> ask(line, "連勤の上限は担当できる全員に効きます（グループだけには絞れません）", "全員の決まりとして入れますか？", listOf(
-                AiInput.Option("全員の決まりで入れる（${n}連勤まで）", row), AiInput.Option("入れない（グループだけの話）", note("グループだけの決まり（${n}連勤まで）", TO_GROUP))))
+                AiInput.Option("全員の決まりで入れる（${n}連勤まで）", row), AiInput.Option("決まりにしない（グループだけの話）", note("グループだけの決まり（${n}連勤まで）", TO_GROUP))))
             else -> null
         }
     }
@@ -335,12 +339,16 @@ internal object AiMeaning {
 
     private const val N_RUN = "([0-9]{1,2}|[一二三四五六七八九十])"
 
+    // 名簿にもグループにも無い呼び名で、一部の人たちの話をしている（「パートさんは」「看護師だけは」「妊娠中の人は」）
+    private val SOME_PEOPLE = Regex("(?:パート|アルバイト|バイト|派遣(?:社員)?|正社員|契約社員|非?常勤|専従|新人|新入(?:社員)?|若手|ベテラン|中堅|リーダー|主任|師長|准?看護師|看護助手|介護(?:士|職|福祉士)|ヘルパー|ケアマネ|相談員|実習生|研修(?:中|生)|妊娠中|妊婦|(?:育児|子育て)中|産休明け|育休明け|時短(?:勤務)?|男性|女性|高齢|年配|有?資格者|無資格者|外国人|(?:一部|特定)の(?:人|職員|スタッフ))(?:の(?:人|方|職員|スタッフ|皆さん))?(?:さん|たち|達|職員|スタッフ)?(?:に)?(?:は|も|だけ|のみ|に限|の場合)")
+    private val ALL_PEOPLE = Regex("全員|みんな|みなさん|皆|誰でも|だれでも|どの(?:人|職員)|問わず|関わらず|かかわらず")
+
     /** 担当できる全員に効く決まり（[title]、[what]＝中身）を、1 人・グループの話として言っている文 [who] か＝全員に入れてよいかを聞く（[row]＝入れるときの行）。 */
     fun everyone(st: MagiState, h: AiInput.Heard, who: String, lone: Boolean, line: String, title: String, what: String, row: String): AiInput.Rejected? {
         val yes = AiInput.Option("全員の決まりで入れる", row)
         return when {
-            lone || named(st, h, who) -> ask(line, "${title}は担当できる全員に効きます", "全員の決まりとして入れますか？", listOf(yes, AiInput.Option("入れない（1 人だけの話）", note("1 人だけの決まり（$what）", TO_ONE))))
-            grouped(st, who) -> ask(line, "${title}は担当できる全員に効きます（グループだけには絞れません）", "全員の決まりとして入れますか？", listOf(yes, AiInput.Option("入れない（グループだけの話）", note("グループだけの決まり（$what）", TO_GROUP))))
+            lone || named(st, h, who) -> ask(line, "${title}は担当できる全員に効きます", "全員の決まりとして入れますか？", listOf(yes, AiInput.Option("決まりにしない（1 人だけの話）", note("1 人だけの決まり（$what）", TO_ONE))))
+            grouped(st, who) || !ALL_PEOPLE.containsMatchIn(who) && SOME_PEOPLE.findAll(who).any { m -> st.shifts.none { s -> AiInput.fold(s.name).let { it.isNotEmpty() && it in m.value } } } -> ask(line, "${title}は担当できる全員に効きます（グループだけには絞れません）", "全員の決まりとして入れますか？", listOf(yes, AiInput.Option("決まりにしない（グループだけの話）", note("グループだけの決まり（$what）", TO_GROUP))))
             else -> null
         }
     }
@@ -527,7 +535,7 @@ internal object AiMeaning {
     fun weekday(h: AiInput.Heard, part: String, line: String, done: String): AiInput.Rejected? =
         if ('y' in done || !h.said.weekday(part)) null
         else ask(line, "この入口の決まりに曜日は入りません（どの曜日にも同じに効きます）", "曜日を決めずに入れますか？", listOf(
-            AiInput.Option("曜日を決めずに入れる", ok(line, done + 'y')), AiInput.Option("入れない（曜日ごとの話）", note("曜日ごとの決まり", TO_WEEKDAY))))
+            AiInput.Option("曜日を決めずに入れる", ok(line, done + 'y')), AiInput.Option("決まりにしない（曜日ごとの話）", note("曜日ごとの決まり", TO_WEEKDAY))))
 
     private val WINDOW_WITHIN = Regex("(?<![0-9一二三四五六七八九十])([0-9]{1,2}|[一二三四五六七八九十]{1,3})日間?以内")
     /** 回数の話 [c]（[tail]＝その数から後ろ）が「N 回以上」ではない言い方か（上限・未満・ちょうど・「N回以上入れない」）。 */
@@ -578,7 +586,7 @@ internal object AiMeaning {
         if (outside.isNotEmpty()) return outside.sorted().map { st.shifts[it].kigou }.let { xs -> ask(line, "文では「${xs.joinToString("・")} 以外」の日を数えています（この行だと $sym を増やす決まりになります）", "どちらの決まりですか？", listOfNotNull(
             if (days == 7 && outside.size < st.shifts.size) AiInput.Option("${xs.joinToString("・")} 以外の日を毎週 $min 日以上（グループを選ぶ）", ok("以外|?|毎週|${xs.joinToString("、")}|$min")) else null,
             AiInput.Option("$days 日の中に $sym を $min 回以上", yes('e')),
-            AiInput.Option("入れない（$sym の無い日を数える話）", note("${xs.joinToString("・")} 以外の日の決まり", TO_FREE)))) }
+            AiInput.Option("決まりにしない（$sym の無い日を数える話）", note("${xs.joinToString("・")} 以外の日の決まり", TO_FREE)))) }
         return when {
             // 2 つの決まりの数を AI が入れ違えた行（その回数を別のシフトと同じ区切りで言っている、そのシフトの話の日数が別の数）: 文の組を先に出す
             todo('x') && strayed(h, days, min, k) -> toldPair(h, days, min, k).let { p -> ask(line, "その回数・日数は、別の決まりの所で言っています",
@@ -586,7 +594,7 @@ internal object AiMeaning {
                 listOfNotNull(p?.let { (a, b) -> AiInput.Option("$a 日の中に $b 回以上（文の組）", ok("期間|$a|$sym|$b", done + free + "x")) }, AiInput.Option(if (p == null) "このまま入れる" else "$days 日の中に $min 回以上", yes('x')), no("期間の制約（$sym）"))) }
             !once && capped -> which()
             todo('v') && ONE_SPAN.containsMatchIn(h.raw.about(listOf(k))) -> ask(line, "文では、決まった 1 つの期間の話をしています（この入口の期間の制約は、どの $days 日間にも効きます）", "どの $days 日の中にも $sym を $min 回${if (once && capped) "" else "以上"}で入れますか？", listOf(
-                AiInput.Option("入れない（その期間だけの話）", note("1 つの期間だけの決まり（$sym）", TO_SPAN)), AiInput.Option("どの $days 日間にも入れる", yes('v'))))
+                AiInput.Option("決まりにしない（その期間だけの話）", note("1 つの期間だけの決まり（$sym）", TO_SPAN)), AiInput.Option("どの $days 日間にも入れる", yes('v'))))
             todo('w') -> everyone(st, h, who, signed(st, h), line, "期間の制約", sym, yes('w')) ?: if (once && capped) which() else null
             once && capped -> which()
             else -> null
@@ -630,11 +638,14 @@ internal object AiMeaning {
         val both = lo.isNotEmpty() && hi.isNotEmpty()
         val on = h.said.onShift(k)
         val one = if (both) null else lo.ifEmpty { hi }.toIntOrNull()
-        // 上下とも前の数の行（「6回から8回に増やして」に 6|6、「3回から2〜4回に変えて」に 3|3）: 後ろの数・範囲で聞く
-        if (both && lo == hi && 'v' !in done) countAfter(h, staff, k, lo.toIntOrNull() ?: -1)?.let { n ->
-            val sides = listOf(AiInput.Option("$n 回以上（下限）", row("$n", "")), AiInput.Option("$n 回まで（上限）", row("", "$n"))).let { if (LESS.containsMatchIn(h.raw.aroundShift(k, staff))) it.reversed() else it }
+        // 上下とも前の数の行（「6回から8回に増やして」に 6|6、「3回から2〜4回に変えて」に 3|3）と、前の多いほうの数と後の数を並べた行（「5回から3回に減らして」に 3|5・5|3）: 後ろの数・範囲で聞く
+        val was = if (both && 'v' !in done) maxOf(lo.toIntOrNull() ?: -1, hi.toIntOrNull() ?: -1) else -1
+        if (was >= 0) countAfter(h, staff, k, was)?.takeIf { lo == hi || (it < was && "$it" in listOf(lo, hi) && !BACKWARD.containsMatchIn(h.raw.aroundShift(k, staff))) }?.let { n ->
+            val said = h.raw.aroundShift(k, staff)
+            val sides = listOf(AiInput.Option("$n 回以上（下限）", row("$n", "")), AiInput.Option("$n 回まで（上限）", row("", "$n")))
+                .let { if (LESS.containsMatchIn(said) || n < was || (UPPER.containsMatchIn(said) && !LOWER.containsMatchIn(said))) it.reversed() else it }
             val to = ranges(h.raw.aroundShift(k, staff), 0).map { it.range }.lastOrNull { (a, b) -> a < b && n in a..b && "$a" != lo }
-            return ask(line, "文では、$lo 回を前の数（言い直す前の数）として言っています", "$name の $sym は月に何回にしますか？",
+            return ask(line, "文では、$was 回を前の数（言い直す前の数）として言っています", "$name の $sym は月に何回にしますか？",
                 listOfNotNull(to?.let { (a, b) -> AiInput.Option("$a〜$b 回", row("$a", "$b")) }) + sides + AiInput.Option("ちょうど $n 回", row("$n", "$n")) + no("個人の回数（$name の $sym）")) }
         // 「2人合わせて8回まで」「夜勤と遅番を合わせて10回まで」: この入口の回数は、1 人・1 シフトずつ
         if ('v' !in done && h.said.aroundShift(k, staff).split('。').any { p -> !EACH.containsMatchIn(p) && SUMMED.find(p)?.let { m -> m.value.any { it in "人名" } || h.said.shiftsSaid(p).size > 1 || h.said.beside(staff).size > 1 } == true })
@@ -674,7 +685,7 @@ internal object AiMeaning {
                     // 札で向きまで決まらないときは、あとで向きを聞く（印 v）
                     return AiInput.Option("月に $said${if (by > 1) "（$by 倍の目安）" else ""}", if (way != 0 || (open && fits)) row(x, y) else ok("回数|$name|$sym|$x|$y", done + 'v'))
                 }
-                val out = AiInput.Option("入れない（月の回数ではない）", note("月ではない期間の回数（$name の $sym）", TO_MONTH))
+                val out = AiInput.Option("決まりにしない（月の回数ではない）", note("月ではない期間の回数（$name の $sym）", TO_MONTH))
                 // 月に直せない言い方（「3連続まで」「第1週は2回まで」）は、入れないほうを先に出す
                 return ask(line, "文では、1 か月ではない期間・続ける日数の数として言っています（この入口の個人の回数は 1 か月の回数だけです）", "$name の $sym を、月の回数として入れますか？",
                     if (times == null || !fits) listOf(out, card(a, b, 1)) else listOfNotNull(card(a, b, times), if (open) card(b, a, times) else null, card(a, b, 1), out))
@@ -686,12 +697,14 @@ internal object AiMeaning {
             val change = changed(h, staff, k, lo, hi) ?: return null
             // 変える前の範囲を書いた行は、文が別に言った範囲・回数（変えた後）を先頭の札にする
             val next = change.next
-            val asIs = AiInput.Option("$lo〜$hi 回", row(lo, hi))
+            val upside = (lo.toIntOrNull() ?: 0) > (hi.toIntOrNull() ?: 0)   // 欄の取り違え（「3回から5回に増やして」に 5|3）: 行のままの札は出さない
+            if (upside && next == null) return null
+            val asIs = if (upside) null else AiInput.Option("$lo〜$hi 回", row(lo, hi))
             val why = if (change.worded) "文に「変える」「増やす」などの言い方があります" else "文の「$lo〜$hi」は、今までの回数として言っています"
             return ask(line, why, "$name の $sym は月に何回にしますか？", when {
-                next == null -> listOf(asIs, AiInput.Option("上限を $hi 回", row("", hi)), AiInput.Option("下限を $hi 回", row(hi, "")), AiInput.Option("ちょうど $hi 回", row(hi, hi)))
-                next.first != next.second -> listOf(AiInput.Option("${next.first}〜${next.second} 回", row("${next.first}", "${next.second}")), asIs, no("個人の回数（$name の $sym）"))
-                else -> "${next.first}".let { n -> listOf(AiInput.Option("上限を $n 回", row("", n)), AiInput.Option("下限を $n 回", row(n, "")), AiInput.Option("ちょうど $n 回", row(n, n)), asIs) }
+                next == null -> listOfNotNull(asIs, AiInput.Option("上限を $hi 回", row("", hi)), AiInput.Option("下限を $hi 回", row(hi, "")), AiInput.Option("ちょうど $hi 回", row(hi, hi)))
+                next.first != next.second -> listOfNotNull(AiInput.Option("${next.first}〜${next.second} 回", row("${next.first}", "${next.second}")), asIs, no("個人の回数（$name の $sym）"))
+                else -> "${next.first}".let { n -> listOfNotNull(AiInput.Option("上限を $n 回", row("", n)), AiInput.Option("下限を $n 回", row(n, "")), AiInput.Option("ちょうど $n 回", row(n, n)), asIs) }
             })
         }
         val n = lo.ifEmpty { hi }.toIntOrNull() ?: return null
@@ -727,20 +740,24 @@ internal object AiMeaning {
     private val EACH = Regex("それぞれ|各自|各々|おのおの|[1一]人(?:ずつ|あたり|当たり|につき)|ひとり(?:ずつ|あたり)")
     private val SUMMED = Regex("(?:(?:[2-9二三四五六七八九][人名](?:で|を|とも)?)?(?:合わせて|あわせて|合計(?:で|が|は)?|合算(?:で|して)?)|[2-9二三四五六七八九][人名]で(?:月に?)?)[^、。0-9]{0,4}[0-9一二三四五六七八九十]")
     // 月ではない期間・続ける日数（「週に」「7日の中に」「第1週」「月の前半」「1日から15日で」「年に」「3連続」）と、その幅の日数
-    private val NOT_MONTH = Regex("週(?!末)|(?:[0-9]{1,2}|[一二三四五六七八九十]{1,3})日(?:間|の(?:中|うち|間))|日(?:から|[〜~－ー-])[0-9]{1,2}日|前半|後半|上旬|中旬|下旬|年(?:に|間)|連続|連勤|続けて")
+    private val NOT_MONTH = Regex("週(?!末)|(?:[0-9]{1,2}|[一二三四五六七八九十]{1,3})日(?:に|で|ごとに|毎に|おきに)(?:[0-9]{1,2}|[一二三四五六七八九十]{1,2})[回日]|半月|[2-9二三四五六七八九][かヶケカヵ]月|四半期|(?:[0-9]{1,2}|[一二三四五六七八九十]{1,3})日(?:間|の(?:中|うち|間))|日(?:から|[〜~－ー-])[0-9]{1,2}日|前半|後半|上旬|中旬|下旬|年(?:に|間)|連続|連勤|続けて")
     private val WINDOW_DAYS = Regex("([0-9]{1,2}|[一二三四五六七八九十]{1,3})週間|([0-9]{1,2}|[一二三四五六七八九十]{1,3})日(?:間|の(?:中|うち|間))")
     // 前の数を受ける言い方（「3回までだったのを」「3回までじゃなく」）と、言い直す語（「3回まで、いや5回まで」）
-    private val ONE_BEFORE = Regex("^(?:回|日|度)(?:まで|以上|以下|以内)?(?:から(?!は)|で(?:は|も)?なく|じゃなく|でした(?!ら|っけ)|だった(?!ら|ので|から)|(?:だ|です|なんだ|なんです)(?:けど|けれど|が)|(?<!まで|以下|以内)なので|も(?:ある|あり|入っ)|は多|は少|(?:入って|なって)い|をやめ|を止め)")
+    private val ONE_BEFORE = Regex("^(?:回|日|度)(?:まで|以上|以下|以内)?(?:から(?!は)|→|で(?:は|も)?なく|じゃなく|でした(?!ら|っけ)|だった(?!ら|ので|から)|(?:だ|です|なんだ|なんです)(?:けど|けれど|が)|(?<!まで|以下|以内)なので|も(?:ある|あり|入っ)|は多|は少|(?:入って|なって)い|をやめ|を止め)")
     // 「今は4回までにしてください」の 4 は、頼む数
     private val ASKED_COUNT = Regex("^(?:回|日|度)(?:まで|以上|以下|以内)?(?:に|で|と|を)、?(?:し(?:て|たい|ます)|お?願|変|減|増|抑|希望)")
     private val NOW_BEFORE = Regex("(?:今は|今(?=[、,\\d])|いまは|いま|現在|現状)(?:は|が|の|も)?[、,]?(?:月に?|毎月)?$")
     private val LESS = Regex("減ら|へら|少なく")
+    // 単位を後ろの数だけに付けた言い方（「5から3回に」「5→3回」）の、前の数の後ろ
+    private val UNIT_LATER = Regex("(?<=[0-9])(?=(?:から|→)[0-9]{1,2}[回度])")
+    // 多いほうから言った範囲（「5回から3回の間」）
+    private val BACKWARD = Regex("[0-9一二三四五六七八九十]回?の(?:間|あいだ|範囲)")
     private val REDONE = Regex("(?:^|[、。])(?:いや|いえ|やっぱり?|やはり|間違え|まちがえ|訂正|もとい)")
     /** 数 1 つの行の数 [n] が、[staff] の [k] の話で前の数・言い直す前の数としてだけ出てくるとき、その後ろの数（無ければ null）。範囲（「3回から5回まで」）は変える語があるときだけ。 */
     fun countAfter(h: AiInput.Heard, staff: Int, k: Int, n: Int): Int? {
         val c = h.raw.aroundShift(k, staff)
         val all = h.raw.sentences; val talk = c.split('。').filter { it.isNotEmpty() }
-        val t = (talk + all.drop(all.indexOfLast { s -> talk.any(s::contains) } + 1).takeWhile { s -> h.raw.shiftsSaid(s).isEmpty() && (!h.raw.names(s) || h.raw.names(s, staff)) }).joinToString("。")
+        val t = (talk + all.drop(all.indexOfLast { s -> talk.any(s::contains) } + 1).takeWhile { s -> h.raw.shiftsSaid(s).isEmpty() && (!h.raw.names(s) || h.raw.names(s, staff)) }).joinToString("。").replace(UNIT_LATER, "回")
         val counts = ONE_COUNT.findAll(t).mapNotNull { m -> AiInput.numeral(m.groupValues[1])?.let { it to m.range } }.toList()
         if (counts.none { it.first == n } || (ranges(t, 0).any { it.range.first == n } && !CHANGE.containsMatchIn(t))) return null
         return counts.indices.filter { counts[it].first == n }.map { i ->
@@ -844,7 +861,7 @@ internal object AiMeaning {
         val name = st.staff[staff].name; val sym = st.shifts[k].kigou
         return ask(line, "文の「${span.first}」「${span.second}」は、日付とも回数とも読めます", "$name の $sym は月に何回にしますか？",
             listOf(AiInput.Option("${span.first}〜${span.second} 回", ok("回数|$name|$sym|${span.first}|${span.second}")),
-                AiInput.Option("入れない（日付の話）", note("希望", "日付で決める希望は、月次条件の「言葉で希望を入れる」で入れます"))))
+                AiInput.Option("決まりにしない（日付の話）", note("希望", "日付で決める希望は、月次条件の「言葉で希望を入れる」で入れます"))))
     }
 
     /** 下限＞上限になる行（両方を文で言った）: 欄の取り違えとみなし、入れ替えた行を選んでもらう。 */
@@ -881,15 +898,15 @@ internal object AiMeaning {
             !all && todo('o') && missing.isNotEmpty() -> (ks + missing).sorted().map { st.shifts[it].kigou }.let { full -> ask(line, "文では「${full.joinToString("・")} 以外」と言っています", "どのシフト以外の日を数えますか？", listOf(
                 AiInput.Option("${full.joinToString("・")} 以外", yes('o', "以外|$g|$period|${full.joinToString("、")}|$n")), AiInput.Option("$xs 以外だけ", yes('o')))) }
             !all && todo('e') && !EXCEPT.containsMatchIn(text) && !(restRow && WORKDAY.containsMatchIn(h.said.aroundCount(n, on = on) ?: text)) -> ask(line, "文に「以外」「除く」などの言い方がありません", "「$xs 以外」の日を数える決まりですか？", listOf(
-                AiInput.Option("$xs 以外の日を $n 日以上で入れる", yes('e')), AiInput.Option("入れない（そのシフトの回数の話）", note("シフトの回数（$g の $xs）", TO_COUNT))))
+                AiInput.Option("$xs 以外の日を $n 日以上で入れる", yes('e')), AiInput.Option("決まりにしない（そのシフトの回数の話）", note("シフトの回数（$g の $xs）", TO_COUNT))))
             // 「全員そろって日勤の日」に 全員|…|日勤 と書いた行: この欄は、出勤に数えないシフト＝文と逆になる
             all && todo('e') && ks.any { st.shifts[it].role != ShiftRole.Rest && it in h.said.shiftsSaid(text) } && !EXCEPT.containsMatchIn(text) && !NOT_ON.containsMatchIn(text) -> ask(line, "文に「以外」「除く」などの言い方がありません（この決まりは、$xs に入らない日を数えます）", "「$xs 以外」で全員がそろう日の決まりですか？", listOf(
-                AiInput.Option("入れない（$xs にそろえる話）", note("同じシフトにそろえる決まり（$g の $xs）", TO_SAME_SHIFT))) +
+                AiInput.Option("決まりにしない（$xs にそろえる話）", note("同じシフトにそろえる決まり（$g の $xs）", TO_SAME_SHIFT))) +
                 listOfNotNull(st.shifts.firstOrNull { it.role == ShiftRole.Rest }?.let { r -> AiInput.Option("全員が出勤する日を $n 日以上で入れる", yes('e', "全員|$g|$period|${r.kigou}|$n")) }) + AiInput.Option("$xs 以外で全員がそろう日を $n 日以上で入れる", yes('e')))
             all && todo('r') && REST_TOGETHER.containsMatchIn(text) -> ask(line, "文に「そろって休む」などの言い方があります（全員がそろう日は、全員が出勤する日の決まりです）", "全員が出勤する日をそろえる決まりですか？", listOf(
-                AiInput.Option("全員が出勤する日を $n 日以上で入れる", yes('r')), AiInput.Option("入れない（休みをそろえる話）", note("休みをそろえる決まり（$g）", TO_REST))))
+                AiInput.Option("全員が出勤する日を $n 日以上で入れる", yes('r')), AiInput.Option("決まりにしない（休みをそろえる話）", note("休みをそろえる決まり（$g）", TO_REST))))
             todo('u') && directed(h.said.aroundCount(n, on = on) ?: text).let { notAtLeast(it, directed(h.said.afterCount(n, on = on) ?: it)) } -> ask(line, "文に上限・打ち消しの言い方があります（この決まりは「何日以上」だけです）", "$n 日「以上」で入れますか？", listOf(
-                AiInput.Option("$n 日以上で入れる", yes('u')), AiInput.Option("入れない（上限の話）", note("上限の決まり（$label）", "「$label」は「何日以上」だけです（上限・ちょうどの決まりは入れられません）"))))
+                AiInput.Option("$n 日以上で入れる", yes('u')), AiInput.Option("決まりにしない（上限の話）", note("上限の決まり（$label）", "「$label」は「何日以上」だけです（上限・ちょうどの決まりは入れられません）"))))
             else -> null
         }
     }
@@ -1408,6 +1425,9 @@ internal object AiMeaning {
     fun noneAtAll(h: AiInput.Heard, k: Int): Boolean = h.said.sentences.any { s -> (!h.said.names(s) || h.said.allExcluded()) && k in h.said.shiftsSaid(s) && !h.said.questioned(s) && h.orders.within(s).isEmpty() &&
         ZERO_WORD.containsMatchIn(NOT_NEGATION.replace(NO_LIMIT.replace(s, "＿"), "＿")) && listOf(ZERO_WHEN, ANY_DOW, STREAK, RUN, HEADCOUNT, GAP, SAME_DAY, WISH_WORD).none { it.containsMatchIn(s) } }
 
+    /** 名簿に無い名前 [name] の人に、シフト [k] を「なし」「入れない」と言ったか（「山田さんは夜勤なしで」）。 */
+    fun noneFor(h: AiInput.Heard, name: String, k: Int): Boolean = AiInput.fold(name).let { w -> w.isNotEmpty() && h.said.sentences.any { s -> w in s && k in h.said.shiftsSaid(s) && !h.said.questioned(s) && ZERO_WORD.containsMatchIn(NOT_NEGATION.replace(NO_LIMIT.replace(s, "＿"), "＿")) } }
+
     /** [ks] のシフトを、続けて並べて言ったか（「夜勤と遅番は」「夜勤も遅番も」）。 */
     private fun sideBySide(h: AiInput.Heard, s: String, ks: Set<Int>): Boolean = ks.flatMap { h.said.wordsOf(it) }.sortedByDescending { it.length }.joinToString("|") { Regex.escape(it) }.let { w ->
         Regex("(?:(?:$w)(?:の?(?:シフト|勤務))?(?:と|や|・|、|も|及び|および)、?){${ks.size - 1}}(?:$w)").containsMatchIn(s) }
@@ -1415,7 +1435,7 @@ internal object AiMeaning {
     /** 文で言ったのに、読み取った行 [rows]（種類・欄）のどれにも出てこない決まり（AI の書き落とし）の知らせ。確かに言った形だけを見る: 向きの語のある回数、「夜勤なし」、並べて言ったグループ（並びは [AiSequence.left] が聞く）。 */
     fun missed(st: MagiState, h: AiInput.Heard, rows: List<List<String>>, onePerson: Boolean): AiInput.Rejected? {
         if (rows.isEmpty()) return null
-        fun shifts(cell: String?) = cell.orEmpty().split(Regex("[、,，/・\\s]+")).filter { it.isNotBlank() }.map { AiInput.matchShift(st, it) }
+        fun shifts(cell: String?) = AiInput.splitShifts(st, cell.orEmpty()).map { AiInput.matchShift(st, it) }
         val out = LinkedHashSet<String>()
         val bans = rows.filter { it[0] in AiSequence.KINDS }.map { r -> r.drop(1).flatMap { shifts(it) }.toSet() }
         val held = rows.filter { it[0] == "回数" }.map { AiInput.matchStaff(st, it.getOrElse(1) { "" }) to AiInput.matchShift(st, it.getOrElse(2) { "" }) }
@@ -1526,7 +1546,7 @@ internal object AiMeaning {
     private val REMOVE = Regex("取り消|取消|キャンセル|撤回|削除|解除|(?:決まり|きまり|ルール|制約|制限|設定|上限|下限|禁止)(?:を|は|も)?(?:もう)?(?:消[しす]|外[しす]|はず[しす]|なくし|無くし)|(決まり|ルール|制約|設定|上限|下限)を?(消|なく|無く|やめ|外)|(?:決まり|ルール|制約|設定|上限|下限)[^。]{0,8}(?:廃止|撤廃)" +
         // 「前に…とお願いしたんですが、あれを外してもらえますか」: 前に頼んだことを外す話
         "|(?:お願いし|頼[んみ]|言っ|伝え|登録し|入れ|決め)(?:た|ました|てた|てい(?:た|ました))(?:の|ん)?(?:です|だ)?(?:が|けど|けれども?|のを|のは|やつ)[^。]*(?:外し|外す|消し|消す|なくし|無くし|やめ|取っ|いらな|要らな|不要|忘れ)")
-    val REMOVAL = AiInput.Rejected("決まりを消す・変える", "この入口は決まりを足すだけです。消す・変えるのは、年間マスターの一覧の行（右端の「削除」・タップで変更）で行います")
+    val REMOVAL = AiInput.Rejected("決まりを消す・変える", "この入口は決まりを足すだけです。消す・変えるのは年間マスターで行います（個人の回数は③「回数マトリクス」のセル、2 つの並びは⑤の札の ×、ほかの決まりは行の右端の「削除」。札・行のタップで変更）")
 
     /** [shifts]（と [staff]）の話が、決まりを消す話か。 */
     fun removes(h: AiInput.Heard, shifts: List<Int>, staff: Int? = null): Boolean = REMOVE.containsMatchIn(h.said.about(shifts, staff))
@@ -1549,6 +1569,8 @@ internal object AiMeaning {
         if (rules) {
             if (HEADCOUNT.containsMatchIn(c)) out += AiInput.Rejected("1 日の人数の決まり",
                 "この入口では入れられません。年間マスターの①（シフトごとの必要人数）・④「グループのレンジ」か、月次条件の必要人数（日ごと）で入れます")
+            // 「勤務は月20日まで」: 休みの回数に直した AI の行は、文に無い数なので入らない
+            if (h.orders.lines.any { s -> WORK_DAYS.containsMatchIn(s) && WORK_SPAN.containsMatchIn(s) && h.raw.shiftsAt(s).isEmpty() } && asked.none { r -> r.ask != null && r.cells?.firstOrNull() == "期間" }) out += AiInput.Rejected("勤務日数の上限", TO_WORK_DAYS)
             // 同じシフトの間隔は問い（[space]・[wide]）になる。シフトが決まらない・違うシフトの間の話だけを案内する
             if (!spaced && GAP.containsMatchIn(c)) out += AiInput.Rejected("シフトの間隔の決まり", if (h.said.sentences.any { GAP.containsMatchIn(it) && NOT_WIDE.containsMatchIn(it) }) TO_NARROW else TO_SPACE)
             // 「全員が同じ日にそろう」の行を読めた・聞いているとき [groupRow] は、同じ日の組み合わせの案内を重ねない

@@ -114,8 +114,12 @@ object V6FinalPort {
 
     /** 探索がどう終わったか（画面の説明用、3.643.0）。採否・探索・早期終了には配線しない。種別の決め方は [stopKindOf]。 */
     enum class StopKind { DEADLINE, PLATEAU_FLOOR, WISH_FLOOR, HARD_FLOOR_PROVEN, C3N_WALL_CERTIFIED, C3N_WALL_EMPIRICAL, NORMAL_STALL }
-    /** [provenHard]＝早く終えた根拠にした必須の最少（[StopKind.HARD_FLOOR_PROVEN] のときだけ。上限 0 の日に置かない範囲の件数）。最終段がその日に置いて減らすと [remainingHard] はこれより少ない。 */
-    data class StopSummary(val earlyStop: Boolean, val kind: StopKind, val usedSec: Int, val budgetSec: Int, val stalledSec: Int, val remainingHard: Int, val provenHard: Int? = null)
+    /** [provenHard]＝早く終えた根拠にした必須の最少（[StopKind.HARD_FLOOR_PROVEN] のときだけ。上限 0 の日に置かない範囲の件数）。最終段がその日に置いて減らすと [remainingHard] はこれより少ない。
+     *  [pinHold]＝回数固定を優先して残した必須（固定をゆるめれば上限 0 の日に置いて減る）。[capDays]＝上限 0 の日がある（証明はその日に置かない範囲のもの）。 */
+    data class StopSummary(
+        val earlyStop: Boolean, val kind: StopKind, val usedSec: Int, val budgetSec: Int, val stalledSec: Int, val remainingHard: Int, val provenHard: Int? = null,
+        val pinHold: DayCapHardRelief.PinHold? = null, val capDays: Boolean = false,
+    )
     /**
      * 終わり方の種別（`docs/stall_escape.md` §5.6）。条件と順序は Watchdog 行の「実効閾値の種別」と同じ（人員不足の床 → 希望衝突の床 → 証明 → c3n 壁 → 通常）。
      * ただし [reliefCut]＝上限 0 の日の救済（[DayCapHardRelief]）が必須を減らした回は先に分ける: 「床」「壁」は上限 0 の日に置かない前提＝残った必須の説明にならない
@@ -149,6 +153,8 @@ object V6FinalPort {
         val bound: BoundSummary? = null,
         /** この実行の所要時間の内訳。最適化以外の操作では null。 */
         val time: TimeSummary? = null,
+        /** 回数固定だけが止めた手: 後処理の記録（その盤面を採ったときだけ＝[post] と同じ）と、上限 0 の日の救済の記録。無ければ null。 */
+        val pinBlocks: PinBlockAttribution? = null,
     )
 
     /** 所要時間の内訳（ms）。`phases` は実行順、`postTop` は後処理で時間のかかったパスの上位。 */
@@ -166,8 +172,9 @@ object V6FinalPort {
         }
     }
 
-    /** 採用した勤務表の根拠: 必須の件数の下限（証明済みか）と、重み（weightedScore）の下限・ギャップ。下限は fair を実際の値以下の近似で数える＝必ず実際の値以下。 */
-    data class BoundSummary(val hardBound: Long, val hardProven: Boolean, val weightedBound: Long, val adoptedWeighted: Double, val gap: Double?, val stoppedByGap: Boolean)
+    /** 採用した勤務表の根拠: 必須の件数の下限（証明済みか）と、重み（weightedScore）の下限・ギャップ。下限は fair を実際の値以下の近似で数える＝必ず実際の値以下。
+     *  [capDays]＝上限 0 の日がある（下限はその日に置かない範囲のもの）。 */
+    data class BoundSummary(val hardBound: Long, val hardProven: Boolean, val weightedBound: Long, val adoptedWeighted: Double, val gap: Double?, val stoppedByGap: Boolean, val capDays: Boolean = false)
 
     /** 入口で上限 0 のセルを外した件数と、外す前後の必須件数（生の入力→外した入力）。件数の内訳は
      *  [aptZero]＝実効の目安 0、[dayCap]＝日の上限人数 0、残り＝個人上限 0。 */
@@ -1244,14 +1251,14 @@ object V6FinalPort {
             dayCapKeptStages(state, baseProblem, pinSafeStages))
             .filter { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsExtWishBan(cappedInput, it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
         val bestStage = pickBestStage(safeStages + dayCapKept)
-        // 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減るときだけ）。
+        // 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減り、回数固定が崩れないときだけ）。
         val tRelief0 = EngineClock.nowMs()
         val relief1 = DayCapHardRelief.apply(state, bestStage.sched, bestStage.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS)
         // 1〜2 セルの手で減らない分は CP-SAT で（必須が減るときだけ。止める操作のあとは走らせない）。
         //   待つ間は 1 秒ごとに、盤面の採点つきで直に知らせる: 背景の実行の画面と通知は採点の無い知らせを捨て、自分で進む時計も持たない（経過と残りが止まって見える）。
         //   監視（[progressWatch]）には通さない＝探索の最良と停滞の判定を動かさない。
         var reliefToldMs = 0L
-        val relief = DayCapHardRelief.applyCpsat(state, relief1.schedule, relief1.report, DAYCAP_CPSAT_RELIEF_SEC,
+        val reliefCp = DayCapHardRelief.applyCpsat(state, relief1.schedule, relief1.report, DAYCAP_CPSAT_RELIEF_SEC,
             Runtime.getRuntime().availableProcessors().coerceIn(1, 4), optsR.seed, onWait = {
                 val nowMs = EngineClock.nowMs()
                 if (nowMs - reliefToldMs >= 1_000L) {
@@ -1259,6 +1266,9 @@ object V6FinalPort {
                     onProgress("$DAYCAP_RELIEF_PHASE 最大${DAYCAP_CPSAT_RELIEF_SEC.toLong()}秒", relief1.report, observedIters.get(), nowMs - startMs)
                 }
             }) { !isActive }
+        // CP-SAT が減らしてもまだ残るなら、その盤面でもう一度 1〜2 セルの手を見る（時間切れの取りこぼしと、残りを止めている回数固定を確かめる）。
+        val relief = if (reliefCp.report.hard >= relief1.report.hard) relief1
+            else DayCapHardRelief.apply(state, reliefCp.schedule, reliefCp.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS, pinBase = bestStage.sched)
         val tRelief1 = EngineClock.nowMs()
         val finalSched = relief.schedule
         val finalReport = relief.report
@@ -1280,8 +1290,11 @@ object V6FinalPort {
             postTop = post.passMs.entries.sortedByDescending { it.value }.take(TIME_POST_TOP_N).filter { it.value >= 1000L }.map { it.key to it.value },
             overBudget = overBudget,
         )
-        val reliefLog = listOfNotNull(DayCapHardRelief.logLine(state, bestStage.sched, bestStage.report.hard, finalSched, finalReport.hard, relief.leastPlaced, relief.leastHard)
-            ?.let { MirrorLog(level = "W", tag = "上限0の日", message = it) })
+        val reliefLog = listOfNotNull(
+            DayCapHardRelief.logLine(state, bestStage.sched, bestStage.report.hard, finalSched, finalReport.hard,
+                reliefCp.leastPlaced && (relief === relief1 || relief.placed.isEmpty()), reliefCp.leastHard),
+            relief.pinHold?.let { DayCapHardRelief.pinHoldLine(finalReport.hard, it) },
+        ).map { MirrorLog(level = "W", tag = "上限0の日", message = it) }
         // [MAGI-021/022] 採否は必須の「件数」で比べる（docs/adoption.md）＝人員不足 1 を解いて禁止連続 1 を作る入れ替わりは件数では見えない。
         //   採否は変えず、入力に無かった必須違反（族・場所）と解消した必須違反をログに出す（画面の変更案の同一性検査と説明を揃える）。
         val identityLog = identitySwapLog(state, inputReport, finalReport)
@@ -1290,7 +1303,7 @@ object V6FinalPort {
         val boundApplies = cpsatSnap != null && CpsatCoRun.inDomain(baseProblem, cappedInput, finalSched)
         val boundSummary = cpsatSnap?.takeIf { it.hardBound >= 0 && boundApplies }?.let { s ->
             BoundSummary(s.hardBound, s.hardProven, s.weightedBound, finalReport.weightedScore,
-                CpsatCoRun.gap(finalReport.weightedScore, s.weightedBound).takeIf { finalReport.hard.toLong() == s.hardBound }, cpsatGapHit)
+                CpsatCoRun.gap(finalReport.weightedScore, s.weightedBound).takeIf { finalReport.hard.toLong() == s.hardBound }, cpsatGapHit, capDays = baseProblem.dayCapZero != null)
         }
         val cpsatLog = (cpsatSnap?.let { s -> listOf(MirrorLog(level = "I", tag = "CP-SAT", message = cpsatLogLine(s, boundSummary, cpsatStage, chained.report, outOfDomain = !boundApplies))) } ?: emptyList()) +
             (if (cpsat?.lingered == true) listOf(MirrorLog(level = "W", tag = "CP-SAT", message = "併走の CP-SAT が止める合図から 10 秒で止まらなかった（解放は止まったあと）")) else emptyList()) +
@@ -1511,7 +1524,8 @@ object V6FinalPort {
                 level = "I", tag = "残存分析",
                 message = "もう直せない: $wallTxt ／ まだ狙える: $openTxt" +
                     // HF63 の推定は探索中の履歴（解除済みも含む）で、最終盤面がいま直せないことの根拠ではない。
-                    (if (infeasLearned.isEmpty()) "" else " ／ 探索中に充足困難と推定した履歴: ${infeasLearned.sorted().joinToString(",")}"),
+                    (if (infeasLearned.isEmpty()) "" else " ／ 探索中に充足困難と推定した履歴: ${infeasLearned.sorted().joinToString(",")}") +
+                    (relief.pinHold?.let { " ／ 回数固定をゆるめれば必須 ${finalReport.hard}→${it.hardIf}（「上限0の日」の行）" } ?: ""),
             ), MirrorLog(
                 level = "I", tag = "必須内訳",
                 message = "必須 ${finalReport.hard}件 = 希望どうしのぶつかり ${hardWishFloor}件 + それ以外 ${finalReport.hard - hardWishFloor}件",
@@ -1615,6 +1629,7 @@ object V6FinalPort {
                 stalledSec = ((tChain1 - lastImpAtSearchEnd).coerceAtLeast(0L) / 1000).toInt(),
                 remainingHard = finalReport.hard,
                 provenHard = cpsatSnap?.hardBound?.toInt()?.takeIf { kind == StopKind.HARD_FLOOR_PROVEN },
+                pinHold = relief.pinHold, capDays = baseProblem.dayCapZero != null,
             )
         }
         val stopLog = listOf(MirrorLog(level = "I", tag = "StopSummary",
@@ -1640,7 +1655,8 @@ object V6FinalPort {
             // 交換の候補を先に、空いた枠（最大 3）を探索の他の案で埋める（旧: 候補が 1 件でもあると他の案を全部置き換えていた）。
             alternatives = if (finalTradeoffs.isEmpty()) chained.alternatives
                 else (finalTradeoffs + chained.alternatives).filter { !it.contentDeepEquals(finalSched) }.distinctBy { BoardKey(it) }.take(SeesawRelink.MAX_TRADEOFFS),
-            capZero = capZero, stop = stopSummary, bound = boundSummary, time = timeSummary)
+            capZero = capZero, stop = stopSummary, bound = boundSummary, time = timeSummary,
+            pinBlocks = listOfNotNull(postForResult?.pinBlocks, relief.pinBlocks).takeIf { it.isNotEmpty() }?.let { all -> PinBlockAttribution().apply { all.forEach { merge(it) } } })
     }
 
     /**

@@ -1394,6 +1394,7 @@ internal fun C1PlateauCard(ui: UiState, onGoEdit: () -> Unit = {}) {
  * **数字の読み方 [3.327.0 で範囲を訂正]**: 全手数でも改善予測でもない。計測しているのは後処理研磨のうち
  * `V6HotfixPasses` の19パス＋最終LNS 2本だけで、`EliteIntegration`/
  * `C1TemporalFlow`/`CombinatorialRepair` の10箇所と、ピン保護を持たない探索本体(SA/ALNS/LAHC)は計測外。
+ * [3.727.170] 上限 0 の日の救済（`DayCapHardRelief.apply`）が断った手も足す。必須違反を残している固定（`StopSummary.pinHold`）は先頭の行に出す。
  * 最大4巡を重複排除せず加算した「計測済みの候補試行数」で、言えるのは
  * 「少なくとも N 回、回数固定だけが却下の理由だった」まで。
  * 0 は「緩めても変わらない」の証明にはならない（計測外の経路がある）。
@@ -1420,7 +1421,7 @@ internal fun PinFixedImpactCard(
             if (detailOpen) {
                 // [3.324.0/外部レビュー] 幅は決め打ちしない（実測で ±1 が良い月と ±3 が良い月があり優劣が
                 //   逆転した）。件数の性質も正直に添える。
-                Text("※ 全部の手数ではなく、仕上げの整えのうち計測できた範囲の試行回数です（同じ手を複数回数えている" +
+                Text("※ 全部の手数ではなく、仕上げの整えと、上限 0 の日に置いて必須違反を減らす段のうち、計測できた範囲の試行回数です（同じ手を複数回数えている" +
                     "場合があります）。この数が 0 でも、緩めて変わらないとは限りません。",
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 Text("試すときは、対象の職員とシフト、そして緩める幅を決めて、変更する前と後を見比べてください。",
@@ -1432,11 +1433,11 @@ internal fun PinFixedImpactCard(
             if (ui.pinTargets.isNotEmpty()) {
                 Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
                 Text("止めていた回数固定", style = MaterialTheme.typography.titleSmall)
-                val shown = if (showAll) ui.pinTargets else ui.pinTargets.take(5)
+                val shown = orderedPinTargets(ui.pinTargets, ui.stopSummary).let { if (showAll) it else it.take(5) }
                 for (t in shown) {
                     Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${t.staffName} ${t.shiftKigou}：${t.pinnedCount}回に固定（${t.attempts}回の試行を止めました）",
+                            Text(pinTargetText(t, ui.stopSummary),
                                 color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 // [3.328.0/外部レビュー] 0回に固定されている行では「下限を1下げる」が

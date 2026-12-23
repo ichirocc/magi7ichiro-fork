@@ -119,7 +119,8 @@ object AiImage {
     private val marks = charArrayOf('*', '＊')
     private val separator = Regex("[,、，|｜\\t]")
     private val blanks = Regex("[\\s　]+")
-    private val bullet = Regex("^(?:[-*]\\s+|・\\s*|\\d+[.)]\\s+)")
+    // 行頭の箇条書きの印。すぐ後ろが区切り・色の印の「・」は、記号「・」のシフトなので外さない
+    private val bullet = Regex("^(?:[-*]\\s+|・(?!\\s*[,、，|｜*＊\\t])\\s*|\\d+[.)]\\s+)")
 
     private fun norm(s: String): String = Normalizer.normalize(s, Normalizer.Form.NFKC).filterNot { it.isWhitespace() || it == '　' }.lowercase()
 

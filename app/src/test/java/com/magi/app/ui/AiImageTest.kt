@@ -149,6 +149,10 @@ class AiImageTest {
     }
 
     @Test fun bulletsAndBoldAreNotWishMarksAndTwoRowsAreNotGuessed() {
+        // 「・」が記号のシフトの行は、頭の「・」を箇条書きの印として外さない（区切り・色の印が続くとき）
+        val dot = st.copy(shifts = st.shifts + Shift("有給", "・", "", ""), groupShift = st.groupShift.map { it + 1 }, groupShiftApt = st.groupShiftApt.map { it + "" })
+        for ((out, first) in listOf("・,Dﾃ,Aｱ,休,休" to "・", "・*,Dﾃ,Aｱ,休,休" to "・", "・休,Dﾃ,Aｱ,休,休" to "休", "・ 休,Dﾃ,Aｱ,休,休" to "休"))
+            assertEquals(out, first, (AiImage.parseRow(dot, 0, out) as AiImage.RowRead.Ok).row.cells.first().shift?.let { dot.shifts[it].kigou })
         for (out in listOf("* 休,Dﾃ,Aｱ,休,休", "**休,Dﾃ,Aｱ,休,休**", "- 休,Dﾃ,Aｱ,休,休", "1. 休,Dﾃ,Aｱ,休,休", "・休,Dﾃ,Aｱ,休,休")) {
             val row = ok(0, out)
             assertEquals(out, listOf(0, 1, 2, 0, 0), row.cells.map { it.shift })

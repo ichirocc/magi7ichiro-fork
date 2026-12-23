@@ -69,6 +69,10 @@ internal object AiSequence {
     }
     private fun headings(h: AiInput.Heard, o: Order) = headings(h, o.line, o.part, h.orders.orders.first { it.line == o.line }.from)
     private fun banned(title: String) = BAN_TITLE.matches(title)
+    /** 並び [ks] を、入れるとだけ言ったか（「日勤を入れる」「次の日は日勤」）。頼んではいない＝読めなかった見出しや後ろの文で、断っているかもしれない。 */
+    fun bare(h: AiInput.Heard, ks: List<Int>): Boolean = h.orders.orders.filter { it.shifts == ks }.let { on -> on.isNotEmpty() && on.all { o -> own(tail(h, o)).let { JUST_ACT.matches(it) || NOTHING.matches(it) } } }
+    /** 文 [part] の話を、見出し [heads] か、すぐ後ろの文（「これはやめてください」）で断っているか。 */
+    private fun denied(h: AiInput.Heard, part: String, heads: List<String>) = heads.any(::banned) || h.raw.trailing { part in it }.firstOrNull()?.let(THAT_NOT::containsMatchIn) == true
     private fun wanted(title: String) = WANT_LINE.matches(title) || WANT_LEAD.containsMatchIn(title)
 
     /** 「X の次の日は」と、話の題として受けているか（後ろに何も言わなくても「Y にする」と読める）。「は」の無い「夜勤次の日休み」は、休みだけ。 */
@@ -102,7 +106,13 @@ internal object AiSequence {
         if (NEVER_MIND.containsMatchIn(said)) return Stance.FREE
         if (REPORT.containsMatchIn(said)) return if (h.raw.trailing { o.part in it }.any(NOT_AGAIN::containsMatchIn)) Stance.BAN else Stance.FREE
         // 「休みにならないことのないよう」「休みじゃない、というのは避けたい」
-        if (TWICE_NOT.containsMatchIn(said)) return Stance.WANT
+        if (TWICE_NOT.containsMatchIn(said) || KEPT.find(said)?.let { !negates(said.substring(0, it.range.first)) } == true) return Stance.WANT
+        // 「休みなしで日勤はやめて」: 断っているのは、休みを抜くこと
+        if (h.orders.rests(o.shifts.last()) && LEFT_OUT.matches(said) && o.part.substring(o.to).let { r -> h.raw.shiftsAt(r).firstOrNull()?.let { it.from == 0 && !r.startsWith("も", it.to) } == true && refuses(r) }) return Stance.WANT
+        // 「夜勤の次の日の休みに会議を入れないで」「休みにして残業させないで」: 入れないのは、シフトではないもの
+        if (OTHER_THING.containsMatchIn(said)) return Stance.NONE
+        // 「入れないルールを作るか検討中です」
+        if (UNDECIDED.containsMatchIn(said)) return Stance.FREE
         // 「休みにしないと困ります」「入れないようにしないといけない」
         OUGHT.find(said)?.let { return if (negates(said.substring(0, it.range.first))) Stance.BAN else Stance.WANT }
         EITHER_WAY.findAll(said).lastOrNull()?.let { if (!negates(said.substring(it.range.last + 1))) return Stance.FREE }
@@ -113,6 +123,10 @@ internal object AiSequence {
         // 「日勤にしません？」は誘い、「日勤を入れても問題になりません」「日勤は制限しません」は、決まりにしない話
         if (INVITED.containsMatchIn(said)) return Stance.WANT
         if (ALLOWS.containsMatchIn(said) || AiOrders.FREED.containsMatchIn(said) || LOOSELY.containsMatchIn(said) || ASKS.containsMatchIn(said)) return Stance.FREE
+        // 「禁止事項」の見出しの下の「日勤を入れる」、「日勤を入れる。これはやめて」: 入れるとだけ言った話は、断っているのが見出しか次の文（「夜勤の翌日は休みとする」は、見出しの下でも休みにする話）
+        if (!h.orders.rests(o.shifts.last()) && JUST_ACT.matches(said) && denied(h, o.part, headings(h, o))) return Stance.BAN
+        // 「日勤を入れるのと、夜勤の3連続はやめて」: 並べた前の話も、後ろで断っている
+        if (LISTED_ACT.matches(said) && !h.orders.rests(o.shifts.last())) return if (refuses(o.part.substring(o.to))) Stance.BAN else Stance.NONE
         if (NOTHING.matches(said)) return headings(h, o).let { hs -> if (hs.any(::banned)) Stance.BAN else if (hs.any(::wanted) || topic(h, o) && !o.hung) Stance.WANT else Stance.NONE }
         return if (WISHED.containsMatchIn(said)) Stance.WANT else Stance.NONE
     }
@@ -131,9 +145,7 @@ internal object AiSequence {
             val between = if (ws.size < 2) "" else seg.substring(ws[ws.size - 2].to, ws.last().from)
             if (!SAID_FIRST.containsMatchIn(between) || o.tailAt < at && !AFTER_DAY.matches(o.part.substring(at + o.day.length))) return false
         }
-        // 決まりの前の文から、ほかの並び・続け方の話を除いた残り
-        val taken = h.orders.orders.filter { it.line == o.line && it.to <= o.from }.map { it.from until it.to } + h.orders.runs.filter { it.line == o.line && it.to <= o.from }.map { it.from until it.to }
-        val before = o.part.substring(0, o.from).filterIndexed { n, _ -> taken.none { n in it } }
+        val before = ahead(h, o.part, o.from)
         if (WANT_WHY.containsMatchIn(first) || CONDITION.containsMatchIn(USUAL.replace(before, "")) || CONDITION.containsMatchIn(USUAL.replace(said, "")) || AFTER_ALL.containsMatchIn(USUAL.replace(later, ""))) return false
         val tail = cut(if (o.link == null && o.day != null) CLEFT_END.replace(first, "") else first).trim { it in AiOrders.MARKS }
         if (o.mark != null || headings(h, o).any(::wanted)) return tail.isEmpty() || WANT_TAIL.matches(tail)
@@ -185,7 +197,7 @@ internal object AiSequence {
         val avoid get() = AiInput.Option("避ける（$seq をできるだけ入れない）", yes(none1 + "s", row("回避")))
         val want get() = AiInput.Option("この並びにしたい（守るとよい並び・できるだけ守る）", yes(none1, row("守る")))
         val none get() = no("並び（$seq）")
-        val dated get() = AiInput.Option("入れない（日付の話）", AiMeaning.note("希望", "日付で決める希望は、月次条件の「言葉で希望を入れる」で入れます"))
+        val dated get() = AiInput.Option("決まりにしない（日付の話）", AiMeaning.note("希望", "日付で決める希望は、月次条件の「言葉で希望を入れる」で入れます"))
 
         /** 取り消し・例外・尋ねる形など、そのまま入れてよいか決まらない言い方（[AiMeaning.doubt]）。例外のある禁止は、弱い決まり（回避）にもできる。 */
         fun doubt(question: String, also: String, general: Boolean = false, lean: Boolean = true) = AiMeaning.doubt(h, clause, line, row(), "並び（$seq）", question, done, also, general, on = h.raw, lean = lean,
@@ -206,7 +218,7 @@ internal object AiSequence {
     /** 決まった期間だけの話か（「12月24日から31日までの間、」「今月だけ、」「年末だけね、」「第3週は」）。[dated]＝片方の端の日（「15日までは」）も見る。 */
     fun termed(talks: List<String>, dated: Boolean = false): Boolean = talks.map { TERM_OWN.replace(it, "") }.any { TERM.containsMatchIn(it) || dated && TERM_DAY.containsMatchIn(it) }
     fun term(line: String, title: String, what: String, row: String) = ask(line, "文では、決まった期間だけの話をしています（${title}は、データの期間のどの日にも効きます）", "どの日にも効く決まりとして入れますか？", listOf(
-        AiInput.Option("入れない（その期間だけの話）", note("期間だけの決まり（$what）", TO_TERM)), AiInput.Option("どの日にも効く決まりで入れる", row)))
+        AiInput.Option("決まりにしない（その期間だけの話）", note("期間だけの決まり（$what）", TO_TERM)), AiInput.Option("どの日にも効く決まりで入れる", row)))
 
     // ---- 強さ ----
 
@@ -323,7 +335,7 @@ internal object AiSequence {
         if (t.same) {
             // 同じシフトの連続は 1 つずれやすい（「2日連続まで」は 3 つ並べて禁止）＝文の日数どおりの行でなければ、続けてよい日数で選ぶ
             if (todo('r') && !(written && (out && t.runs.isEmpty() || asSaid(t, cap = ks.size - 1)))) return runAsk(t)
-            return t.doubt("この並び（$seq）を${t.stop}ますか？", "n", general = true) ?: if (weigh != null && todo('s')) strengthAsk(t, weigh.lean) else t.rest()
+            return t.doubt("この並び（$seq）を${t.stop}ますか？", "n", general = true) ?: if (todo('n') && conditioned(t)) conditionAsk(t) else if (weigh != null && todo('s')) strengthAsk(t, weigh.lean) else t.rest()
         }
         if (out || told.isEmpty() && negates(t.asked)) t.doubt("この並び（$seq）を${t.stop}ますか？", "n")?.let { return it }
         return when {
@@ -352,6 +364,7 @@ internal object AiSequence {
                 told.any { it.hung } -> hungAsk(t)
                 else -> ask(line, "文に「入れない」「禁止」などの言い方がありません", "この並び（$seq）をどうしますか？", listOf(t.ban, t.avoid, t.want, t.none).distinctBy { it.label })
             }
+            todo('n') && conditioned(t) -> conditionAsk(t)
             todo('n') && told.isNotEmpty() && told.all(::dated) -> ask(line, "文では、日付を付けて言っています（${title(word)}は、どの日にも効きます）", "この並び（$seq）をどうしますか？", listOf(t.dated, t.ban))
             weigh != null && todo('s') -> strengthAsk(t, weigh.lean)
             todo('n') && told.isNotEmpty() && told.all { it.implied } -> ask(line, "文は「次の日」とは言っていません（${title(word)}は、すぐ次の日に効きます）", "この並び（$seq）をどうしますか？", listOf(t.ban, t.avoid, t.none).distinctBy { it.label })
@@ -364,6 +377,13 @@ internal object AiSequence {
         }
     }
 
+    /** 入れない並び・続け方を言い始める前に「…のときは」「…がない限り」と、条件を付けているか（「2 回目の夜勤の次の日」の「2 回目の」は、並びの日数）。 */
+    private fun conditioned(t: Seq): Boolean = (t.told.map { Triple(it.part, it.from, it.lead > 1) } + (if (t.told.isEmpty()) t.runs.map { Triple(it.part, it.from, false) } else emptyList())).let { at ->
+        at.isNotEmpty() && at.all { (p, n, lead) -> !lead && CONDITION.containsMatchIn(USUAL.replace(ahead(t.h, p, n), "")) } }
+    /** 文 [part] の [n] より前で、ほかの並び・続け方の話を除いた残り。 */
+    private fun ahead(h: AiInput.Heard, part: String, n: Int): String = (h.orders.orders.filter { it.part == part && it.tailAt <= n }.map { it.from until it.to } + h.orders.runs.filter { it.part == part && it.to <= n }.map { it.from until it.to }).let { taken ->
+        part.substring(0, n).filterIndexed { i, _ -> taken.none { i in it } } }
+    private fun conditionAsk(t: Seq) = ask(t.line, "文に「…のときは」などの条件があります（${title(t.word)}は、いつも効きます）", "この並び（${t.seq}）を、いつも${t.stop}ますか？", listOf(t.ban, t.none))
     private fun farAsk(t: Seq, question: String, mark: String) = ask(t.line, "文に「翌々日」「2日後」などの言い方があります（${title(t.word)}は、すぐ次の日だけに効きます）", question, listOf(t.none, AiInput.Option("次の日の決まりで入れる", t.yes(mark))))
     /** どのシフトも文で言っているのに、どの 1 文もまとめては言っていないか。 */
     private fun apart(h: AiInput.Heard, ks: List<Int>) = h.raw.sentences.size > 1 && h.raw.sentences.none { h.raw.shiftsSaid(it).containsAll(ks) } && h.raw.shiftsSaid(h.raw.text).containsAll(ks)
@@ -435,16 +455,23 @@ internal object AiSequence {
     fun turned(st: MagiState, h: AiInput.Heard, ks: List<Int>, line: String, done: String, others: List<AiMeaning.Owner>): AiInput.Rejected = Seq(st, h, ks, line.substringBefore('|'), line, done, others).let { t ->
         ask(line, "AI の読み取り（この並びにしたい）と、文の言い方（入れない）が逆のようです", "この並び（${t.seq}）をどうしますか？", listOf(t.ban, t.want, t.none)) }
 
+    /** [turned] の逆: AI は「入れない」と書いた並び [ks] を、文では「そうしたい」と読んだとき。 */
+    fun turnedBack(st: MagiState, h: AiInput.Heard, ks: List<Int>, line: String, done: String, others: List<AiMeaning.Owner>): AiInput.Rejected = Seq(st, h, ks, "守る", line, done, others).let { t ->
+        ask(line, "AI の読み取り（入れない）と、文の言い方（この並びにしたい）が逆のようです", "この並び（${t.seq}）をどうしますか？", listOf(t.ban, t.want, t.none)) }
+
     /** 「夜勤の次の日は日勤、遅番の次の日は夜勤を入れない」の 夜勤→日勤: 後ろの「入れない」が掛かるのかを聞く。 */
     private fun hungAsk(t: Seq) = ask(t.line, "後ろの「入れない」が、この並びの話でもあるかを確かめます", "この並び（${t.seq}）をどうしますか？", if (t.h.orders.rests(t.ks.last()) || t.word == "守る") listOf(t.want, t.ban, t.none) else listOf(t.ban, t.want, t.none))
     private fun firm(c: String) = FIRM_WANT.containsMatchIn(NOT_FIRM.replace(c, "＿"))
     private fun firmAsk(t: Seq, what: String) = ask(t.line, "文に「必ず」「絶対」「禁止」などの言い方があります（守るとよい並びは、できるだけ守る決まりです）", "${what}を、できるだけ守る決まりで入れますか？", listOf(
-        AiInput.Option("できるだけ守る決まりで入れる", t.yes('n')), AiInput.Option("入れない（必ず守る決まりにしたい）", note("必ず守りたい並び（${t.seq}）", TO_MUST))))
+        AiInput.Option("できるだけ守る決まりで入れる", t.yes('n')), AiInput.Option("決まりにしない（必ず守る決まりにしたい）", note("必ず守りたい並び（${t.seq}）", TO_MUST))))
 
     // ---- 同じシフトの続け方 ----
 
     /** 続け方の話 [r] を、行にできる形にしたもの（どうするかを言わない「夜勤の三連続」は、上の見出しで決める）。決まらなければ null。 */
-    private fun settled(h: AiInput.Heard, r: Run): Run? = if (!r.bare) r.takeIf { it.sure && !it.fixed } else headings(h, r.line, r.part, 0).let { hs ->
+    private fun settled(h: AiInput.Heard, r: Run): Run? = if (!r.bare) r.takeIf { it.sure && !it.fixed }?.let { s ->
+        // 「禁止事項」の見出しの下の「夜勤を3日以上続ける」は、2 日までの話
+        if (s.cap == null && s.floor != null && ENDS_ACT.containsMatchIn(s.text) && denied(h, s.part, headings(h, s.line, s.part, 0))) s.with(cap = s.floor - 1, floor = null) else s
+    } else headings(h, r.line, r.part, 0).let { hs ->
         if (hs.any(::banned)) (if (r.cap == 1) r.with(cap = null, floor = 2) else r.with(cap = r.cap!! - 1, floor = null)) else if (hs.any(::wanted) && r.cap != 1) r.with(cap = null) else null }
     /** 文の続け方の話が、どれも言い切りで、行（続けてよいのは [cap] 日まで・続けるなら [floor] 日以上）がそのどれかと同じか。 */
     private fun asSaid(t: Seq, cap: Int? = null, floor: Int? = null): Boolean = t.runs.map { it to settled(t.h, it) }.let { rs ->
@@ -514,7 +541,7 @@ internal object AiSequence {
         if (ks.distinct().size == 1 && h.orders.spared.any { it.k == ks[0] } && h.orders.runs.none { it.k == ks[0] }) return emptyList()
         if (ks.distinct().size == 1 && orders.none { it.shifts == ks }) h.orders.runs.filter { it.k == ks[0] }.takeIf { it.isNotEmpty() }?.let { rs -> return rs.flatMap { rows(h, it, word) }.distinctBy { it.word to it.ks } }
         orders.filter { o -> o.shifts.size == cells.size && cells.indices.all { cells[it] == null || cells[it] == o.shifts[it] } || !whole && o.shifts == ks }.takeIf { it.isNotEmpty() }?.let { return each(it) }
-        if (!whole) return if (orders.isEmpty()) null else emptyList()
+        if (!whole) return if (orders.none { o -> ks.any { it in o.shifts } }) null else emptyList()
         // 「夜勤のあとは休みにして、その休みも2日続けて」に 休み→休み（続けるのは、その並びの休みだけ）
         if (ks.size > 1 && ks.distinct().size == 1) orders.filter { it.times > 1 && it.shifts.last() == ks[0] }.takeIf { it.isNotEmpty() }?.let { return each(it) }
         // 「夜勤の後は2日休み」に 夜勤→休み、「夜勤が2日続いた次の日に日勤は入れない」に 夜勤→日勤 と、日数を落とした行
@@ -540,6 +567,7 @@ internal object AiSequence {
             on?.let { a -> chop(e)?.let { a + it } } }
         chop(0)?.let { return it.distinctBy { r -> r.word to r.ks } }
         // 「遅番の次の日は日勤も夜勤もなし」に 遅番→日勤→夜勤（先頭か最後のシフトを分け合う、入れない並び）
+        if (ks.zipWithNext().any { (a, b) -> a == b }) return null
         fun star(ps: List<List<Int>>) = ps.distinct().map(::told).takeIf { on -> on.all { os -> os.isNotEmpty() && os.all { stance(h, it) == Stance.BAN } } }?.flatten()
         return (star(ks.drop(1).map { listOf(ks[0], it) }) ?: star(ks.dropLast(1).map { listOf(it, ks.last()) }))?.let(::each)
     }
@@ -607,7 +635,7 @@ internal object AiSequence {
     private val BANNED_WORK = Regex("(?:禁止|不可|ng|だめ|ダメ|駄目)$")
     // 「連勤は5日まで。6日目は休み」の日
     private val NTH_DAY = Regex("(?:[0-9]{1,2}|[一二三四五六七八九十])日目")
-    private val REFUSED = Regex("(?:に|と|は|を|も)せず(?<!気にせず)|ない(?:ほう|方)が|禁ず|んといて|へん(?:で|よう)|行わ(?:ない|ず)|行いません|組まれない|あり得ない|ありえない|^(?:が|は|を|に|も|、)*(?:持って|入って)?(?:こない|来ない|きません|来ません)|持ち込(?:まない|みません)|続か(?:ない|ず|せ(?:ない|ず))|続きません|(?:望ま|好ま)しく(?:な|あり)|(?:よ|良|よろし)く(?:な[いく]|ありません)|勘弁")
+    private val REFUSED = Regex("(?:に|と|は|を|も)せず(?<!気にせず)|ない(?:ほう|方)が|(?:ほし|欲し)く(?:な[いく]|ありません)|禁ず|んといて|へん(?:で|よう)|行わ(?:ない|ず)|行いません|組まれない|あり(?:え|得)(?:ない|ません)|考えられ(?:ない|ません)|^(?:が|は|を|に|も|、)*(?:持って|入って)?(?:こない|来ない|きません|来ません)|持ち込(?:まない|みません)|続か(?:ない|ず|せ(?:ない|ず))|続きません|(?:望ま|好ま)しく(?:な|あり)|(?:よ|良|よろし)く(?:な[いく]|ありません)|勘弁")
     // 「日勤以外なら…何を入れてもいい」「日勤を入れるくらいなら、遅番に」「日勤を入れるよりは」
     private val OUT = Regex("^以外(?:なら|は|だったら|であれば|でしたら)、?$|(?:くらい|ぐらい)なら、?$|(?:入れる|する)よりは?、?$")
     private val INSTEAD = Regex("(?:くらい|ぐらい)なら、?$|(?:入れる|する)よりは?、?$")
@@ -616,8 +644,24 @@ internal object AiSequence {
     // 起きたことの報告（「先月は…入れられませんでした」「今の表だと…になっています」）。「ということになっています」は決まりの言い方
     private val REPORT = Regex("(?:${AiOrders.DID}|ませんでした|(?<!こと|決まり|きまり|ルール|よう|約束)に(?:なって|なり)い?(?:ます|る|た)|ちゃって(?:い)?(?:ます|る))(?:ね|よ|が|けど|ので|から|、)*$")
     private val NOT_AGAIN = Regex("(?:そう|それ|これ|同じ(?:こと)?|その(?:よう|並び))[^。]*(?:ない|ません|ず)|(?:それ|これ|そういうの)[^。]*(?:避け|やめ|なくし|防)")
-    private val TWICE_NOT = Regex("(?:ない|なく|ません)、?(?:という|っていう|って)?(?:こと|の|日|状態)?(?:が|は|の|も|を)?(?:ないよう|無いよう|避け|やめ|だめ|ダメ|駄目|禁止|ng|なくし)" +
+    private val TWICE_NOT = Regex("(?:ない|なく|ません|無い|無く)、?(?:という|っていう|って)?(?:こと|の|日|状態|(?:シフト|勤務)表?|並び方?|組み方|入れ方|組み?合わせ|人|ところ|パターン)?(?:が|は|の|も|を)?(?:い?ないよう|無いよう|避け|やめ|だめ|ダメ|駄目|禁止|ng|なくし|(?:組ま|作ら|つくら|出さ)(?:ない|ず)|(?:組み|作り|つくり|出し)ません|困|嫌|まず(?:い|く)|つら|よくな|良くな|わけには(?:いか|いき))" +
+        "|(?:ない|なく)(?:(?:シフト|勤務)表?|並び方?|組み方|パターン|日)に(?:し|なら)(?:ない|ず)" +
         "|(?:ない|ません)(?:という|っていう|って)?(?:こと|の|日|状態|まま)(?:が|は|の|も|だと|では)?、?$AND_SO(?:$HARD)|(?:なし|無し)(?:は|が|も|だと|では|とか)、?$AND_SO(?:$HARD|避け|やめ|禁止|ng|不可)|しか、?(?:$HARD|ng|不可|考えられ|あり得|ありえ)")
+    // 「休みを抜かないで」「休みは省略しないで」と、「休みなしで（日勤はやめて）」
+    private val KEPT = Regex("以外(?:は|に)?(?:あり|有り)(?:えない|得ない|えません|得ません)|(?:省略し|カットし|無視し|省か|抜か|飛ばさ|削ら|なくさ|無くさ|なくなら|無くなら|忘れ|外さ|潰さ|つぶさ|奪わ)(?:ない|ず|ません)|(?:抜き|飛ばし|削り|なくし|無くし|外し|潰し|つぶし)ません")
+    private val LEFT_OUT = Regex("(?:も|を|は)?(?:なし|無し|入れず|挟まず|はさまず|取らず|とらず|置かず)(?:に|で)?の?、?")
+    private val OTHER_THING = Regex("^(?:の(?:日|人|間))?(?:に(?:は|も|して|し)?|は|中(?:に|は)?|なのに|だから|(?:です|なの)(?:から|で))、?(?:会議|研修|用事|予定|行事|委員会|残業|連絡|電話|呼び出し?|仕事)")
+    private val UNDECIDED = Regex("(?:か(?:どうか)?|べきか)(?:を|は|で)?、?(?:いま|今|まだ)?(?:検討|考え(?:中|て)|迷|悩|相談(?:中|して)|思案)")
+    // 「日勤を入れる」「日勤にすること」と、入れるとだけ言った話と、それを次の文で断る言い方
+    private const val DO = "(?:する|入れる|いれる|入る|なる|組む|組み込む|つける|付ける|置く|来る|くる|続ける|続く|つなげる|やる|配置する|割り?当てる|並べる)"
+    private const val THING = "(?:こと|の|ケース|場合|パターン|並び|シフト|勤務|もの)"
+    private const val ACT = "$DO$THING?"
+    val JUST_ACT = Regex("(?:に|を|は|が|で|も|と|へ)*(?:$ACT)(?:です|、)*")
+    // 「日勤を入れるのと、遅番の次の日に日勤を入れるのはやめて」の、並べた前の話と、後ろの話
+    val LISTED_ACT = Regex("(?:に|を|は|が|で|も|と|へ)*$DO$THING(?:と|や|も|とか|、)+")
+    val NAMED_ACT = Regex("^(?:に|を|は|が|で|も|と|へ)*$DO$THING")
+    private val ENDS_ACT = Regex("(?:$ACT|連続|連勤)(?:です|、)*$")
+    private val THAT_NOT = Regex("^[^\\p{L}\\p{N}]*(?:(?:こ(?:れ|の(?:並び方?|順番?|組み方|パターン|入れ方))|そ(?:れ|の(?:並び方?|順番?|組み方|パターン|入れ方))|(?:こう|そう)いう(?:の|並び|組み方)|どれも|どちらも|どっちも|両方(?:とも)?|以上|上記)(?:ら)?)?(?:は|を|が|も|って)?、?(?:絶対(?:に)?|必ず|なるべく|できれば|できるだけ|全部|すべて|一切|、)*(?:避け|やめ|なくし|防|禁止|だめ|ダメ|駄目|ng|不可|なし(?:で|に|$)|無しで?|(?:し|入れ|組ま)ない)")
     // 強さだけを緩める「いい」（「できればでいいけど」「なしくらいでいいや」「できれば避ける、程度でよい」）と、そうしないと困る話（「休みにしないと困ります」）
     private val WEAK_FINE = Regex("(?:(?:$SOFT)[」』]?(?:程度|くらい|ぐらい)?|程度|くらい|ぐらい)で(?:も)?、?$FINE")
     private val OUGHT = Regex("(?:ないと|なければ|なくては|なきゃ|なくちゃ)、?$AND_SO(?:いけ|なら|まず|$HARD)|ねばなら")
@@ -677,7 +721,7 @@ internal object AiSequence {
     // 「必ず」の言い方（「守るとよい並び」は、できるだけ守る決まり）
     private val FIRM_WANT = Regex("(?:絶対|ぜったい|必ず|かならず|決して|徹底(?:して)?|必須|マスト|厳守)(?:に|で)?|(?:が|は)?必要")
     private val USUAL = Regex("$SOFT|基本(?:的に)?(?:は)?(?!と)|原則(?:として)?(?:は)?|(?:みんな|全員|皆)(?:は|が|も)?|なんとか|ちゃんと|まず(?:は)?|ま[あぁ]")
-    private val CONDITION = Regex("(?<![しっれ])たら|場合|とき(?!どき)|時(?:は|に|だけ)|(?<!な)なら|れば|限り|(?:回|日|つ)目|最後の|最初の|単発の")
+    private val CONDITION = Regex("(?<![しっれ])たら|場合|とき(?!どき)|時(?:は|に|だけ)|(?<!な)なら(?!な[いかくけ]|[ぬずんべび])|れば|限り|(?:回|日|つ)目|最後の|最初の|単発の")
     // 言い切った後ろの、中身を変える話（「…は休みで、佐藤さんだけ例外に」「…休み、それが無理なら」）
     private val AFTER_ALL = Regex("例外|だけ|除|以外|別|やっぱ|違|逆|それはいい|いらない|取り消|場合|とき|なら|れば|(?:て|で)も、?$FINE")
     // 「日勤でもいい」「遅番は構わない」: 決まりにしない話（「休みがいい」は、そうしたい話）
@@ -711,7 +755,7 @@ internal object AiSequence {
     private const val DATE = "(?:(?:[0-9]{1,2}月)?[0-9]{1,2}日|[0-9]{1,2}/[0-9]{1,2})"
     private val TERM = Regex("$DATE(?:から|〜|~|-)$DATE?(?:まで)?(?:の(?:間|あいだ|期間))?(?:だけ|のみ|に限り|限定)?(?:で|は|に|も|ね|、)|(?:今月|来月|今週|来週|今回|年末|年始|年末年始|お盆|正月|連休中|第[1-6一二三四五六]週|前半|後半|月末|月初め?)(?:の(?:間|あいだ))?(?:だけ|のみ|限定|に限)|(?:年末年始|お盆|正月|連休中|夏休み(?:中)?|冬休み(?:中)?)(?:の間)?(?:は|に|も)|" +
         // 「第3週は」「来週の夜勤は」。「今月は」「来月は」は、作る月のどの日にも効く話（期間の一部ではない）
-        "(?:今週|来週|再来週|第[1-6一二三四五六]週|前半|後半|上旬|中旬|下旬|月末|月初め?)(?:の(?:間|あいだ))?(?:は|に|も|の|、)")
+        "(?:今週|来週|再来週|第[1-6一二三四五六]週|[1-6一二三四五六]週目|最(?:終|初の)週|当面|当分|しばらく|前半|後半|上旬|中旬|下旬|月末|月初め?)(?:の(?:間|あいだ))?(?:は|に|も|の|、)")
     // 「15日までは夜勤の次の日を休みにして」（同じシフトの続け方では、「夜勤は4日まで」と日数の話になる＝見ない）
     private val TERM_DAY = Regex("(?:^|[、。])$DATE(?:まで|以降|以後|以前)(?:の(?:間|あいだ|期間))?(?:だけ|のみ)?(?:は|も|の|、)")
     // 「第3週に休み以外を3日以上で、夜勤の次の日は…」の第3週は、そこで言い終えた回数の話

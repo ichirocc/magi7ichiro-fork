@@ -108,6 +108,12 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         /** シフト [n] の話が、すぐ後ろの「、」で終わっているか（「7日に2回は休み、日勤は…」の休み）。 */
         fun shut(n: Int) = gap(n) in COMMAS && ENDS_TALK.containsMatchIn(part.substring(open(n), at[n].from))
         fun joins(n: Int) = n + 1 < at.size && JOINED.matches(gap(n)) && !shut(n)
+        /** シフト [n] が、自分の「次の日」で新しい話を始めているか（「遅番、その次の日は」は、手前の並びの続き）。 */
+        fun ownDay(n: Int) = hops.getOrNull(n)?.let { it.next || it.before } == true && !gap(n).trimStart('、').startsWith("その")
+        /** シフト [n] と次のシフトの「次の日」を、並べて言っているか（「夜勤明けと遅番明けは日勤を入れない」＝相手はどちらも日勤）。 */
+        fun twin(n: Int) = hops.getOrNull(n)?.let { (it.next || it.before) && TWIN.matches(it.post) } == true && ownDay(n + 1)
+        /** シフト [n] の「次の日」の話が、次のシフトの話の前に言い終わっているか（「夜勤明けは体がきついので、遅番の次の日は」）。 */
+        fun told(n: Int) = hops.getOrNull(n)?.let { h -> h.next && ALSO_SAY.replace(h.post, "、").let { p -> p.length > 3 && (p != h.post || TOLD.containsMatchIn(p)) } } == true && ownDay(n + 1)
         fun mark(n: Int) = part.getOrNull(if (behind) at[n].to else at[n].from - 1)?.takeIf { it in MARKS }
         // 言い切りの後ろで、「その」の無い日を言い直した所（「…は休みね、翌々日も」）→ その手前までの言い切り
         val anew = HashMap<Int, String>()
@@ -119,7 +125,9 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
 
         class Link(val a: Int, val b: Int, val listed: Boolean, val from: Int, val head: Int, val form: Form = Form.NEXT)
         val links = ArrayList<Link>(); val out = ArrayList<Pair<Int, Order>>(); var used = -1
-        fun leadOf(n: Int): Int = (hops[n]?.pre?.let(CONDITION::find) ?: LEAD_CONDITION.find(part.substring(open(n), at[n].from)))?.let { m -> AiInput.numeral(m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty()) ?: 2 } ?: 1
+        /** 「夜勤夜勤の次の日は」「夜勤・夜勤の次の日は」と、シフト [n] までつなげて書いた同じシフトの日数。手前の並びの相手（「夜勤の次の日は日勤・日勤の次の日は」）は数えない。 */
+        fun glued(n: Int): Int { var a = n; while (a > 0 && at[a - 1].k == at[n].k && gap(a - 1).let { it.isEmpty() || it == "・" }) a--; return if (a > 0 && hops[a - 1] != null) 1 else (n - a + 1).coerceAtMost(4) }
+        fun leadOf(n: Int): Int = (hops[n]?.pre?.let(CONDITION::find) ?: LEAD_CONDITION.find(part.substring(open(n), at[n].from)))?.let { m -> AiInput.numeral(m.groupValues.drop(1).firstOrNull { it.isNotEmpty() }.orEmpty()) ?: 2 } ?: glued(n)
         fun order(path: List<Link>): Order {
             val on = listOf(path[0].a) + path.map { it.b }; val one = path.singleOrNull(); val head = path[0].head
             // 「休みにして、その休みも 2 日続けて」
@@ -129,7 +137,7 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
             val after = h?.let { AFTER_DAYS.matchEntire(it.post) }
             val days = if (one == null || h == null) 1 else if (more != null) more else if (h.twice) 2 else (after ?: DAYS_TAIL.find(tail))?.let { m -> AiInput.numeral(m.groupValues[1]) } ?: if (h.far && TO_THERE.containsMatchIn(h.post)) 2 else 1
             // 「後2日間は日勤を入れない」「翌日と翌々日は…」は、どの日も入れない話。「後に日勤を2日続けて入れない」は、続けて入れない並び
-            val span = days.takeIf { it > 1 && more == null && AiMeaning.negates(tail) && (if (after != null) !IN_ROW.containsMatchIn(after.value) else !DAYS_TAIL.containsMatchIn(tail)) }
+            val span = days.takeIf { it > 1 && more == null && AiMeaning.negates(tail) && (if (after != null) !IN_ROW.containsMatchIn(after.value) else !(DAYS_TAIL.containsMatchIn(tail) && (IN_ROW.containsMatchIn(tail) || tail.startsWith("が")))) }
             val times = if (span != null) 1 else days
             val lead = leadOf(path[0].from); val ks = on.map { at[it].k }
             // 「遅番から夜勤に移るときは2日はさんで」: 間が 2 日以上の話は、すぐ次の日の並びでは言えない
@@ -170,7 +178,7 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
             val last = n == at.size - 1
             // 「日勤は夜勤の次の日に入れない」「日勤と遅番は…」: 相手を先に言う形
             if (h.closed || last) {
-                var a = n; while (a - 1 > used && AND.matches(gap(a - 1)) && !shut(a - 1)) a--
+                var a = n; while (a - 1 > used && (AND.matches(gap(a - 1)) && !shut(a - 1) || twin(a - 1))) a--
                 val day = gap(n).dropLast(h.post.length); val t = at[n].to + day.length
                 val y = a - 1
                 if (y > used && (if (h.closed) TOPIC.matches(gap(y)) else CLEFT.containsMatchIn(gap(y)))) {
@@ -198,7 +206,8 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
                     continue
                 }
             }
-            var a = n; while (a - 1 > used && joins(a - 1)) a--
+            if (twin(n) || told(n)) continue
+            var a = n; while (a - 1 > used && (joins(a - 1) || twin(a - 1))) a--
             var b = n + 1; var listed = true; var head = a
             while (true) {
                 for (x in a..n) {
@@ -263,11 +272,13 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         // 「夜勤の次の日は休み、遅番の次の日は日勤なし」の「休み」は、そこで言い切っている＝分け合うのは「→」「から」「の次の日の」と、並べる語でつないだときだけ
         fun open(o: Order) = o.form == Form.LIST || o.link == null || LISTING.containsMatchIn(o.link) || o.tail.any { it in "とやも" }
         for (n in out.indices.reversed()) if (n + 1 < out.size && BLANK.matches(out[n].tail) && !BLANK.matches(out[n + 1].tail) && out[n].form != Form.BEFORE && open(out[n])) out[n] = out[n + 1].let { next -> out[n].with(next.tail, next.tailAt, next.to) }
+        // 「日勤を入れるのと、遅番の次の日に日勤を入れるのはやめて」: 入れるとだけ言って並べた話は、後ろで断っている
+        for (n in out.indices.reversed()) if (n + 1 < out.size && AiSequence.LISTED_ACT.matches(out[n].tail) && !rests(out[n].shifts.last())) out[n + 1].let { next -> if (AiSequence.NAMED_ACT.containsMatchIn(next.tail) && AiSequence.refuses(next.tail)) out[n] = out[n].with(next.tail, next.tailAt, next.to) }
         for (n in out.indices) if (n + 1 < out.size && BLANK.matches(out[n].tail) && !BLANK.matches(out[n + 1].tail) && out[n].shifts.last().let { k -> !rests(k) || out[n + 1].shifts.let { it[0] == out[n].shifts[0] && it.last() != k && rests(it.last()) } }) out[n] = out[n].with(hung = true)
         for (n in out.indices) if (DITTO.matches(out[n].tail)) (out.getOrNull(n - 1) ?: above.lastOrNull())?.let { out[n] = out[n].with(tail = it.tail, like = it.like ?: it) }
         val first = out.firstOrNull() ?: return out
         val lead = part.substring(first.open, first.from)
-        if (out.map { it.tail }.distinct().size == 1 && NOTHING_SAID.matches(first.tail) && FORESAID.containsMatchIn(lead)) return out.map { it.with(tail = lead, tailAt = first.open, to = part.length) }
+        if ((out.map { it.tail }.distinct().size == 1 && NOTHING_SAID.matches(first.tail) || out.all { AiSequence.LISTED_ACT.matches(it.tail) || AiSequence.JUST_ACT.matches(it.tail) }) && FORESAID.containsMatchIn(lead)) return out.map { it.with(tail = lead, tailAt = first.open, to = part.length) }
         return out
     }
 
@@ -277,8 +288,8 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         while (f < at.size) {
             var l = f; while (l + 1 < at.size && SEPARATED.matches(gap(l))) l++
             // 「夜勤日勤の並びは禁止」「遅番-日勤は禁止」
-            if (l == f) { while (l + 1 < at.size && gap(l).isEmpty() && at[l + 1].k != at[l].k) l++
-                if (l > f && !(LISTED.containsMatchIn(gap(l)) || GOES_ON.containsMatchIn(gap(l)) || nobody && AiSequence.refuses(gap(l)))) l = f }
+            if (l == f) { while (l + 1 < at.size && gap(l).isEmpty()) l++
+                if (l > f && ((f..l).map { at[it].k }.distinct().size == 1 || !(LISTED.containsMatchIn(gap(l)) || GOES_ON.containsMatchIn(gap(l)) || nobody && AiSequence.refuses(gap(l))))) l = f }
             else if (l - f > 1 && gap(f) in COMMAS && part.substring(if (f == 0) 0 else at[f - 1].to, at[f].from).let { ENDS_TALK.containsMatchIn(it) || ENDS_NEXT.containsMatchIn(it) && AiSequence.refuses(gap(l)) }) f++
             val seps = (f until l).map(gap)
             // 「夜勤、休み、夜勤は禁止」: 同じシフトに戻る・途中が休みの並べ書きは、順の話（「遅番、日勤、夜勤はやめて」は、どれも入れない話かもしれない）
@@ -313,6 +324,11 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
             for (c in 0 until cuts.size - 1) {
                 val clause = part.substring(cuts[c] + 1, cuts[c + 1])
                 val at = said.shiftsAt(clause); if (at.isNotEmpty()) stepped = false
+                // 「夜勤夜勤夜勤はダメ」: つなげて書いた日数だけ続くのが、だめ
+                if (at.size in 2..5 && at.zipWithNext().all { (x, y) -> x.k == y.k && x.to == y.from } && !CUE.containsMatchIn(clause) && AiSequence.refuses(clause.substring(at.last().to))) {
+                    out += Run(at[0].k, at.size - 1, null, true, false, false, part, n, cuts[c] + 1 + at[0].from, cuts[c + 1]); own += clause; topic = listOf(at[0].k); talked = true
+                    continue
+                }
                 // 1 つの節で 2 つの続け方を言う（「日勤続くのは四日までで夜勤続くのは二日まで」）: シフトの語の手前で切る。シフトの前に付けた日数（「3日続けて夜勤」「2連休」）は後ろの話、「2連休か3連休」は 1 つの話
                 val heads = at.indices.filter { it == 0 || clause.substring(at[it - 1].to, at[it].from).let { g -> !JOINED.matches(g) && !OR_RUN.matches(g) } }
                 val starts = heads.map { h -> if (h == 0) 0 else clause.substring(at[h - 1].to, at[h].from).let { g -> at[h].from - (FRONT_DAYS.find(g)?.value?.length ?: 0) } } + clause.length
@@ -357,6 +373,9 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
                             // 「夜勤は2日まで。3日目は入れない」: 前の文と同じ話
                             val before = r.lead ?: lines.getOrNull(n - 1)?.takeIf { p -> c == 0 && r.cap != null && CAP_SAID.find(p)?.let { AiInput.numeral(it.groupValues[1]) } == r.cap && said.shiftsSaid(p).containsAll(ks) }
                             if (r.cap != null) listing = true
+                            // 「夜勤、夜勤、夜勤と続けないで」の日数は、並べた数
+                            val listed = if (r.cap == 1 && r.floor == null && AiInput.numbersIn(text).isEmpty()) said.shiftsAt(part).let { ws -> ws.indexOfLast { it.k == ks[0] && it.to <= cuts[c] + 1 + b }.let { if (it < 0) 0 else inRow(part, ws, it) } } else 0
+                            if (listed > 2) { out += Run(ks[0], listed - 1, null, r.sure, false, false, part, n, cuts[c] + 1 + a, cuts[c] + 1 + a + talk.length); return@let }
                             for (k in ks) out += Run(k, r.cap, r.floor, r.sure && RUN_WORDS.replace(whole, "").isEmpty(), r.fixed, alone && BARE.matches(whole), part, n, cuts[c] + 1 + a, cuts[c] + 1 + a + talk.length, before)
                             // 「夜勤は月8回まで、3連勤まで」は夜勤の話。5 連勤からは並びの決まりに入らない＝勤務全体の話かも聞く
                             if (AiMeaning.works(talk) && (heads.isNotEmpty() || titled || c > 0 && r.cap != null && r.cap < 5)) own += talk }
@@ -370,6 +389,9 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         }
         settle(out.filterNot(::sequel))
     }
+
+    /** シフト [n] までに、同じシフトを続けて並べた数（「夜勤、夜勤、夜勤と」は 3）。 */
+    private fun inRow(part: String, at: List<AiSentence.Word>, n: Int): Int { var a = n; while (a > 0 && at[a - 1].k == at[n].k && CHAIN.matches(part.substring(at[a - 1].to, at[a].from))) a--; return n - a + 1 }
 
     private val own = ArrayList<String>()
     private val titles = HashSet<String>()
@@ -428,13 +450,14 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
             // 「休みは2連休じゃないと困る」は 2 日以上、「夜勤は単発じゃないとダメ」は 1 日まで
             ought -> if (single) Reading(1, null, sure = ns.all { it == 1 }) else Reading(null, n ?: 2, sure = big.size < 2)
             // 「3日続いてもいいけど4日は続けないで」は、後ろの話
-            allowed(now) -> HOWEVER.find(now)?.let { m -> run(now.substring(m.range.last + 1), false)?.let { r -> Reading(r.cap, r.floor, r.fixed, r.sure && r.cap == ns.first()) } }
+            allowed(now) -> HOWEVER.find(now)?.let { m -> run(now.substring(m.range.last + 1), false)?.let { r -> Reading(r.cap, r.floor, r.fixed, r.sure && r.cap == ns.firstOrNull()) } }
             // 「1日だけはやめて2日以上に」「1日だけとか2日だけとかは嫌」
             // 「飛び石連休は避けて」は、間の日のシフトを言う並びかもしれない
             single && (refused || AiSequence.dislikes(now)) -> Reading(null, LEAST.find(now)?.let { AiInput.numeral(it.groupValues[1]) } ?: ONLY_DAY.findAll(now).mapNotNull { AiInput.numeral(it.groupValues[1]) }.maxOrNull()?.takeIf { it > 1 }?.plus(1) ?: n ?: 2, sure = "飛び石連休" !in now)
             NTH.containsMatchIn(now) && refused && n != null -> Reading(n - 1, null, sure = big.size == 1)
             refused || AiSequence.dislikes(now) -> if (ns.isEmpty()) Reading(1, null) else if (n != null) Reading(n - 1, null, sure = big.size == 1 || NEITHER.containsMatchIn(now)) else null
             NTH.containsMatchIn(now) -> null
+            ONE_EACH.containsMatchIn(now) && big.isEmpty() -> Reading(1, null)
             // 「2連休か3連休」
             big.size == 2 && EITHER.containsMatchIn(now) -> Reading(big.max(), n)
             n != null && AT_LEAST.containsMatchIn(now) -> Reading(null, least?.takeIf { it >= 2 } ?: n, sure = big.size == 1)
@@ -489,6 +512,10 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         private val DENIED = Regex("ない|ません|なし|無し|禁止|だめ|ダメ|駄目|ng|不可")
         private val SETTLED = Regex("ください|下さい|して、")
         private const val ADVERB = "(?:絶対(?:に)?|必ず|なるべく|できれば|できるだけ|出来るだけ|極力|決して|すぐ(?:に)?|いきなり|続けて|そのまま|もう|、)*"
+        // 「夜勤明けと遅番明けは」「夜勤の次の日も遅番の次の日も」と、「次の日」を並べる語
+        private val TWIN = Regex("(?:の(?:人|日|とき|場合))?(?:に)?(?:と|や|も|か|でも|または|又は|および|及び|並びに|・|、|/|はもちろん|だけ(?:で|じゃ)なく|に限らず)(?:同様に?|同じ(?:く|ように)?)?(?:に)?、?")
+        private val ALSO_SAY = Regex("、(?:あと|それと|それから|それに|また|さらに|ついでに|なお|ちなみに)、?$")
+        private val TOLD = Regex("(?:ので|から|けど|けれど(?:も)?|ため|として|[てでしが]|です|ます)、$")
         private val CLOSED = Regex("^(?:に|は|には|も|にも|から|で)?$ADVERB(?:入れ|いれ|入っ|入ら|入る|組|置|付け|つけ|付く|つく|来|き[てた]|配置|割り?当|当て|持っ|持た|し[なてたま]|する|やら|やめ|避け|控え|なし|無し|ng|だめ|ダメ|禁止|不可|ok|可|外)")
         private val RELATIVE = Regex("(?:もの|シフト|勤務|のは|のが)(?:は|が|:|=|、)*$")
         // 言い直し（「日勤、あ違う違う、遅番」「遅番の次の日、じゃなくて夜勤の次の日」）。「日勤じゃなくて休みに」は言い直しではなく、入れないシフトの話
@@ -511,7 +538,8 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         private val WHOSE = Regex("^(?:だっ|の|に入っ|を(?:し|やっ)|な)?(?:た|だ)?(?:人|場合|とき|日|ら)")
         // 「夜勤が2日続いたら（次の日は）」「夜勤2回の後」と、「2回目の夜勤」「続いた夜勤」
         private val CONDITION = Regex("$NUM(?:日|回|連続|連勤|夜)(?:間)?(?:も)?(?:続|連続|し[たて]|の$|やっ|入っ)|続い(?:た|て)|(?<!に)続け(?:た|て)|連続し|^の?連続(?:の)?$")
-        private val LEAD_CONDITION = Regex("$NUM(?:回|日|夜)目の$|$NUM(?:日|回)?(?:連続|続けて|続い)(?:の|した|た|で)?$|(?:最後の|続いた|続けて|連続(?:の|で|した)?)$")
+        private val CHAIN = Regex("(?:と|、|,|・|/|→|⇒|➡|-)?")
+        private val LEAD_CONDITION = Regex("$NUM(?:回|日|夜)目の$|${NUM}連$|(?<![0-9一二三四五六七八九十])連$|$NUM(?:日|回)?(?:連続|続けて|続い)(?:の|した|た|で)?$|(?:最後の|続いた|続けて|連続(?:の|で|した)?)$")
         private val AFTER_DAYS = Regex("(?:は|に|を|の|も|から)*(?:必ず|最低(?:でも)?|なるべく|できれば|できるだけ|、)*([2-4二三四])(?:日(?:間)?(?:続けて|連続で?|とも|は|も|の|、)*|連)")
         private val IN_ROW = Regex("続け|連続|連$")
         private val SPARED = Regex("(?:の|を?(?:し|やっ|入れ)た|に(?:入っ|つい)た)?(?:ら|あと|後|日から)(?:の|は|に)?、?(?:最低(?:でも)?|少なくとも|せめて|、)*${NUM}日(?:間)?(?:は|も|、)*")
@@ -526,7 +554,7 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         private val BLANK = Regex("(?:と|や|、|,|・|/|(?<!、)でも|も|および|及び|[^\\p{L}\\p{N}×✕✖△○◎])*")
         private val DITTO = Regex("[^\\p{L}\\p{N}]*(?:(?:も)?(?:同上|同じ|同様)|も)(?:で|に|とする|とします|です|に(?:する|します|して)|お願いします|ください|ね)*[^\\p{L}\\p{N}]*")
         private val NOTHING_SAID = Regex("(?:って|という|っていう|の)?(?:の|こと|並び|流れ|パターン)?(?:は|です|だ|ね|よ|、|[^\\p{L}\\p{N}×✕✖△○◎])*")
-        private val FORESAID = Regex("(?:の|こと)(?:は|が)、?$|(?:避け|やめ|入れ|禁止)[^、。]{0,8}、$")
+        private val FORESAID = Regex("(?:の|こと)(?:は|が)、?$|(?:避け|やめ|入れ(?=な|ま|ず)|禁止)[^、。]{0,8}、$")
         private val NEW_RULE = Regex("(?:[0-9]{1,2}|[一二三四五六七八九十]+)(?:日(?:間)?(?:に|で|の(?:中|うち|間))|回)|(?:毎?週|月)(?:に|は)?(?:[0-9一二三四五六七八九十]|$)|毎週|毎月|毎日|[0-9一二三四五六七八九十]人|(?:[月火水木金土日]曜|土日|平日|週末)")
         private val SEPARATED = Regex("、|,|・|/|と|から")
         // 並べたシフトを続ける言い方（「と続けて入れない」）
@@ -540,7 +568,9 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         // 休みがまとまらない言い方（「飛び飛びにならないように」「分けないで」「単独の休みは避けて」。S＝読む節の中のシフト）
         private const val SCATTERED = "飛び飛び|とびとび|分け(?:ない|ず)|(?:分散|ばらけ)(?:さ?せ|し)?(?:な[いく]|ず)|単独(?=の?(?:休|S))|[1一]日(?:ずつ|(?=休|S))(?=[^、。]{0,8}(?:避け|やめ|な[くし]|だめ|ダメ|駄目|嫌|禁止|入れない|しない|ならない))"
         private val HEAD_ONLY = Regex("(?:は|の|も|だけは|に(?:ついて|関して)(?:は)?)?")
-        private val CUE = Regex("連続|連勤|連休|連(?:チャン|ちゃん)|(?<!引き)(?<![引手])続[けくきい]|続か|続いて|つづ[けくかい]|つなげ|(?<!に)つなが|くっつけ|くっつい|まとめ|固め|かため[てる]|セット|単発|飛び石|細切れ|こま切れ|(?:ばら|バラ){2}|(?:ぽつ|ポツ)[んン]|[1一]日(?:だけ|きり|のみ|で終)|日目|$SCATTERED")
+        private val CUE = Regex("連続|連勤|連休|連(?:チャン|ちゃん)|(?<!引き)(?<![引手])続[けくきい]|続か|続いて|つづ[けくかい]|つなげ|(?<!に)つなが|くっつけ|くっつい|まとめ|固め|かため[てる]|セット|単発|飛び石|細切れ|こま切れ|(?:ばら|バラ){2}|(?:ぽつ|ポツ)[んン]|[1一]日(?:だけ|きり|のみ|で終)|日目|連日|[1一]日ずつ|$SCATTERED")
+        // 「夜勤は単発だけにして」「一日ずつにして」: 続けるのは 1 日まで
+        private val ONE_EACH = Regex("[1一]日ずつ|単発(?:だけ|のみ|で(?!は)|に(?:して|する|し))")
         // 「連勤は」「連勤の上限：」「連勤の上限 夜勤は2日まで」（空白は詰めてある）「【連勤】」
         private const val RUN_NAMED = "^[^\\p{L}\\p{N}]*(?:連勤|連続勤務|連続出勤)(?:日数)?(?:の?(?:上限|限度|最大|日数|決まり|ルール|制限))?(?:について|に関して)?"
         private val RUN_TITLED = Regex(RUN_NAMED + "(?:は|[^\\p{L}\\p{N}]|$)")
@@ -615,7 +645,7 @@ internal class AiOrders(private val st: MagiState, private val said: AiSentence)
         // 続け方の言い切りに使う語（これだけでできた節なら、読み違えていない）
         private val RUN_WORDS = Regex("第[0-9一二三四五六七八九十]+[条項]|^[(]?[アイウエオ](?:[)、.]|(?=S))|代わりに|かわりに|止め(?:て|る|たい)|なんだけど|なんですけど|ですけど|ですが|だけど|けど|${AiMeaning.SOFT}|基本(?:的に)?|原則(?:として)?|必ず|絶対(?:に)?|認め(?:ない|ません|る)|変更|改定|いくら|来月分|今月分|平気|大丈夫|ok|可(?!能)|構いません|構わない|どっちも|どちらも|の?話|回し方" +
             "|[^\\p{L}\\p{N}]+|S|[0-9一二三四五六七八九十]+|日(?:間|数)?|回|夜|連続(?:する|した|して)?|連勤|連休|連(?:チャン|ちゃん)|続(?:ける|けて|けない|けず|けません|けられ|く|かない|かず|きません|き|け)|つづ(?:ける|けて|けない|く|かない)|つなげ(?:て|る|たい)?|くっつけ(?:て|る|たい)?|まとめ(?:て|る)?|(?:固|かた)め(?:て|る)?" +
-            "|単発|飛び石|細切れ|こま切れ|(?:ばら|バラ){2}|(?:ぽつ|ポツ)[んン](?:と)?|だけ|きり|のみ|以上|以内|以下|まで|超え(?:る|て|ない)?|より(?:も)?(?:多く|長く)|最低(?:でも)?|最大|最長|少なくとも|せめて|多くても?|長くても?|上限|限度|しか|目" +
+            "|連日|ずつ|単発|飛び石|細切れ|こま切れ|(?:ばら|バラ){2}|(?:ぽつ|ポツ)[んン](?:と)?|だけ|きり|のみ|以上|以内|以下|まで|超え(?:る|て|ない)?|より(?:も)?(?:多く|長く)|最低(?:でも)?|最大|最長|少なくとも|せめて|多くても?|長くても?|上限|限度|しか|目" +
             "|入れ(?:る|ない|ず|て|たい|ません|ます)?|組(?:む|まない|まず|んで|みたい|みません)|つけ(?:る|ない|て)?|取(?:る|って|りたい|らせ(?:る|て|たい)?)|と(?:って|れる|りたい|らせ(?:る|て|たい)?)|さ(?:せない|せず|せる|せて|せたい)|作(?:らない|る|って)|つくらない|割り?当て(?:ない|る)?|なら(?:ない|ず)|な(?:る|って)|終わ(?:る|り|らせない|らせず)|おわり|おしまい|ストップ|打ち止め|打ち切(?:り|る)|そこで|それで|(?:続い|続け)たら" +
             "|し(?:ない|て|たい|ます|ません|とい?て|ましょう)|せず|する|なし|無し|禁止|厳禁|だめ|ダメ|駄目|不可|ng|避け(?:る|て|たい|ること)?|やめ(?:て|る|たい)|控え(?:る|て)?|なく(?:して|す|し|てす)|じゃな(?:くて|く|い)|では?なく(?:て)?|とする|とします|とか|って(?:いう)?|という" +
             "|あと|それと|それから|それに|(?:それ|これ)(?=以上)|また|なお|来月|今月|今後|今回|これから|から|次の?勤務" +

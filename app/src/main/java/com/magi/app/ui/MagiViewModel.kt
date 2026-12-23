@@ -2177,7 +2177,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     // [3.324.0/外部レビュー] pushReport(=makeUi の唯一の経路)より**前**に保存する。
                     //   旧実装は pushReport のあとに代入していたため、その回の画面には診断が入らず
                     //   次の再チェックでようやく（しかも古い盤面基準で）出るという順序の逆転だった。
-                    setPolishDiagnostics(res.post?.c1Plateau, res.post?.observedPinBlockedAttempts ?: 0, res.schedule, res.post?.pinBlocks)
+                    setPolishDiagnostics(res.post?.c1Plateau, res.pinBlocks?.attempts ?: 0, res.schedule, res.pinBlocks)
                     rejectedRunDiagLogs = emptyList()
                     currentSchedule = res.schedule.copy2D()
                     resultAdoptedAtMs = System.currentTimeMillis()

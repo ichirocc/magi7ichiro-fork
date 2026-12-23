@@ -407,6 +407,56 @@ class AiInputTest {
         assertEquals(listOf("回数", "山本昌幸", "Dﾃ", "", "6"), AiInput.ruleEdits(now, r).first().r.cells)
     }
 
+    /** 札の値は記号・名前そのもの＝押した札のシフト・人に決まる（大小・全角半角・空白だけ違う組でも、つなぎの字が入った記号でも）。 */
+    @Test fun aPressedCardDecidesExactlyWhatItShows() {
+        val s = st.copy(shifts = listOf(Shift("公休", "休", "", "", ShiftRole.Rest), Shift("日勤", "D", "", ""), Shift("短日勤", "d", "", ""), Shift("遅番", "／", "", ""), Shift("日夜", "日/夜", "", ""), Shift("有給", "・", "", "")),
+            groupShift = listOf(List(6) { 1 }), groupShiftApt = listOf(List(6) { "" }), staff = listOf(Staff("佐藤 花子", 0), Staff("山本昌幸", 0), Staff("佐藤花子", 0)))
+        for (k in s.shifts.indices) assertEquals(k, AiInput.matchShift(s, s.shifts[k].kigou))
+        for (i in s.staff.indices) assertEquals(i, AiInput.matchStaff(s, s.staff[i].name))
+        // どちらとも決まらない書き方（全角の Ｄ・全角の空白）は、先頭に決めずに聞く
+        assertEquals(null, AiInput.matchShift(s, "Ｄ")); assertEquals(null, AiInput.matchStaff(s, "佐藤　花子"))
+        // 希望: 押した札のシフトが入る
+        val text = "山本さんは9日お願いします"
+        val q = AiInput.parseWishes(s, "山本|9|?", AiInput.Heard(s, text)).rejected.single()
+        assertEquals(s.shifts.map { it.kigou }, q.ask!!.options.map { it.value }.sortedBy { v -> s.shifts.indexOfFirst { it.kigou == v } })
+        for (o in q.ask!!.options) assertEquals(o.label, listOf(o.value), AiInput.parseWishes(s, AiInput.fill(q, o.value), AiInput.Heard(s, text, check = false)).items.map { s.shifts[it.shift].kigou })
+        // ルール: いくつも選ぶ札（「、」でつないで来る）も、記号の中の字では切らない
+        assertEquals(listOf("／", "日/夜", "D"), AiInput.splitShifts(s, "／、日/夜、D")); assertEquals(listOf("D", "休"), AiInput.splitShifts(s, "D/休"))
+        assertEquals(listOf("／", "日/夜"), (AiInput.parseRules(s, "以外|G|毎週|／、日/夜|1").items.single() as AiInput.RuleDraft.FreeDay).kigou)
+        // 全角・半角だけが違う記号・名前でも、押した札のほうになる（欄の字は半角に寄せて読むので、書いたまま残す）
+        val w = s.copy(shifts = listOf(Shift("公休", "休", "", "", ShiftRole.Rest), Shift("日勤", "D", "", ""), Shift("遅番", "Ｄ", "", "")), groupShift = listOf(List(3) { 1 }), groupShiftApt = listOf(List(3) { "" }),
+            staff = listOf(Staff("佐藤 花子", 0), Staff("佐藤　花子", 0)))
+        for (i in 0..1) for (k in 1..2) for (bar in listOf("|", "｜")) AiInput.parseWishes(w, listOf(w.staff[i].name, "9", w.shifts[k].kigou).joinToString(bar)).items.single().let { assertEquals("$i $k $bar", i to k, it.staff to it.shift) }
+    }
+
+    /** まったく同じ名前の職員は、札を押しても決められない＝聞かずに入れない（写真・CSV の取込と同じ理由）。 */
+    @Test fun aNameTwoPeopleShareIsNotTakenForTheFirst() {
+        val s = st.copy(staff = listOf(Staff("佐藤 花子", 0), Staff("山本昌幸", 0), Staff("佐藤 花子", 0)))
+        for (ai in listOf("佐藤 花子|9|休", "佐藤|9|休", "花子さん|9|休")) AiInput.parseWishes(s, ai, AiInput.Heard(s, "佐藤花子さんは9日休み")).let { p ->
+            assertEquals(ai, 0 to listOf<Pair<String, AiInput.Ask?>>(AiInput.SAME_NAME to null), p.items.size to p.rejected.map { it.reason to it.ask })
+        }
+        assertEquals(AiInput.SAME_NAME, AiInput.parseRules(s, "回数|佐藤 花子|夜勤||4", AiInput.Heard(s, "佐藤花子さんの夜勤は月4回まで")).rejected.single().reason)
+        assertEquals(AiInput.SAME_NAME, AiInput.parseQuery(s, "探す|佐藤 花子|12/1|12/7|").rejected.single().reason)
+        // ほかの人を聞く札には、選べない名前を出さない
+        assertEquals(listOf("山本昌幸"), AiInput.parseWishes(s, "田中|9|休").rejected.single().ask!!.options.map { it.label })
+        assertEquals(1, AiInput.parseWishes(s, "山本|9|休").items.size)
+    }
+
+    /** ［直す］の問いで登録しない札を選んだら、元の行も一覧から外す（チェックつきのまま残って登録されない）。直す先が決まらないだけなら残す。 */
+    @Test fun decliningWhileEditingTakesTheOldRowAway() {
+        val old = AiInput.parseRules(st, "回数|山本|夜勤|2|4").items.single()
+        val text = "山本さんの夜勤は月に2回から4回"
+        fun again(line: String) = AiInput.parseRules(st, line, AiInput.Heard(st, text, check = false))
+        val r = AiInput.ruleEdits(st, old).first { it.label == "下限" }.r
+        val q = again(AiInput.fill(r, "6")).rejected.single()
+        val no = q.ask!!.options.last()
+        assertEquals("決まりにしない", no.label)
+        assertTrue(AiInput.dropsOld(again(AiInput.fill(q, no.value)), no.value))
+        val yes = q.ask!!.options.first()
+        assertTrue(AiInput.dropsOld(again(AiInput.fill(q, yes.value)), yes.value))
+        assertTrue(!AiInput.dropsOld(again(AiInput.fill(r, "6")), "6") && !AiInput.dropsOld(null, no.value))
+    }
+
     /** 生成の失敗は理由ごとに次の行動が分かる文にする（理由の分からない一律の文にしない）。 */
     @Test fun generationFailuresNameTheCause() {
         assertTrue(AiInput.failMessage(AiInput.GenAiCode.BUSY).contains("混み合って"))
