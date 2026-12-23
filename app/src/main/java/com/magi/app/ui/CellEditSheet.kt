@@ -189,7 +189,7 @@ internal fun CellEditSheet(
         modifier = modifier,
         color = cs.surfaceContainerLow,
         shape = topCorner.copy(bottomStart = CornerSize(0.dp), bottomEnd = CornerSize(0.dp)),
-        tonalElevation = 2.dp,
+        tonalElevation = 0.dp,   // 上げると、surface と同じ白の中の島に Material の重ね色が乗り、シートの地と見分けが付かなくなる
     ) {
         // ちら見の「変更案を探す」は大きく開いて、このセルの変更案の一覧を開いた状態から始める。
         var searchOnOpen by remember(cell) { mutableStateOf(false) }

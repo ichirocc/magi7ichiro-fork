@@ -1444,9 +1444,10 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
 @Composable
 internal fun PrimaryCommandButton(ui: UiState, vm: MagiViewModel, modifier: Modifier, showIcon: Boolean = true, compact: Boolean = false, secondary: Boolean = false, onShowList: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
-    // 勤務表タブの統合バーは前後・元に戻す等と並んで残り幅が 90dp まで縮む（390dp 幅）。余白を詰めて 2 行まで折り返し、ラベルを切らない。
+    // 勤務表タブの統合バーは前後・元に戻す等と並んで残り幅が 90dp まで縮む（390dp 幅）。余白を詰め、ラベルは切らずに 2 行まで折り返す
+    //   （下のバーも、元に戻すと 2 つの主ボタンが並ぶと 1 つ 110dp ほど＝「問題一覧」「変更案を探す」が 1 行に入らない）。
     val pad = if (compact) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding
-    val lines = if (compact) 2 else 1
+    val lines = 2
     when {
         // [3.402.0] 「直し方を探す」の最中も「やめる」を出す。`stop()` は元から
         //   `running || fixSearching` を見て両方を戻す（3.284.0）のに、**このボタンのゲートだけ
@@ -1479,6 +1480,7 @@ internal fun PrimaryCommandButton(ui: UiState, vm: MagiViewModel, modifier: Modi
                 RerunFooter.FILLED -> MagiPrimaryButton(onClick = { vm.runV6FullOptimize() }, modifier = m, contentPadding = pad, content = content)
                 // [3.721.0] 再作成しても同じ結果になる間は、塗りの主を変更案（案が無ければ問題一覧）へ譲る。
                 RerunFooter.FIX_SEARCH, RerunFooter.PROBLEM_LIST -> Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val pad = PaddingValues(horizontal = 12.dp)
                     MagiOutlinedButton(onClick = { vm.runV6FullOptimize() }, modifier = Modifier.weight(1f).heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp), contentPadding = pad) {
                         Text(label, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                     }
@@ -1500,8 +1502,8 @@ internal fun BottomCommandBar(ui: UiState, vm: MagiViewModel, secondary: Boolean
     Surface(color = cs.surfaceContainer, tonalElevation = 2.dp, shadowElevation = 2.dp) {
         BoxWithConstraints {
         // [3.497.0/360dp 帯] 幅 390dp 未満で「元に戻す」「やり直し」が両方出ると主ボタンが 116dp まで潰れて
-        //   ラベルが省略されるため、狭い端末では補助2ボタンをアイコンだけにする（読み上げは従来どおり）。
-        val narrow = this.maxWidth < 390.dp
+        //   ラベルが省略されるため、狭い端末と、2 つとも出ているときは補助2ボタンをアイコンだけにする（読み上げは従来どおり）。
+        val narrow = this.maxWidth < 390.dp || (ui.canUndo && ui.canRedo && !ui.running)
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = ScheduleLayoutMetrics.COMMAND_BAR_PAD_V_DP.dp),
             verticalAlignment = Alignment.CenterVertically,

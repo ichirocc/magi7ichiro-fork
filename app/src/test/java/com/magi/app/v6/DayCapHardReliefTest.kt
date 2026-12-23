@@ -120,9 +120,9 @@ class DayCapHardReliefTest {
         val cell = "${st.staff[i].name} ${dayLabel(st.startDate, j)}=${st.shifts[rest].kigou}"
         val placed = with(board, i, rest)
         assertEquals("必須違反を避けるため、上限 0 の日に置いた: $cell（必須 3→2・変えたセル 1$there。上限 0 の日の人員過剰として数える）", DayCapHardRelief.logLine(st, board, 3, placed, 2))
-        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastPlaced = false)!!.endsWith("。時間切れのため、置いた数は最少とは限らない）"))
-        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastPlaced = false, leastHard = false)!!.endsWith("。時間切れのため、必須も置いた数も最少とは限らない）"))
-        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastHard = false)!!.endsWith("。時間切れのため、必須は最少とは限らない）"))
+        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastPlaced = false)!!.endsWith("。置いた数は最少とは限らない）"))
+        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastPlaced = false, leastHard = false)!!.endsWith("。必須も置いた数も最少とは限らない）"))
+        assertTrue(DayCapHardRelief.logLine(st, board, 3, placed, 2, leastHard = false)!!.endsWith("。必須は最少とは限らない）"))
         // 前の回に置いたセルが残る盤面から、置かずに減った回: 「置いていない」と言い切らず、在る数を添える
         val other = p.allowedShiftsForStaff(i2).first { it != rest && it != board[i2][j] }
         assertEquals("必須違反を減らした。上限 0 の日に新しく置いたセルは無い（必須 3→2・変えたセル 1・前から上限 0 の日に在るセル ${rests(board) + 1}）",

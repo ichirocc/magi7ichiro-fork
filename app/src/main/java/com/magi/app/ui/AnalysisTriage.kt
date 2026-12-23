@@ -333,6 +333,7 @@ internal fun analysisSummary(ui: UiState, fixResolved: Int?): AnalysisSummary {
     val hard = ui.bestHard
     val evaluated = ui.checkRev > 0 && !ui.running
     val sentence = when {
+        ui.running && ui.equalizing -> "回数をそろえて組み直しています。表示は押す前の値です。"
         ui.running -> "勤務表をつくっています。表示は途中の値です。"
         !ui.hasResult -> "まだ作っていません。"
         !ui.engineRan && !ui.ranBeforeEdit -> "手で編集した勤務表です（自動作成はまだ）。"
@@ -349,7 +350,7 @@ internal fun analysisSummary(ui: UiState, fixResolved: Int?): AnalysisSummary {
 /** 勤務表を組んでいる最中か（下書き・作成・仕上げの前景のジョブ＝画面を点けたままにする段、または閉じている間の作成）。短い違反チェックの running は含めない。 */
 internal fun engineBuilding(ui: UiState): Boolean = ui.running && (ui.keepScreenOn || ui.bgRunning)
 
-internal const val ANALYSIS_BUILDING_NOTE = "作成が終わると、問題の一覧を今の勤務表で調べ直します。"
+internal fun analysisBuildingNote(ui: UiState): String = "${if (ui.equalizing) "組み直し" else "作成"}が終わると、問題の一覧を今の勤務表で調べ直します。"
 internal const val ANALYSIS_NO_CAUSE = "配る前に直す必須違反と、設定を変えないと消えない項目はありません。"
 internal const val STAGE_WHAT = "何が起きているか"
 internal const val STAGE_WHAT_LEAD = "いまの勤務表の状態と、残っている項目"

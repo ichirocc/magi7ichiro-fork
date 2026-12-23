@@ -158,7 +158,6 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         cancelRelaxTrial()  // [S6 §8] 同じ
         cancelFixSearch()   // 直し方の探索も同じ（走らせたままだと差し替え前の盤面の提案が完了後に残る）
         agentJob?.cancel()  // 代行も同じ（結果は盤面が変わって捨てるだけ＝作成と CPU を取り合っていた。2026-10-25 実機ログ #7）
-        if (phase == MagiPhase.Loading || phase == MagiPhase.Importing) preDraft = null   // 別のデータ＝置き換え前の盤面は比べられない
         _ui.update { it.copy(agentRecord = null) }   // 当てた手の記録は差し替え前の盤面のもの（「代行の分を元に戻す」も意味を失う）
         // 走っている違反チェックは差し替え前の盤面のもの＝失効させる（完了順によって古い表示が戻らないように、UI-03）。
         ++checkSeq; checkJob?.cancel()
@@ -566,8 +565,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 if (bgActive) {
                     // 実行の ID はメモリにしか無い＝再起動で 0 に戻る。所有者の記録から戻し、再開前の「やめる」も背景の停止にする。
                     bgRunId = withContext(Dispatchers.IO) { runCatching { OptimizationWorker.activeRunId(getApplication()) }.getOrDefault(0L) }
-                    if (bgRunId != 0L) { bgGuard.begin(bgRunId); releaseGuardIfEndedWithoutResult() }
                     _ui.update { it.copy(messageIsError = false, running = true, message = "勤務表づくりを続けています…（できたら反映します）") }
+                    if (bgRunId != 0L) { bgGuard.begin(bgRunId); releaseGuardIfEndedWithoutResult() }
                     if (state == null && !txt.isNullOrBlank()) loadAsync(txt, fromRestore = true)
                     logOp("I", "バックグラウンド最適化の継続を検知（進捗を購読）")
                 } else {
@@ -634,6 +633,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     _ui.update { it.copy(running = false, hasResult = cur != null, messageIsError = true,
                         message = "閉じている間の最適化は終わりましたが、最後の処理でエラーが起きました（${failureWords(e, FailureKind.ENGINE)}）。表示は今の勤務表です。必要なら再作成してください（詳しくは設定＞詳細設定＞ログ）",
                         schedule = cur?.map { row -> row.toList() } ?: it.schedule) }
+                    bgHadResult = false
+                    recountShown()
                 }
             }
         }
@@ -758,6 +759,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             handleEnqueueFailed()
             return
         }
+        bgHadResult = _ui.value.hasResult
         _ui.update { it.copy(messageIsError = false, running = true, keptPrevious = false, hasResult = false, interruptedRun = false, interruptedInfo = null, message = "勤務表をつくり始めました。閉じても大丈夫です（できたら通知します）") }
         writeRunMarker("bg")
         logOp("I", OpLogText.startLine("バックグラウンド最適化 開始 (予算${_ui.value.budgetSec}s, 並列${_ui.value.workers}, 方式${_ui.value.v6Algorithm}, 直す順番=${objectiveMethodLabel(_ui.value.objectiveMethod)})",
@@ -774,7 +776,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             }
             if (com.magi.app.work.asyncEnqueueFailureCleansUp(failed, bgRunId, runId)) {
                 handleEnqueueFailed()
-                _ui.update { it.copy(running = false) }
+                clearRunMarker()   // 始まっていない＝次の起動で「中断されました」と言わない
+                endBackgroundWithoutResult()
             }
         }
     }
@@ -790,14 +793,42 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         OptimizationRepository.publishResult(null)
     }
 
-    /** Worker が結果なしで降りた（開始前の離脱・失敗・停止・置き換え）なら、この実行の編集ガードを開ける。 */
+    /** 表示中の盤面を数え直す（途中経過の件数で書き換わった画面を戻す）。待つ間に盤面・設定・実行が変わっていたら触らない。 */
+    private fun recountShown() {
+        val st = state ?: return; val shown = currentSchedule ?: return
+        val board = shown.copy2D()
+        viewModelScope.launch {
+            try {
+                val rep = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st, board) }
+                if (state !== st || currentSchedule !== shown || !shown.contentDeepEquals(board) || optimizeInFlight()) return@launch
+                pushReport(st, board, rep)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                logOp("W", "表示中の勤務表を数え直せませんでした: ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
+    /** 閉じている間の作成が結果なしで終わった（停止・失敗・破棄）: 始める前の「つくった勤務表」の旗へ戻し、件数を表示中の盤面のものに戻す（前景の停止・失敗と同じ）。 */
+    private fun endBackgroundWithoutResult(message: String? = null, isError: Boolean = false) {
+        val had = bgHadResult; bgHadResult = false
+        _ui.update { it.copy(running = false, hasResult = it.hasResult || had, messageIsError = if (message == null) it.messageIsError else isError, message = message ?: it.message) }
+        recountShown()
+    }
+
+    /** Worker が結果なしで降りた（開始前の離脱・失敗・停止・置き換え）なら、この実行の編集ガードを開けて、終わったことを知らせる。 */
     private fun releaseGuardIfEndedWithoutResult() {
         val id = bgGuard.pendingRunId
         if (id == 0L || OptimizationRepository.ended.value != id) return
         if (OptimizationRepository.result.value?.runId == id) return   // 結果の反映（applyBgResult）が開ける
         bgGuard.end(id)
+        if (bgRunId == id) { bgStateKey = 0L; bgRunId = 0L; bgInput = null }
+        clearRunMarker()   // この実行の終わりは今知らせる＝次の起動で「中断されました」と言わない
         if (!phases.hasJob && checkJob?.isActive != true && !OptimizationRepository.running.value) {
-            _ui.update { it.copy(running = false) }
+            val why = OptimizationRepository.failureOf(id)
+            endBackgroundWithoutResult((if (why != null) "勤務表をつくれませんでした（$why）" else "閉じている間の作成は、結果を出さずに終わりました") +
+                "。表示は始める前の勤務表です。もう一度お試しください（詳しくは設定＞詳細設定＞ログ）", isError = true)
         }
     }
 
@@ -809,8 +840,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     private fun abandonStaleBgResult() {
         bgStateKey = 0L; bgRunId = 0L; bgInput = null
         logOp("W", "バックグラウンド最適化の結果を破棄しました（反映の直前に実行・入力・盤面のいずれかが変わっていたため）")
-        _ui.update { it.copy(messageIsError = true, running = false, message = "閉じている間の最適化の結果は反映しませんでした（実行中に勤務表か設定が変わったため）。今の内容で再作成してください。") }
         discardBgResult("背景結果: 反映直前の再確認で破棄")
+        endBackgroundWithoutResult("閉じている間の最適化の結果は反映しませんでした（実行中に勤務表か設定が変わったため）。今の内容で再作成してください。", isError = true)
     }
 
     private suspend fun applyBgResultGuarded(r: OptimizationRepository.BgResult) {
@@ -835,9 +866,9 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         if (mismatch) {
             bgStateKey = 0L; bgRunId = 0L; bgInput = null
             logOp("W", "バックグラウンド最適化の結果を破棄しました（最適化中に設定またはデータが変わったため）")
-            _ui.update { it.copy(messageIsError = true, running = false, message = "閉じている間の最適化の結果は反映しませんでした（実行中に設定かデータが変わったため）。今の内容で再作成してください。") }
             // [3.475.0] 旧: この分岐だけファイル/公開結果を片付けず、次回起動が古い結果を復元しうる穴だった。
             discardBgResult("背景結果: 入力が変わったため破棄")
+            endBackgroundWithoutResult("閉じている間の最適化の結果は反映しませんでした（実行中に設定かデータが変わったため）。今の内容で再作成してください。", isError = true)
             return
         }
         // [3.475.0/論理監査] keep-best の比較先は「この実行の入力」（bgInput）。旧: 前回の結果
@@ -868,6 +899,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 currentSchedule = kept
                 resultSchedule = kept
                 state = st0.withSchedule(kept)
+                setPolishDiagnostics(null, 0, kept)
                 // [3.475.0/論理監査] runLabel を付ける。旧: 背景実行の診断は「実行外」に分類され、
                 //   1回でも手編集すると rawDiagLogs が上書きされて書き出しログから消えていた。
                 pushReport(state ?: st0, kept, prevReport, runLabel = "バックグラウンド最適化") { it.copy(
@@ -890,12 +922,18 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         resultSchedule = sched
         state = st0.withSchedule(sched)
         captureAlternatives(r.alternatives)   // [3.592.0] 背景結果にも前景と同じ「他の案」を反映する
+        val notes = r.notes
+        setPolishDiagnostics(notes?.plateau, notes?.pinBlocks?.attempts ?: 0, sched, notes?.pinBlocks)
         pushReport(state ?: st0, sched, r.report, runLabel = "バックグラウンド最適化") { it.copy(
             messageIsError = false,
             running = false, hasResult = true, relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false,
-            runSummary = prev?.let { runSummaryOf(com.magi.app.v6.ChangeSummary.of(st0, it, sched, r.report)) }, runDelta = null,
+            runSummary = prev?.let { runSummaryOf(com.magi.app.v6.ChangeSummary.of(st0, it, sched, r.report, prevReport)) },
+            runDelta = prevReport?.let { runDeltaText(it.breakdown, r.report.breakdown) },
+            stopSummary = notes?.stop, boundSummary = notes?.bound, hardCauses = emptyList(),
             message = completedText(r.report.hard, r.report.breakdown, "（閉じている間に計算）"),
         ) }
+        notes?.time?.let { logOp(if (it.overBudget) "W" else "I", it.opLine()) }
+        if (r.report.hard > 0) explainHardCauses(st0.withSchedule(sched), sched.copy2D(), r.report.hard)
         logOp("I", "バックグラウンド最適化 完了 必須=${r.report.hard} 合計=${r.report.total} 重み=${r.report.weightedScore.toLong()}")
         lastResultHard = r.report.hard.toLong()
         lastTopHardFamily = if (r.report.hard > 0) topHardFamilyJp(r.report.breakdown) else null
@@ -1293,6 +1331,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                         rollback = null
+                        dropPreDraft()
                         lastRunKeys = null   // [3.716.0] 次の実行を前のデータの結果と比べない
                         // 確定後なので中止で途切れさせない。成功したときだけ復元可能にする（3.289.0、既存の退避があれば維持）。
                         var prevNonAtomic = false
@@ -1310,6 +1349,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                         lastResultHard = -1L
                         lastTopHardFamily = null
                         initBaseKey = null
+                        bgHadResult = false
                         logOp("I", OpLogText.loadLine(lp.state.staffCount, lp.state.dayCount, lp.state.shiftCount, lp.state.startDate, lp.state.endDate,
                             stateKey(lp.state), boardKey(lp.schedule), fromRestore))   // [3.694.0] 期間・指紋・取得元（G1・G3・G8。ファイル名は記録しない）
                         onLoaded?.invoke()
@@ -1746,6 +1786,9 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     /** 下書きで置き換える前の勤務表（[preDraftBetter] で作成の結果と比べる）。設定が変われば使わない。 */
     private var preDraft: PreDraftBoard? = null
 
+    /** 読み込み・取り込みで別の勤務表に替わった（比べる相手が無い）。やめた・失敗したときは呼ばない＝控えも、戻すカードも残す。 */
+    internal fun dropPreDraft() { preDraft = null; _ui.update { it.copy(preDraftNotice = null) } }
+
     /** 置き換え前の勤務表へ戻す（元に戻すで取り消せる）。 */
     fun restorePreDraft() {
         val p = preDraft ?: return
@@ -1822,6 +1865,9 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [3.475.0] この実行に渡した入力盤面（keep-best の比較元）。プロセス再起動を跨ぐと null（復元経路）。 */
     private var bgInput: Array<IntArray>? = null
+
+    /** この実行を始める前に、つくった勤務表があったか（結果なしで終わったときに戻す旗）。 */
+    private var bgHadResult: Boolean = false
 
     /** 盤面の内容から決まる指紋。S×T が小さい（30×31）ので毎回の計算コストは無視できる。[3.694.0] 実体は `StateFingerprint.ofBoard`（書き出しの拡張関数と共有）。 */
     /** 直前に完了した作成の（状態指紋, 結果の盤面指紋）。同じ組が続けば「前回と同じ結果」を出す。 */
@@ -2670,7 +2716,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             OptimizationRepository.request = null
             bgStateKey = 0L; bgRunId = 0L; bgInput = null
             clearBgFiles("停止（背景最適化の中断）")
-            _ui.update { it.copy(messageIsError = false, running = false, message = "停止しました（閉じている間の最適化を中断）") }
+            endBackgroundWithoutResult("停止しました（閉じている間の最適化を中断）")
             logOp("I", "バックグラウンド最適化を停止")
         } else if (_ui.value.running || _ui.value.fixSearching) {
             // [3.284.0/外部レビューHigh③] 前景の違反チェック(checkJob)/改善探索(fixJob)を停止した場合、
@@ -2844,7 +2890,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                     terminalLogged = true
                     return@launch
                 }
-                // 結果の文の「違反の合計 X→Y」の X は押す前の勤務表（旧: そろえた直後＝そろえる段で増えた分が消えていた）。
+                // 結果の文の違反の前後の「前」は押す前の勤務表（旧: そろえた直後＝そろえる段で増えた分が消えていた）。
+                fun emptyCells(b: Array<IntArray>) = b.sumOf { r -> r.count { it < 0 } }
                 val (beforeReport, finalReport) = withContext(Dispatchers.Default) {
                     UnifiedViolationChecker.check(st0, before0) to UnifiedViolationChecker.check(st0, finalSched)
                 }
@@ -2853,11 +2900,12 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 state = st0.withSchedule(finalSched)
                 agentSkipBoardKey = boardKey(finalSched)
                 autoSave()
-                pushReport(state ?: st0, finalSched, finalReport, runLabel = "回数をそろえて組み直す") { it.copy(
+                // 組み直しを走らせなかった回（固定する回数が無い・CP-SAT が使えない）は、そろえるだけと同じ＝自動作成の印を付けない。
+                pushReport(state ?: st0, finalSched, finalReport, runLabel = if (ranResolve) "回数をそろえて組み直す" else null) { it.copy(
                     messageIsError = false, running = false, hasResult = true,
-                    relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false,
+                    relaxedBoard = false, engineRan = ranResolve, ranBeforeEdit = !ranResolve && (it.engineRan || it.ranBeforeEdit), keptPrevious = false,
                     message = if (res != null && !res.ran) groupEqualizeSkippedResolveText(eq.swaps)
-                        else groupEqualizeResolveText(eq.swaps, beforeReport.total, finalReport.total, res != null, unfixed),
+                        else groupEqualizeResolveText(eq.swaps, beforeReport, finalReport, res != null, unfixed, emptyCells(before0) - emptyCells(finalSched)),
                 ) }
                 logOp("I", "回数をそろえて組み直す 完了（$which）: 入れ替え ${eq.swaps}件（グループ内の偏り ${eq.spreadBefore}→${eq.spreadAfter}）・" +
                     "押す前の合計 ${beforeReport.total}・" +
@@ -3527,7 +3575,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [3.592.0] importCsv・下書きづくり・そろえて組み直すの中止や失敗のとき、pushUndo直後の状態(st/sched)へ戻す。pushUndoが積んだ段も外し、消えたやり直しの段を戻す。
      *  [ui0] は pushUndo の前の画面状態＝pushUndo・beginBoardJob と開始時の書き込みが外した表示（完了要約・終わり方・原因・直し方・代行の記録・結果の旗）も戻す。
-     *  置き換え前の勤務表のカードは、控え（[preDraft]）が残っているときだけ（取込は控えを捨てる）。 */
+     *  置き換え前の勤務表のカードは、控え（[preDraft]）が残っているときだけ（取込は、入れ終えてから控えを捨てる）。 */
     internal fun rollbackBoardCommit(st: MagiState, sched: Array<IntArray>, result: Array<IntArray>?, ui0: UiState) {
         currentSchedule = sched
         state = st

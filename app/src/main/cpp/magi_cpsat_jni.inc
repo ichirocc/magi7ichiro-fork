@@ -146,7 +146,7 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatPoll(JNIEnv* env, jclass, jlong h, j
     return out;
 }
 
-// 上限 0 の日の救済（magi_cpsat::dayCapRelief）。戻り値 [hard, 上限 0 の日に置いた数, 証明（1＝必須が最少・2＝置いた数が最少、の和）, wallMillis, 盤面 S*T]。必須が減らなければ長さ 4（hard=-1）。
+// 上限 0 の日の救済（magi_cpsat::dayCapRelief）。戻り値 [hard, 上限 0 の日に置いた数, 証明（1＝必須が最少・2＝置いた数が最少、の和）, wallMillis, 盤面 S*T]。必須が減らなければ長さ 4（hard=-1。証明の 1 は、もう減らないと分かった印）。
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatDayCapRelief(JNIEnv* env, jclass, jlong h, jintArray inputArr, jlong inputHard,
                                                         jdouble maxSeconds, jint workers, jlong seed) {
@@ -161,8 +161,9 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatDayCapRelief(JNIEnv* env, jclass, jl
             o.maxSeconds = maxSeconds; o.workers = workers; o.randomSeed = seed; o.stop = &job->stop;
             const auto r = magi_cpsat::dayCapRelief(p, input, inputHard, o);
             flat[3] = (jint)(r.wallSeconds * 1000);
+            flat[2] = (r.hardProven ? 1 : 0) + (r.capProven ? 2 : 0);
             if (!r.board.empty()) {
-                flat[0] = (jint)r.hard; flat[1] = (jint)r.capPlaced; flat[2] = (r.hardProven ? 1 : 0) + (r.capProven ? 2 : 0);
+                flat[0] = (jint)r.hard; flat[1] = (jint)r.capPlaced;
                 flat.insert(flat.end(), r.board.begin(), r.board.end());
             }
         }

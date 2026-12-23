@@ -393,6 +393,8 @@ object ScheduleCsvBridge {
         val ambiguousKeys = state.staff.groupingBy { nameMatchKey(it.name) }.eachCount().filterValues { it > 1 }.keys
         val ambiguousNames = LinkedHashSet<String>()
         val duplicateRowNames = LinkedHashSet<String>()
+        val unlistedNames = LinkedHashSet<String>()
+        var cellsBeyondPeriod = 0
         // [3.475.0/論理監査] 一致は**職員単位**で数える（旧: 行単位＝同じ職員の行が2つあると 2 と数え、
         //   欠けている職員がいても「全員更新」に見えた。値は後勝ちで前の行が黙って上書きされる）。
         val matchedStaff = HashSet<Int>()
@@ -436,10 +438,18 @@ object ScheduleCsvBridge {
                         else if (sym.isNotEmpty()) unknown[sym] = (unknown[sym] ?: 0) + 1
                         j++
                     }
+                    cellsBeyondPeriod += r.drop(p.T + 1).count { it.isNotBlank() && it.trim() in kigouToK }
+                } else if (key !in ambiguousKeys) {
+                    // 曜日の行・人数の行・注記は数えない＝中身の半分以上がシフトの記号の行だけ
+                    val cells = r.drop(1).filter { it.isNotBlank() }
+                    if (cells.isNotEmpty() && cells.count { it.trim() in kigouToK } * 2 >= cells.size) unlistedNames.add(r[0].trim())
                 }
             }
             rr++
         }
+        // 途中の空行で終えたとき、その後ろにだけ行がある職員（『集計』から先は回数の表なので見ない）
+        val behind = if (rr < rows.size && rows[rr].all { it.isBlank() }) rows.drop(rr + 1).takeWhile { it.getOrElse(0) { "" }.trim() != "集計" }
+            .mapNotNullTo(HashSet()) { nameToI[nameMatchKey(it.getOrElse(0) { "" })] }.minus(matchedStaff).size else 0
         val report = UnifiedViolationChecker.check(state, schedule)
         val matched = matchedStaff.size
         val unknownTotal = unknown.values.sum()
@@ -456,6 +466,9 @@ object ScheduleCsvBridge {
             headerDateMismatches = headerDateMismatches,
             ambiguousNames = ambiguousNames.toList(),
             duplicateRowNames = duplicateRowNames.toList(),
+            unlistedNames = unlistedNames.toList(),
+            blankRow = if (behind > 0) rr + 1 else 0, staffAfterBlank = behind,
+            cellsBeyondPeriod = cellsBeyondPeriod,
         )
     }
 }

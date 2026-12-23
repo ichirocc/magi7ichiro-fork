@@ -2640,4 +2640,52 @@ class AiMeaningTest {
         for (text in listOf("山本さんの遅番は月に2回まで", "山本さんの遅番は1か月に2回まで", "山本さんの遅番は1ヶ月に2回まで"))
             assertEquals(text, listOf("" to "2"), rules(text, "回数|山本|遅番||2").items.map { (it as AiInput.RuleDraft.StaffRange).let { r -> r.lo to r.hi } })
     }
+
+    /** [3.727.171] 「12、13の土日」「12/9〜20の土日」の数は日付・期間＝ほかの週の土日へ開かない。 */
+    @Test fun theDatesNamedBeforeAWeekdayAreTheOnlyDays() {
+        assertEquals("休=12,13", got("山本さん 12、13の土日は休み", "山本|12|休\n山本|13|休"))
+        for (range in listOf("12/9〜20", "12/9〜12/20", "12/9-20", "12/9から12/20", "9〜20")) assertEquals(range, "休=12,13,19,20", got("山本さん ${range}の土日は休み", "山本|12|休"))
+        assertEquals("休=9,23", got("山本さん 水曜は9と23が休み", "山本|23|休"))
+        assertEquals("休=9,10", got("山本さん 12/9 水曜日・12/10 木曜日 休み", "山本|10|休"))
+        // 「2、3休みたい」は 2〜3 日間とも読める＝黙って足さない
+        assertEquals("希望「休」も入れますか？", wishes("山本さん2、3休みたい", "山本|2|休").rejected.single().ask!!.question)
+    }
+
+    /** [3.727.171] 曜日の並びから外した日・出勤と言った日は、足さない。 */
+    @Test fun daysTakenOutOfAWeekdayListStayOut() {
+        val noWed = (1..31).filter { d -> (d + 1) % 7 in 1..5 && d % 7 != 2 }.joinToString(",")
+        for (text in listOf("山本さん 平日は日勤、ただし水曜は除く", "山本さん 水曜以外の平日は日勤")) assertEquals(text, "B4=$noWed", got(text, "山本|1|日勤\n山本|3|日勤"))
+        assertEquals("休=5,12,19,26", got("山本さん 土日は休み。日曜は出られます", "山本|5|休"))
+        assertEquals("休=2,16,23,30", got("山本さん 水曜は休みですが、9日は会議があるので出勤します", "山本|2|休\n山本|9|休"))
+        assertEquals("どのシフトですか？", asked("山本さん 9日は会議があるので出勤します", "山本|9|休").ask!!.question)
+    }
+
+    /** [3.727.171] 「順に」で並べた人は、並べた日を 1 日ずつ。 */
+    @Test fun peopleInOrderTakeOneDayEach() {
+        val three = listOf(Triple(0, 9, 0), Triple(1, 10, 0), Triple(2, 11, 0)); val rows = "直美|9|休\n山本|10|休\n花子|11|休"
+        for (text in listOf("直美さん、山本さん、花子さんの順に9日、10日、11日休み", "直美→山本→花子の順で9日から11日まで1人ずつ休み")) assertEquals(text, three, said(text, rows))
+        assertEquals("AI が 1 人ぶんしか返さないときは、残りの人を聞く", 1, wishes("直美さんと山本さんは順番に9日と10日休み", "直美|9|休").rejected.size)
+    }
+
+    /** [3.727.171] 並べた日の 1 つを後ろで言い直したら、その日だけ聞く。謝ってから言い直した日は、後の日。 */
+    @Test fun oneOfTheListedDaysSaidAgainIsAsked() {
+        wishes("山本さん 9日、10日、11日休み。10日は夜勤でお願いします", "山本|9|休\n山本|10|休\n山本|11|休").let { p ->
+            assertEquals(listOf(Triple(1, 8, 0), Triple(1, 10, 0)), p.cells().sortedBy { it.second })
+            assertEquals("Dﾃ（夜勤）", p.rejected.single().labels()[0])
+        }
+        assertEquals("休=10", got("山本さん 9日休み。ごめんなさい、10日でした。", "山本|9|休\n山本|10|休"))
+        assertEquals("休=9,10", got("山本さん 9日休み。すみません、10日もです", "山本|9|休\n山本|10|休"))
+        // 「8日から9日にかけての夜勤」は 1 回の夜勤かもしれない
+        assertEquals("希望「Dﾃ」も入れますか？", wishes("山本さん 8日から9日にかけての夜勤をお願いします", "山本|8|夜勤").rejected.single().ask!!.question)
+    }
+
+    /** [3.727.171] 日数の数は日付にしない。見出し「希望休」「休み…」はシフトの見出し。 */
+    @Test fun countsAreNotDatesAndRestTitlesAreTitles() {
+        assertEquals("休=9,10", got("山本さん 公休8日のうち、9日と10日を希望", "山本|9|休\n山本|10|休"))
+        assertEquals("休=9,10,17,18", got("山本さんの休みは全部で4日、9日、10日、17日、18日です", "山本|9|休\n山本|10|休\n山本|17|休\n山本|18|休"))
+        assertEquals(listOf(Triple(0, 9, 0), Triple(0, 11, 1), Triple(1, 10, 0), Triple(1, 12, 1)),
+            said("希望休 9日直美、10日山本。夜勤 11日直美、12日山本", "直美|9|休\n山本|10|休\n直美|11|夜勤\n山本|12|夜勤"))
+        // 見出しと違うシフトの行は、入れずに聞く
+        assertEquals(listOf(Triple(1, 9, 0)), wishes("希望休 9日直美、10日山本。夜勤 11日直美、12日山本", "直美|9|夜勤\n山本|10|休").let { p -> assertTrue(p.rejected.isNotEmpty()); p.cells() })
+    }
 }

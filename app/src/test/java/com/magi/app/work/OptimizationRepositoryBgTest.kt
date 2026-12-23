@@ -62,6 +62,15 @@ class OptimizationRepositoryBgTest {
         assertNull(OptimizationRepository.result.value)
     }
 
+    /** 失敗の理由は失敗した実行のものだけ。次の実行の開始で消える。 */
+    @Test fun failureWordsBelongToTheirRunAndAreClearedByTheNextStart() {
+        OptimizationRepository.publishFailure(7L, "作る前の勤務表を読み戻せませんでした")
+        assertEquals("作る前の勤務表を読み戻せませんでした", OptimizationRepository.failureOf(7L))
+        assertNull(OptimizationRepository.failureOf(8L))
+        OptimizationRepository.clear()
+        assertNull(OptimizationRepository.failureOf(7L))
+    }
+
     /** 方式・仕上げ最適化も inputData を往復して Worker に届く。 */
     @Test fun runConfigCarriesAlgorithmAndSoftPolishThroughInputData() {
         for (alg in V6Algorithm.entries) for (polish in listOf(true, false)) {

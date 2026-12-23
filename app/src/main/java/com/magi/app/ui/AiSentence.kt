@@ -51,6 +51,8 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
             far.replaceAll { Triple(moved(it.first), moved(it.second), it.third) }
             val now = doubts.mapKeys { moved(it.key) }; doubts.clear(); doubts += now
         }
+        // 「直美→山本→花子の順で」の矢印は、並べた人のつなぎ（代わる前の人ではない）
+        if (wish) LINED_UP.findAll(sb.toString()).forEach { m -> if (m.value.removeSuffix("の順").split('→', '⇒', '➡').all { namesIn(it, emptySet()).isNotEmpty() }) for (p in m.range) if (sb[p] in "→⇒➡") sb.setCharAt(p, '、') }
         val names = namesIn(sb.toString(), emptySet())
         fun past(p: Int) = p + (HONORIFIC.find(sb.substring(p))?.value?.length ?: 0)
         // 後ろから見る。[next]＝いまの [sb] で、すぐ後ろに残っている名前（「直美→山本→花子」は、山本さんを外したあと花子さんを見る）
@@ -223,8 +225,10 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
                 // 「9日と10日と11日で1回夜勤」の 11 も並びの最後の日（数える幅「11日で1回」ではない）
                 wish && after.startsWith("日で") && nums.lastOrNull()?.let { it.kinds and DAY != 0 && it.value < v && linkOf(it.pos, from) != null } == true -> nums += Num(from, v, DAY)
                 COUNT_UNIT.containsMatchIn(after) -> nums += Num(from, v, COUNT)
-                // 数える幅のすぐ後ろの「のうちN日」（「7日のうち2日は休み」「1週間のうち2日」）の N は日数（日付ではない）
-                wish && after.startsWith("日") && nums.lastOrNull()?.let { it.kinds == WINDOW && OF_WINDOW.matches(masked.substring(it.pos, from)) } == true -> nums += Num(from, v, COUNT)
+                // 数える幅のすぐ後ろの「のうちN日」（「7日のうち2日は休み」「1週間のうち2日」）の N は日数。幅より大きい数と、後ろに日付が並ぶ数（「公休8日のうち、9日と10日を希望」）は日付
+                wish && after.startsWith("日") && nums.lastOrNull()?.let { it.kinds == WINDOW && v <= it.value && OF_WINDOW.matches(masked.substring(it.pos, from)) } == true && !DATES_AHEAD.containsMatchIn(after) -> nums += Num(from, v, COUNT)
+                // 「休みは全部で4日、9日、10日、17日、18日です」: 並べた日の数を先に言った形
+                wish && after.startsWith("日") && IN_ALL.containsMatchIn(before) && DATES_AFTER.find(after)?.let { Regex("\\d{1,2}").findAll(it.value).count() } == v -> nums += Num(from, v, COUNT)
                 after.startsWith("日") && chosen(before, after.substring(1), v)?.let { nums += Num(from, v, it) } != null -> {}
                 after.startsWith("週") -> nums += Num(from, v * 7, WINDOW)
                 // 「2日とも」は日数（「9日10日とも」「土日とも」の最後の日は日付）
@@ -322,14 +326,18 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
     private val heads: List<Head> = run {
         val name = found.minOfOrNull { it.first } ?: text.length
         val day = nums.filter { it.kinds and DAY != 0 }.minOfOrNull { it.pos } ?: text.length
-        val out = ArrayList<Head>()
+        val out = ArrayList<Head>(); val rests = st.shifts.indices.filter { st.shifts[it].role == com.magi.app.model.ShiftRole.Rest }.toSet()
         var p = 0; var words = 0
         while (p < text.length) {
             // 「■休み…■出勤…」の「出勤」は、前の見出しのシフトを終わらせる見出し（シフトは無い）
-            val w = shiftWords.filter { text.startsWith(it, p) }.maxByOrNull { it.length } ?: WORK_HEAD.takeIf { out.isNotEmpty() && text[p] == '出' }?.find(text.substring(p))?.value
+            // 「休暇希望」「休む日」「オフ希望」も休みの見出し
+            val off = OFF_HEAD.takeIf { text[p] in "休オo" }?.find(text.substring(p))?.value
+            val w = off ?: shiftWords.filter { text.startsWith(it, p) }.maxByOrNull { it.length } ?: WORK_HEAD.takeIf { out.isNotEmpty() && text[p] == '出' }?.find(text.substring(p))?.value
             if (w == null) { p++; continue }
             words++
+            // 「希望休」「希望の休み」「12月の希望休」は、頭の語も見出しのうち
             var a = if (p > 0 && text[p - 1] in "おご") p - 1 else p
+            HEAD_LEAD.find(text.substring(0, a))?.let { a = it.range.first }
             val b = p + w.length + (HEAD_TAIL.find(text.substring(p + w.length))?.value?.length ?: 0).let { l -> if (text.startsWith("です。", p + w.length + l)) l + 2 else l }
             val open = text.getOrNull(a - 1)?.let { it in "【[〔《" || (it in "(「『〈<" && (a == 1 || text[a - 2] in "、,。!?/" || (a - 1 in breaks && !ENDS_IN_DAY.containsMatchIn(text.substring(0, a - 1))))) } == true
             val c = text.getOrNull(b)
@@ -338,8 +346,10 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
             fun top(p: Int) = if (p > 0 && text[p - 1] in MARKS && (p == 1 || text[p - 2] == '。')) p - 1 else p
             val to = when {
                 open -> if (c != null && c in "】]〕》)」』〉>") b + (if (text.getOrNull(b + 1) == ':') 2 else 1) else null
-                !(a == 0 || a in breaks || text[a - 1] in "、,。!?/・|;】]〕》■□●○◆◇▼▽▲△★☆◎※#*" || (text[a - 1] == ':' && ENDS_IN_DAY.containsMatchIn(text.substring(0, a - 1))) || found.any { text.length - afterName(it.second).length == a }) -> null
-                c != null && c in ":→⇒➡" -> (b + 1).takeIf { q -> shiftWords.none { text.startsWith(it, q) } }
+                !(a == 0 || a in breaks || text[a - 1] in "、,。!?/・|;】]〕》■□●○◆◇▼▽▲△★☆◎※#*" || (text[a - 1] == ':' && ENDS_IN_DAY.containsMatchIn(text.substring(0, a - 1))) || found.any { text.length - afterName(it.second).length.let { l -> if (text[a - 1] == ':') l - 1 else l } == a }) -> null
+                // 「休み…9、10、17 夜勤…13、20」
+                text.startsWith("...", b) -> b + text.substring(b).takeWhile { it == '.' }.length
+                c != null && c in ":=→⇒➡" -> (b + 1).takeIf { q -> shiftWords.none { text.startsWith(it, q) } }
                 c != null && c in "はが" && named(b + 1) -> b + 1
                 // 印の無い見出しは、文がシフトから始まるときだけ（「山本さん 夜勤 佐藤さん 休み」は名前が先）
                 (out.isNotEmpty() || words == 1) && p < minOf(name, day) || (out.isNotEmpty() && out[0].from < minOf(name, day)) -> b.takeIf { (b in breaks && named(b)) || ((c == null || c == '。') && top(a).let { t -> (t == 0 || text[t - 1] == '。').also { if (it) a = t } }) }
@@ -349,7 +359,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
                 if (open) a--
                 val q = if (text.getOrNull(to) == '。') to + 1 else to
                 // 日の後ろに付けた印（「9日【休】10日【夜】」）は見出しではない
-                if (named(q) || (a < day || (out.isNotEmpty() && out[0].from < day))) out += Head(a, q, shiftsSaid(w), named(q))
+                if (named(q) || (a < day || (out.isNotEmpty() && out[0].from < day))) out += Head(a, q, if (off != null) rests else shiftsSaid(w), named(q))
             }
             p = maxOf(b, p + w.length)
         }
@@ -851,7 +861,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
             groups += listOf(Tok(p, ends(to), n.value, spanAt(p)))
         }
         groups.sortBy { it.first().from }
-        for (k in groups.size - 1 downTo 1) if (text.substring(groups[k - 1].last().to, groups[k].first().from).let { OR_LINK.matches(it) || MONTH_LINK.matches(it) }) { groups[k - 1] = groups[k - 1] + groups[k]; groups.removeAt(k) }
+        for (k in groups.size - 1 downTo 1) if (text.substring(groups[k - 1].last().to, groups[k].first().from).let { OR_LINK.matches(it) || MONTH_LINK.matches(it) || (wish && groups[k - 1].last().span < 0 && groups[k].first().span < 0 && (if (it == "も") text.startsWith("も", groups[k].last().to) else LISTED_LINK.matches(it) && shiftsSaid(it).isEmpty() && !DUTY.containsMatchIn(it) && !(it in "、,・" && FEW_DAYS.containsMatchIn(text.substring(groups[k - 1].last().from)) && groups[k - 1].last().day + 1 == groups[k].first().day))) }) { groups[k - 1] = groups[k - 1] + groups[k]; groups.removeAt(k) }
         val toks = groups.flatten().sortedBy { it.from }
         val ends = charArrayOf('。', '!', '?')
         /** [from] の日の手前が、シフトを先に言った形か: シフト・手前の語の長さ・助詞つき（「夜勤は」「休みを」）か。助詞の無い形（「休み9日」）は、どの日のシフトかが決まらない（「9日休み11日夜勤」）。 */
@@ -922,7 +932,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         val ahead = HashMap<List<Tok>, Set<Int>>(); val atWork = HashSet<List<Tok>>()
         for (gs in groups.groupBy { g -> text.substring(0, g.first().from).count { it in ends } }.values) {
             val stop = text.indexOfAny(ends, gs.last().last().to).let { if (it < 0) text.length else it }
-            var now = lead(gs.first().first().from)?.takeIf { !it.third && TOLD_END.matches(text.substring(gs.last().last().to, stop)) }?.first ?: continue
+            var now = lead(gs.first().first().from)?.takeIf { !it.third && (TOLD_END.matches(text.substring(gs.last().last().to, stop)) || nameless(gs.last().last().to, stop).isEmpty()) }?.first ?: continue
             for ((n, g) in gs.withIndex()) {
                 // 「休み9日、出勤10日、11日」「休み9日 出勤10日」の 10日・11日は出勤の日
                 if (n > 0) text.substring(gs[n - 1].last().to, g.first().from).let { s -> shiftsSaid(s).let { if (it.isNotEmpty()) now = it else if (WORK_TOPIC.containsMatchIn(s) || WORK_BARE.matches(s)) now = emptySet() } }
@@ -955,19 +965,22 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
             }
         }
         // 「夜勤は9日山本さん、10日佐藤さん」: 「は」で先に言ったシフトは、同じ文の後ろの日（後ろが人の名前だけ）にも掛かる
-        var over: Set<Int>? = null
+        var over: Set<Int>? = null; var topic: DayUnit? = null
         for (n in units.indices) units[n].let { (g, u) ->
             if (n > 0 && text.substring(units[n - 1].second.from, u.from).any { it in ends }) over = null
             // 「休みは9日、出勤は10日です」の 10 日は、前に言ったシフトの続きではない
             if (u.work || (u.shifts.isEmpty() && WORK_TOPIC.containsMatchIn(nameless(if (n > 0) units[n - 1].first.last().to else 0, u.from)))) { over = null; units[n] = g to u.copy(work = true) }
-            else if (u.shifts.isNotEmpty()) over = u.shifts.takeIf { lead(g.first().from)?.third == true }
-            else over?.let { if (!u.pool && ITEM.matches(u.rest.trimStart(*MARKED))) units[n] = g to u.copy(shifts = it) }
+            else if (u.shifts.isNotEmpty()) { topic = u.takeIf { wish && shiftWords.any { w -> u.rest.startsWith("の${w}は") } }; over = u.shifts.takeIf { topic != null || lead(g.first().from)?.third == true } }
+            else over?.let { if (!u.pool && ITEM.matches(u.rest.trimStart(*MARKED)) && topic?.days?.containsAll(u.days) != true) units[n] = g to u.copy(shifts = it) }
         }
         for (n in 1 until units.size) {
             val (g, u) = units[n]; val v = units[n - 1].second
             if (u.also && u.shifts.isEmpty() && v.shifts.size == 1 && u.owner == v.owner && ALSO_TAIL.matches(text.substring(g.last().to).takeWhile { it !in "。!?" }))
                 units[n] = g to u.copy(shifts = v.shifts)
         }
+        // 「直美さん9日。山本さん11日。以上、休み希望です」: 最後の文で言ったシフトは、日だけを並べた話みんなのシフト
+        if (wish) text.trimEnd('。').let { t -> t.substring(t.lastIndexOf('。') + 1) }.takeIf { IN_SUM.containsMatchIn(it) }?.let(::shiftsSaid)?.takeIf { it.size == 1 }?.let { ks ->
+            if (units.all { (_, u) -> u.shifts.isEmpty() && !u.work && !u.pool && ITEM.matches(u.rest) }) units.replaceAll { (g, u) -> g to u.copy(shifts = ks) } }
         // 「土曜は山本さん、木曜は佐藤さんがお休みです」: 後ろが人の名前だけの並びは、次の並びのシフトを受ける
         for (n in units.size - 2 downTo 0) {
             val (g, u) = units[n]; val (next, v) = units[n + 1]
@@ -1000,7 +1013,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
             if (p > a && (p in breaks || text[p - 1] in "、,・/")) break
             p = m.second + (HONORIFIC.find(text.substring(m.second, b))?.value?.length ?: 0)
         }
-        return out.toString()
+        return out.toString().replace("()", "")
     }
 
     /** 開いた並びの中の日を、もう一度日付として言ったか（「水曜は休み希望だけど、今月は10日だけ」の 10）。 */
@@ -1008,8 +1021,14 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
 
     /** 職員 [i] の話のまとまりか。 */
     private fun mine(u: DayUnit, i: Int) = u.owner == null || i in u.owner
-    /** [u] の中の [d] 日を、[u] の外でも日付として打ったまとまり（その人の話のもの。[u] でも日付として打った日なら空）。 */
-    private fun typedElsewhere(u: DayUnit, i: Int, d: Int): List<DayUnit> = if (d in u.typed) emptyList() else dayUnits.filter { it !== u && d in it.typed && mine(it, i) }
+    /** [o] が、開いた並び [u] の中に収まる狭いほうの並びか（「平日は日勤、ただし水曜は除く」の水曜）。 */
+    private fun inside(o: DayUnit, u: DayUnit) = !o.pool && o.days.toSet().size < u.days.toSet().size && u.days.containsAll(o.days)
+    /** [u] の後ろの [o] が、同じ日のシフトを言い直した話か（「9日、10日、11日休み。10日は夜勤で」。「無理なら10日は日勤で」は違う）。 */
+    private fun revised(u: DayUnit, o: DayUnit) = o.from > u.from && u.days.size > o.days.size && u.shifts.isNotEmpty() && o.shifts.isNotEmpty() && o.shifts.none { it in u.shifts } &&
+        !FELL_BACK.containsMatchIn(text.substring(0, o.from)) && stoutly(segs.indexOfFirst { o.from in it.from until it.to })
+    /** [u] の中の [d] 日を、[u] の外でも言ったまとまり（その人の話のもの）: 日付として打ったもの（[u] でも打った日なら、後ろでシフトを言い直したものだけ）と、[u] の中に収まる曜日・週。 */
+    private fun typedElsewhere(u: DayUnit, i: Int, d: Int): List<DayUnit> =
+        dayUnits.filter { it !== u && mine(it, i) && if (d in u.typed) d in it.typed && revised(u, it) else d in it.typed || (d in it.opened && inside(it, u)) }
 
     /** 職員 [i] の [d] 日・シフト [k] の行を、並び [u] のほかの日へ補う種にしてよいか: [u] の話が言うシフトの行だけ。別の所で同じシフトを言い切った日の行は種にしない（「24日は休み。水曜は研修があるためです」。「24日も水曜も休み」の「も」は種）。
      * シフトを言わずに用事だけを言った並び（「水曜は会議、金曜は休み」の水曜）も、そのシフトを別の日の話が言っていれば種にしない。 */
@@ -1028,7 +1047,9 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
     /** 並び [u] の [d] 日へ、職員 [i] のシフト [k]（null＝問いの答え）を補うか。別の所で日付として打った日（「水曜は休み、17日だけ夜勤」の 17日）は、その日の話しだい（[retold]）。 */
     fun reach(u: DayUnit, i: Int, d: Int, k: Int?): Reach {
         if (titled(u, i) || (k != null && restful(k) && comes(i, d))) return Reach.NO
-        if (dealt(u)) return (k?.let { stepped(u, it) } ?: return if (allotted(u, i)) Reach.NO else Reach.ASK).let { if (d in it) Reach.FILL else Reach.NO }
+        if (dealt(u)) return (k?.let { stepped(u, it) } ?: inOrder(u)?.let { it[i].orEmpty() } ?: return if (allotted(u, i)) Reach.NO else Reach.ASK).let { if (d in it) Reach.FILL else Reach.NO }
+        // 「8日から9日にかけての夜勤」: 終わりの日は、夜勤の明ける日かもしれない
+        if (k != null && d == u.days.last() && ACROSS.containsMatchIn(u.rest) && "夜" in wordsOf(k).joinToString("")) return Reach.ASK
         val own = typedElsewhere(u, i, d)
         val kept = when {
             own.isEmpty() || own.any { it.also || (k != null && k in it.shifts) } -> Reach.FILL
@@ -1036,13 +1057,18 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
             else -> own.maxOf { if (STRESS_HEAD.containsMatchIn(text.substring(0, it.from))) Reach.FILL else retold(it.rest, k) }
         }
         if (u.shifts.isNotEmpty()) telling(i, d).let { us -> if (us.isNotEmpty() && (torn(i, d) != null || (u !in us && (k == null || us.none { k in it.shifts })))) return Reach.NO }
-        return maxOf(kept, taken(u, i, d, k), if (d in numbered) Reach.ASK else Reach.FILL)
+        return maxOf(kept, taken(u, i, d, k), if (d in numbered || d in counted) Reach.ASK else Reach.FILL)
     }
     /** 箇条書きの番号とも読める日（「1、9日は休み 2、10日は夜勤」の 1 と 2）: シフトまで言い切った話ごとに、日の並びの頭で 1 から順に出てくる数。 */
     private val numbered: Set<Int> by lazy {
         val heads = nums.filter { n -> n.kinds and DAY != 0 && n.month == null && (n.pos == 0 || n.pos in breaks || text[n.pos - 1] in STOPS) && NUMBER_HEAD.containsMatchIn(text.substring(n.pos)) }
         val run = heads.withIndex().takeWhile { (at, n) -> n.value == at + 1 && (at == 0 || shiftsSaid(text.substring(heads[at - 1].pos, n.pos)).isNotEmpty()) }.map { it.value }
         if (run.size < 2) emptySet() else daysOnly { it in run }
+    }
+    /** 日数とも読める日（「希望休は3日、9日と10日と17日です」の 3、「残り有給5日、9日と10日に休み」の 5）: 並びの頭で、シフトの後ろにあって後ろに並べた日の数と同じか、残りの日数の後ろの数。 */
+    private val counted: Set<Int> by lazy {
+        val on = dayUnits.filter { u -> u.days.size > 1 && u.days[0] > 1 && u.days[0] in u.typed && text.startsWith("${u.days[0]}日、", u.from) && text.substring(0, u.from).let { b -> LEAVE_STOCK.containsMatchIn(b) || (u.days[0] == u.days.size - 1 && b.trimEnd('は', 'が', 'も', 'を', ':').let { t -> shiftWords.any { w -> t.endsWith(w) } || t.endsWith("希望") }) } }.map { it.from }
+        if (on.isEmpty()) emptySet() else daysOnly { it.pos in on }
     }
     fun fillable(u: DayUnit, i: Int, d: Int, k: Int?): Boolean = reach(u, i, d, k) == Reach.FILL
 
@@ -1059,7 +1085,9 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
     /** 開いた並び [u] の [d] 日を、[i] ではない人の日として言い直しているか（「水曜の夜勤は山本さん、10日だけ佐藤さん」）。「も」「と一緒」で足した人、別のシフトの話、休みの話は、[i] の日を動かさない。 */
     private fun taken(u: DayUnit, i: Int, d: Int, k: Int?): Reach {
         if (u.owner == null || d in u.typed) return Reach.FILL
-        val them = dayUnits.filter { o -> o !== u && d in o.typed && !o.also && o.owner?.let { it.isNotEmpty() && i !in it } == true && (o.shifts.isEmpty() && (k == null || TAKES_OVER.containsMatchIn(o.rest)) || (k != null && k in o.shifts)) &&
+        // 曜日で言い直した形は、名前を後ろに言ったときだけ（「平日の日勤は直美さん、水曜は山本さん」。「直美さんは平日日勤、山本さんは水曜日勤」は別々の話）
+        fun handed(o: DayUnit) = d in o.typed || (d in o.opened && inside(o, u) && segs.firstOrNull { o.from in it.from until it.to }?.let { s -> found.none { it.first in s.from until o.from } } == true)
+        val them = dayUnits.filter { o -> o !== u && handed(o) && !o.also && o.owner?.let { it.isNotEmpty() && i !in it } == true && (o.shifts.isEmpty() && (k == null || TAKES_OVER.containsMatchIn(o.rest)) || (k != null && k in o.shifts)) &&
             segs.first { o.from in it.from until it.to }.let { s -> found.none { it.first in s.from until s.to && WITH_THEM.containsMatchIn(afterName(it.second)) } } }
         fun however(o: DayUnit) = HOWEVER.containsMatchIn(text.substring(0, o.from))
         val rest = k != null && restful(k)
@@ -1081,6 +1109,13 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
     private fun dealt(u: DayUnit): Boolean = u.days.size > 1 && !u.pool && orDays.none { p -> u.days.any { it in p.days } } && sameTalk(segs.indexOfFirst { u.from in it.from until it.to }).let { t -> (if (peopleOf(u) in lists) DEALT else EVERY_OTHER).containsMatchIn(t) || (u.typed.isEmpty() && HALVES.containsMatchIn(bySentence.getValue(segs.first { u.from in it.from until it.to }.sentence))) }
     /** 分けた並び [u] の中の、職員 [i] ひとりの日を、文がほかの所で言ったか（「9日と11日に休みを分けて、山本さんが9日」）。 */
     private fun allotted(u: DayUnit, i: Int) = dayUnits.any { it !== u && it.owner == setOf(i) && it.typed.any { d -> d in u.days } }
+    /** 「直美さん、山本さんの順に9日、10日」: 並べた人の数と日の数が同じなら、その順の日（職員 → 日）。決まらなければ null。 */
+    private fun inOrder(u: DayUnit): Map<Int, Set<Int>>? {
+        val n = segs.indexOfFirst { u.from in it.from until it.to }
+        if (!IN_ORDER.containsMatchIn(sameTalk(n))) return null
+        val names = namesIn(text, skip).filter { m -> segs.any { it.sentence == segs[n].sentence && m.first in it.from until it.to } }.map { it.third.singleOrNull() ?: return null }
+        return if (names.size != u.days.size) null else names.zip(u.days).groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
     /** 「1日おきに夜勤」「夜勤と休みを交互に」で、シフト [k] に当たる日（続く日の始まりから、決まった間ごと）。その言い方でなければ null。 */
     private fun stepped(u: DayUnit, k: Int): Set<Int>? {
         if (peopleOf(u) in lists || u.days.zipWithNext().any { (a, b) -> b != a + 1 }) return null
@@ -1094,7 +1129,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
     /** 職員 [i] の [d] 日のシフトを言う話: 打った日付の話、無ければ中に収まる狭いほうの並び（「平日は日勤、15日から18日は夜勤」の 16日は夜勤）。互いに収まらない並び（「水曜は休み、9日から15日は夜勤」）はどちらも＝[torn]。 */
     private fun telling(i: Int, d: Int): List<DayUnit> {
         val us = dayUnits.filter { d in it.days && it.shifts.isNotEmpty() && !it.pool && mine(it, i) && !titled(it, i) }
-        return us.filter { d in it.typed }.ifEmpty { us.filter { u -> us.none { o -> o.days.toSet().size < u.days.toSet().size && u.days.containsAll(o.days) } } }
+        return us.filter { d in it.typed }.let { ts -> ts.filter { u -> ts.none { d in it.typed && revised(u, it) } } }.ifEmpty { us.filter { u -> us.none { o -> o.days.toSet().size < u.days.toSet().size && u.days.containsAll(o.days) } } }
     }
     /** 文が職員 [i] の [d] 日に言うシフトが 1 つに決まれば、そのシフト。 */
     fun toldShift(i: Int, d: Int): Int? = telling(i, d).map { it.shifts }.distinct().singleOrNull()?.singleOrNull()
@@ -1105,7 +1140,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
     fun excepted(i: Int, d: Int): Set<Int> = segs.indices.filter { n -> surely(segs[n].own, i) && shiftsIn(segs[n]).size == 1 && daysIn(segs[n]).isEmpty() && stoutly(n) &&
         d in (n - 1 downTo 0).firstOrNull { daysIn(segs[it]).isNotEmpty() }?.let { daysIn(segs[it]) }.orEmpty() }.flatMap { shiftsIn(segs[it]) }.toSet()
     /** 職員 [i] の [d] 日は出ると、シフトを言わずに言った話があるか（「水曜は休み、ただし9日は出勤」「27日は全員休み、山本さんは出ます」）。 */
-    fun comes(i: Int, d: Int): Boolean = dayUnits.any { u -> d in u.typed && !u.pool && (u.work || (if (u.shifts.isEmpty()) AT_WORK else NO_REST).containsMatchIn(u.rest)) && u.shifts.all(::restful) && (segs.firstOrNull { u.from in it.from until it.to }?.own?.let { surely(it, i) } ?: mine(u, i)) } ||
+    fun comes(i: Int, d: Int): Boolean = dayUnits.any { u -> (d in u.typed || (d in u.opened && dayUnits.any { d in it.days && inside(u, it) })) && !u.pool && (u.work || (if (u.shifts.isEmpty()) AT_WORK else NO_REST).let { it.containsMatchIn(u.rest) || (u.shifts.isEmpty() && it.containsMatchIn(WHY_AT_WORK.replace(u.rest, ""))) }) && u.shifts.all(::restful) && (segs.firstOrNull { u.from in it.from until it.to }?.own?.let { surely(it, i) } ?: mine(u, i)) } ||
         segs.indices.any { n -> surely(segs[n].own, i) && shiftsIn(segs[n]).isEmpty() && found.any { it.first in segs[n].from until segs[n].to && AT_WORK.containsMatchIn(afterName(it.second)) } && !restsAfter(n) &&
             d in daysIn(segs[n]).ifEmpty { ((n - 1 downTo 0) + (n + 1 until segs.size).takeWhile { segs[it].sentence == segs[n].sentence }).firstOrNull { daysIn(segs[it]).isNotEmpty() }?.let { daysIn(segs[it]) }.orEmpty() } }
     /** 区切り [n] の後ろで、同じ人の話のまま、日を替えずに休みを言うか（「山本さんは仕事ですが、休みをいただきたいそうです」）。 */
@@ -1118,8 +1153,10 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
     private fun onlyMe(n: Int) = found.any { it.first in segs[n].from until segs[n].to && ONLY.containsMatchIn(afterName(it.second)) }
     /** 職員 [i] の [d] 日にシフト [k] を書いた行が文の話と合わないとき、文がその日に言ったシフト（合う・決まらないなら null）。開いた並びの日は並びの話のシフトと違うとき、打った日付は [k] を別の日の話が言っているときだけ、合わないとみる。 */
     fun otherShift(i: Int, d: Int, k: Int): Set<Int>? {
+        /** 名前の区切り [n] と、それに続く名前の無い区切りが言うシフト（「9日(水)」の下の「直美 休み」）。 */
+        fun toldBy(n: Int) = shiftsIn(segs[n]).ifEmpty { if ((n - 1 downTo 0).takeWhile { segs[it].own == null && segs[it].sentence == segs[n].sentence }.any { shiftsIn(segs[it]).isNotEmpty() }) emptySet() else (n + 1 until segs.size).takeWhile { segs[it].own == null && segs[it].sentence == segs[n].sentence && daysIn(segs[it]).isEmpty() }.firstNotNullOfOrNull { m -> shiftsIn(segs[m]).takeIf { it.isNotEmpty() } }.orEmpty() }
         // 「31日は全員休み、山本さんだけ夜勤」: 手前で言った日を受けて、その人のシフトを言った話が先
-        val named = segs.indices.filter { n -> surely(segs[n].own, i) && shiftsIn(segs[n]).size == 1 && daysIn(segs[n]).isEmpty() && d in (n - 1 downTo 0).takeWhile { segs[it].sentence == segs[n].sentence || onlyMe(n) }.firstOrNull { daysIn(segs[it]).isNotEmpty() }?.let { daysIn(segs[it]) }.orEmpty() }.flatMap { shiftsIn(segs[it]) }.toSet() + excepted(i, d)
+        val named = segs.indices.filter { n -> surely(segs[n].own, i) && toldBy(n).size == 1 && daysIn(segs[n]).isEmpty() && d in (n - 1 downTo 0).takeWhile { segs[it].sentence == segs[n].sentence || onlyMe(n) }.firstOrNull { daysIn(segs[it]).isNotEmpty() }?.let { daysIn(segs[it]) }.orEmpty() }.flatMap { toldBy(it) }.toSet() + excepted(i, d)
         if (named.isNotEmpty() && k !in named && orStaff.none { i in it.third.who } && segs.none { s -> surely(s.own, i) && d in daysIn(s) && found.none { it.first in s.from until s.to && afterName(it.second).startsWith("以外") } }) return named
         val us = dayUnits.filter { d in it.days && mine(it, i) }
         if (us.isEmpty() || us.any { it.shifts.isEmpty() }) return null
@@ -1128,7 +1165,9 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         if (k in told) return null
         if (near.any { k in it.was }) return told
         val typed = near.any { d in it.typed }
-        if (typed && ((manyPeople && near.none { surely(it.owner, i) }) || dayUnits.none { u -> u !in near && k in u.shifts && mine(u, i) })) return null
+        // 「夜勤は月4回まで、9日と16日は休み」の夜勤のように、日を言わずに出てくるシフトの行は、その日のシフトを言い切っていれば合わない
+        fun outright(u: DayUnit) = u.shifts.size == 1 && (ITEM.matches(u.rest) || shiftWords.maxOfOrNull { w -> u.rest.lastIndexOf(w).let { if (it < 0) -1 else it + w.length } }?.takeIf { it > 0 }?.let { SAID_OUT.matches(u.rest.substring(it)) } == true)
+        if (typed && ((manyPeople && near.none { surely(it.owner, i) }) || (dayUnits.none { u -> u !in near && k in u.shifts && mine(u, i) } && !near.all(::outright)))) return null
         if (!typed && us.none { it.days.size >= 2 }) return null
         return told
     }
@@ -1200,7 +1239,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         val c = segs.filter { s -> surely(s.own, i) && shiftsIn(s).isEmpty() && daysIn(s).isEmpty() && found.any { it.first in s.from until s.to && ME_TOO.containsMatchIn(afterName(it.second)) } }
             .mapNotNull { s -> dayUnits.filter { it.from < s.from }.maxByOrNull { it.from }?.takeIf { it.shifts.size == 1 && !it.pool } }.flatMap { u -> u.days.map { it to u.shifts.first() } } +
             dayUnits.filter { it.shifts.isEmpty() && !it.also && !it.pool && surely(it.owner, i) && ITEM.matches(it.rest) }.mapNotNull { u ->
-                dayUnits.filter { it.from > u.from }.minByOrNull { it.from }?.takeIf { plainly(it) && it.owner != u.owner && it.days.none { d -> d in u.days } && text.substring(u.from, it.from).none { c -> c in "。!?" } }?.let { v -> u.days.map { it to v.shifts.first() } } }.flatten()
+                dayUnits.filter { it.from > u.from }.sortedBy { it.from }.let { us -> us.firstOrNull { !(it.shifts.isEmpty() && !it.pool && !it.also && ITEM.matches(it.rest)) } }?.takeIf { plainly(it) && it.owner != u.owner && it.days.none { d -> d in u.days } && text.substring(u.from, it.from).none { c -> c in "。!?" } }?.let { v -> u.days.map { it to v.shifts.first() } } }.flatten()
         // 題に並べた人たちの日のうち、後ろで別の 1 人の日と言った日（「直美さんと山本さんの休み：24日が直美さん、25日が山本さん」の 24 日は山本の話ではない）
         val others = lists.filter { i in it }.flatMap { splitDays(it, but = i) }.toSet()
         fun titleOnly(d: Int) = segs.indices.any { n -> segs[n].owner in lists && i in segs[n].owner!! && d in daysIn(segs[n]) && brokenDown(n) }
@@ -1330,7 +1369,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
      *  後ろに足した、シフトを言わない範囲・週（「土日は休み、ただし第2週は除く」）。
      */
     fun limited(i: Int, dom: Int, k: Int): Limit? {
-        dayUnits.firstOrNull { u -> dom in u.days && mine(u, i) && (u.shifts.isEmpty() || k in u.shifts) && dealt(u) && stepped(u, k) == null && !allotted(u, i) }?.let { return Limit(it.days, dealt = true) }
+        dayUnits.firstOrNull { u -> dom in u.days && mine(u, i) && (u.shifts.isEmpty() || k in u.shifts) && dealt(u) && stepped(u, k) == null && !allotted(u, i) && inOrder(u)?.get(i)?.contains(dom) != true }?.let { return Limit(it.days, dealt = true) }
         val mine = segs.filter { !manyPeople || it.owner?.contains(i) == true }
         fun seg(p: Int) = mine.firstOrNull { p in it.from until it.to }
         fun values(o: Triple<Int, Int, Char>) = nums.filter { it.pos in o.first until o.second }.map { it.value }
@@ -1779,7 +1818,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         val THEIR_SHIFT = Regex("^(?:は|も|が)([^、。]*?)(?:なので|のため|だから|ですから)(.*)")
         val PLACE = Regex("^(?:総合|中央|記念)?(?:病院|医院|クリニック|診療所|内科|外科|眼科|歯科|整形|皮膚科|耳鼻科|小児科|産婦人科|薬局|大学|高校|駅|市|県|町|空港|港|ホテル|温泉|旅行|出張|観光|方面|行き)" +
             "|^(?:に|へ|まで)(?:行(?!って(?:もら|いただ|頂|くだ|下さ))|帰|旅行|出張|遊び|住|引っ?越|向か|滞在|泊|観光)|^で(?:法事|葬|結婚式|試験|学会|検査|受診|手術)")
-        val OWN_NOUN = Regex("^(?:[\\d一二三四五六七八九十]|日|数|希望|分(?![のもを])|シフト|予定|勤務|件|うち|中[かでの]|誰|だれ|どちら|どっち|いずれ|どれ|両|全員|みんな|皆|ひとり)")
+        val OWN_NOUN = Regex("^(?:[\\d一二三四五六七八九十]|日|数|希望|分(?![のもを])|シフト|予定|勤務|件|うち|中[かでの]|誰|だれ|どちら|どっち|いずれ|どれ|両|全員|みんな|皆|ひとり|順(?:番|[でにはと、]|$))")
         val LISTED_FIRMLY = Regex("(?:さん|様|さま|君|くん|ちゃん|氏|先生|看護師|主任|師長)(?:と|や|及び|および|&|・|/|も)|[・/&]")
         val BARE_LEAD = Regex("(?:[はがにのもをへ、,:。()「『【\\[ ]|の?(?:[0-9二三四五]人|両名|両方|皆|みんな)(?:とも)?|とも|それぞれ|どちら|ともに|共に|一緒|いっしょ|(?:今|来)(?:月|週)|(?:次|今度)の|毎週|毎月|(?:お|ご)?希望|→|⇒|➡)*")
         val STRONG_GAP = Regex("(さん|様|さま|君|くん|ちゃん|氏|先生|看護師|主任|師長)?(と|や|及び|および|&)")
@@ -1803,7 +1842,9 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         val RULED = Regex("(^|[\\n。])[ \\t　]*[=~_*ー─━―—－＝～〜＊\\-]{2,}[ \\t　]*([^\\n。=~_*─━―—－＝～〜＊\\-]{1,16}?)[ \\t　]*[=~_*ー─━―—－＝～〜＊\\-]{2,}[ \\t　]*(?=$|[\\n。])")
         val RULED_ONCE = Regex("(^|[\\n。])[ \\t　]*([=~_*ー─━―—－＝～〜＊\\-])[ \\t　]*((?!\\d)[^\\n。=~_*─━―—－＝～〜＊\\-]{1,16}?)[ \\t　]*\\2[ \\t　]*(?=$|[\\n。])")
         val WORK_HEAD = Regex("^(?:出勤|出社)(?=(?:希望)?(?:者|の?方|の?人|の?日|一覧|リスト)?(?:[:→⇒➡。】\\]〕》)」』〉>]|は))")
-        val HEAD_TAIL = Regex("^(?:の?ご?希望|の?お願い|の?予定)?(?:者|の?方|の?人|の?日|一覧|リスト)?")
+        val HEAD_TAIL = Regex("^(?:の?ご?希望|の?お願い|の?予定|し?たい(?=日|人|方))?(?:者|の?方|の?人|の?日|一覧|リスト)?")
+        val OFF_HEAD = Regex("^(?:休暇|休む(?=日|人|方)|オフ|off)(?=(?:の?ご?希望)?(?:者|の?方|の?人|の?日|一覧|リスト)?(?:[:=→⇒➡。】\\]〕》)」』〉>]|$))")
+        val HEAD_LEAD = Regex("(?:(?:(?:\\d{1,2}|今|来)月分?の?)?ご?希望の?|(?:\\d{1,2}|今|来)月分?の?)$")
         val SUBJECT_NOUN = Regex("^[のにを]?(希望|分の|予定|シフト|勤務|[\\d一二三四五六七八九十]+(?:日?(?:と|、|,|・|や|から|〜|~|-)[\\d一二三四五六七八九十]+)*(日|/|月))")
         // 日で言い終えた文の終わり（「11日、18日です」「…でお願いします」）と、日と日の間が人の名前だけの形（「は山本さん、」）の、名前の手前・後ろ
         val TOLD_END = Regex("[)\\]]*(?:希望)?(?:です|でした)?(?:で|を)?(?:お願い.*|よろしく.*|希望.*)?")
@@ -1869,6 +1910,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         val RANGE_LINK = setOf("から", "〜", "~")
         val EITHER_LINK = setOf("か", "または", "もしくは")
         val LIST_AHEAD = Regex("^日?(と|、|,|・|や|か|または|もしくは|から|〜|~)[\\d一二三四五六七八九十]")
+        val DATES_AHEAD = Regex("^日(?:と|・|や)\\d{1,2}日")
         val OF_TAIL = Regex("^(まで)?の(うち|中|なか)")
         val OF_RANGE = Regex("^(まで)?の(うち|中|なか|間|あいだ|内)")
         val OF_HEAD = Regex("(?:[\\d一二三四五六七八九十]{1,3}[月/])?[\\d一二三四五六七八九十]{1,3}日?(?:\\([月火水木金土日]\\))?(まで)?(の(うち|中|なか|間)(の|で|に|は|から)?、?(どちらか|どっちか|いずれか|どれか|どこか)?|(の|、)?(どちらか|どっちか|いずれか|どれか|どこか))(の|で|に|、)?")
@@ -1911,9 +1953,12 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         val ASKED = Regex("(?:たい)?(?:です)?(?:を?お願いします|ください|で|だ)?[、,。]?$")
         val OR_END = Regex("(?:$OR|でも[、,]?|$FALLBACK)$")
         val OR_LINK = Regex("$OR|$FALLBACK")
+        val FEW_DAYS = Regex("^[1-6][、,・][2-7](?!\\d|日)")   // 「2、3休みたい」は 2〜3 日間とも読める
+        val LISTED_LINK = Regex("(?:\\([^()\\d]{1,12}\\))?(?:と|、|,|・|や|、?翌|\\.(?=$))")
+        val IN_SUM = Regex("^(?:以上|いずれも|すべて|全て|全部|どれも|どちらも|全員|みんな|みな)")
         val MONTH_LINK = Regex("(?:(?:\\([月火水木金土日]\\))?(?:と|、|,|・|や)|\\([月火水木金土日]\\))\\d{1,2}[月/]")
         /** 「20日も」で言い終えた形（前の並びのシフトを受ける）。 */
-        val ALSO_TAIL = Regex("^も、?(?:できれば|可能なら)?(?:同じ(?:く|です)?|同様(?:に|です)?|です)?(?:で)?(?:お願い.*|希望.*)?$")
+        val ALSO_TAIL = Regex("^も、?(?:できれば|可能なら)?(?:追加(?:で|して(?:ください|下さい|ほしい.*)?)?|足して(?:ください|下さい)?|加えて(?:ください|下さい)?)?(?:同じ(?:く|です)?|同様(?:に|です)?|です)?(?:で)?(?:お願い.*|希望.*)?$")
         val LISTED = setOf("、", ",")
         val ALSO = setOf("と", "と、", "や", "や、", "・")
         // シフトを言った区切りの後ろに、「または」で足した区切り（「9日は夜勤、または日勤」）
@@ -1997,6 +2042,15 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
             "(?:出勤|出社|勤務|仕事)日?(?:(?:予定|希望|扱い)?(?:$|[、。,!?)）\\]】]|です|でした|だ|で(?:$|[、。,!?)）\\]】])|でお?願い|な(?:ので|んで)|のため)|[でにをはもが]?(?:いい|良い|よい|ok|可(?!能性)|大丈夫|平気|結構|構|かま|(?:でき|出来)(?=ます|る|て)|お?願い|します|する|して|した|しま|なり|なって|なる|あり(?=ます)|ある(?=ので|ため|から|$|[、。])))" +
             "|働(?:き(?=ます|たい)|く|け(?=ます|る)|いて)|出(?:ます|る|られ|れ(?=ます|る)|て(?!い))|入って(?=もら|いただ|頂|くれ))" +
             "(?![^、。,!?]*?(?:(?<!構わ|かまわ)ない|(?<!構い|かまい)ません|無理|難し|不可|だめ|ダメ|駄目|困|なし|無し|せず|免除|たら|なら|場合|とき|時|前|後|明け|終わ|帰|まで|か(?:$|[、。,!?])|の(?:次|翌|人|方|予定が決)))")
+        /** 出勤の手前に挟んだわけ（「9日は会議があるので出勤します」の「は会議があるので」）。 */
+        val WHY_AT_WORK = Regex("^[^。!?\\d]{1,30}(?:ので|ため|から|で(?=出勤|出社))[、,]?(?=出|働|勤務|仕事|入って)")
+        val ACROSS = Regex("^にかけて")
+        val FELL_BACK = Regex("$FALLBACK$")
+        val LINED_UP = Regex("[^。、,\\d→⇒➡]{1,10}(?:[→⇒➡][^。、,\\d→⇒➡]{1,10}?)+の順")
+        val IN_ALL = Regex("(?:全部で|合計で?|合わせて|あわせて|トータルで?)$")
+        val DATES_AFTER = Regex("^日[、。:](?:\\d{1,2}日?(?:\\([月火水木金土日]\\))?[と、・や]?)+")
+        val LEAVE_STOCK = Regex("(?:残り|のこり|残っ(?:た|てる|ている)|余っ(?:た|てる|ている))の?(?:有給|有休|年休|代休|振休|公休|休み|休暇)(?:が|は|も)?$|(?:有給|有休|年休|代休|振休|公休|休み|休暇)の?(?:残り|のこり)(?:が|は|も)?$")
+        val IN_ORDER = Regex("の順(?:[でにはと、]|$)|は順に|順に\\d|順番[にで]")
         /** 日のすぐ後ろの、休みを要らないと言い切る言い方（「9日は休まなくていいです」「9日は休みはいりません」）。「休まないといけません」「休みませんか」は違う。 */
         val NO_REST = Regex("^[はもがをに、,(（]*(?:だけ|のみ)?[はもがに、,]*お?休(?:まなくて(?:も)?(?:いい|良い|よい|大丈夫|結構|構|かま|ok)|みません(?!か|と|で)|まない(?=$|[、。,.!)]|です|予定)|まず(?=に?(?:出|働|仕事|$|[、。]))|み(?:は|も|を)?(?:いりません|要りません|いらな|要らな|不要|必要(?:な|あ)|なし(?:で|$|[、。])|(?:で|じゃ|では)なくて(?:も)?(?:いい|良い|よい|大丈夫|結構|構|かま|ok)))")
         val CANT_COME = Regex("(?:出勤|出社|勤務|仕事|出られ|出れ|働け|入れ|来られ|来れ|行け)[はがにも]*(?:でき|出来|来られ|来れ|行け)?(?:ない|ません|無理)")
@@ -2019,7 +2073,7 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         val HOWEVER = Regex("(?:ただし|但し|しかし|(?:です|ます|だ|た)(?:が|けど|けれども?))[、,]?$|(?:^|[。、])(?:ただ|でも)[、,]?$")
         val WITH_THEM = Regex("^(?:も|と(?:一緒|いっしょ|同じ|ともに|共に|ペア|で)?)")
         // 日を分ける言い方: 並べた人たち・1 人（[EVERY_N]＝「N日おき」）
-        val DEALT = Regex("交代で|交替で|交互|順番|それぞれ|[\\d一二三四五六七八九][日人回]ずつ|半分|半々|分けて|分担|手分け")
+        val DEALT = Regex("交代で|交替で|交互|順番|の順[でにはと、]|の順$|は順に|順に\\d|順繰り|それぞれ|[\\d一二三四五六七八九][日人回]ずつ|半分|半々|分けて|分担|手分け")
         val ASKED_HEAD = Regex("(?:の?希望(?:日|なの)?|[にを]?お?願い(?:したい|する)の?日?)$")
         val HALVES = Regex("前半|後半")
         val EVERY_OTHER = Regex("隔日|隔週|交互|[1-6一二三四五六]日(?:おき|置き)")
