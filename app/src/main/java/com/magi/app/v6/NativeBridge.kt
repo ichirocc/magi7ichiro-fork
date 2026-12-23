@@ -14,7 +14,7 @@ package com.magi.app.v6
  */
 object NativeBridge {
     /** Kotlin 側が期待する ABI バージョン。C++ 側と不一致ならネイティブ経路を使わない。 */
-    const val ABI_VERSION = 15
+    const val ABI_VERSION = 16
 
     /** .so がロードでき、ABI が一致するときだけ true（初回参照時に一度だけ判定）。 */
     val available: Boolean by lazy {
@@ -79,7 +79,7 @@ object NativeBridge {
     // ---- [Stage10/第3期] Polish チャンク（hf80PostPolish の C++ 版） ----
     /** Polish チャンク状態を生成（problemHandle＋初期盤面）。0=失敗。 */
     @JvmStatic
-    external fun nativePolishCreate(problemHandle: Long, cur: IntArray, seed: Long): Long
+    external fun nativePolishCreate(problemHandle: Long, cur: IntArray, seed: Long, keepPins: Boolean): Long
     @JvmStatic
     external fun nativePolishDestroy(handle: Long)
     /** 1チャンク実行。戻り値 [status, curScore, bestScore, bestImproved, iters]。status!=0 で退化。 */

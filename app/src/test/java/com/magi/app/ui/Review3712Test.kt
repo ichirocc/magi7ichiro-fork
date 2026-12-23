@@ -24,8 +24,9 @@ class Review3712Test {
 
     @Test fun surplusAndForbiddenRowsDropTheBreakdown() {
         assertEquals("移動先はどこも定員一杯", surplusShortReason("移動先はどこも定員一杯。内訳: Aの3人のうち 動かせる0人・玉突き必要3人・本人の希望0人・禁止の並び0人"))
-        assertEquals("崩せる", forbiddenRunTag(true))
-        assertEquals("崩せない", forbiddenRunTag(false))
+        assertEquals("崩せる", forbiddenRunTag(escapable = true, certified = false))
+        assertEquals("崩せない", forbiddenRunTag(escapable = false, certified = true))
+        assertEquals("試した手では崩せない", forbiddenRunTag(escapable = false, certified = false))
         assertEquals("10/9 Dﾃ · 10/10 Aｱ", forbiddenRunCellsLine(listOf("10/9" to "Dﾃ", "10/10" to "Aｱ")))
         assertEquals("福澤俊陽 · 10/1", wishRowHead("福澤俊陽", "10/1"))
     }
@@ -34,7 +35,7 @@ class Review3712Test {
     @Test fun rowBuildersNeverCarryTheBoilerplate() {
         val rows = listOf(
             shortageRowLine("10/10(土)", "Cｵ", 1), shortageRowTag(true, false), shortageRowTag(false, true), shortageRowTag(false, false),
-            shortageRowNote(false, false).orEmpty(), shortageCardLine(2, true), forbiddenRunTag(true), forbiddenRunTag(false),
+            shortageRowNote(false, false).orEmpty(), shortageCardLine(2, true), forbiddenRunTag(true, false), forbiddenRunTag(false, true), forbiddenRunTag(false, false),
             forbiddenRunCellsLine(listOf("10/9" to "Dﾃ")), wishRowHead("福澤", "10/1"),
             surplusShortReason("理由。内訳: Aの1人のうち 動かせる1人"),
         )

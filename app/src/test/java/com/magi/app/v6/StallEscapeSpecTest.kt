@@ -10,7 +10,7 @@ import org.junit.Test
  * `docs/stall_escape.md` の規則と数値をそのまま固定する（仕様 → テスト）。表の値が変わったら仕様も同じコミットで直す。
  * 既存の `V6FinalPortTest`（発火式・実効閾値）・`HypothesisEpochPolicyTest`（層 B）・`Hf63InfeasibilityTest`（HF63）・
  * `V6NativeOptimizerChoiceTest`（focus 選択）・`StallPolishInjectionTest` が持たない表の値・境界と、§5.2〜5.4 の判定の補助
- * （`WatchdogBest` の発火、`BoardKeyedFlag`）を扱う。
+ * （`WatchdogBest` の発火）を扱う。
  */
 class StallEscapeSpecTest {
 
@@ -168,20 +168,20 @@ class StallEscapeSpecTest {
     @Test fun defaultsMatchTheSpec() {
         assertEquals(0.9, PolishGate.normalStallFraction, 0.0)
         assertEquals(WishFloorMode.OFF, PolishGate.wishConflictFloorMode)
-        assertFalse("1 手探索の反証は既定で使わない（測定中）", PolishGate.c3nWallDeepCheck)
         assertEquals(2, V6FinalPort.STALL_OVERRIDE_FACTOR)
         assertEquals(5000, Hf63Infeasibility.INFEAS_STALL_ITERS)
     }
 
-    // §10 測定スイッチは背景実行への引き継ぎ（snapshot/restore）を往復する
-    @Test fun wallMeasurementSwitchesRoundTripThroughSnapshot() {
+    // §10 停滞のスイッチは背景実行への引き継ぎ（snapshot/restore）を往復する。以前の版が残した外したスイッチの値は読み飛ばす。
+    @Test fun stallSwitchRoundTripsThroughSnapshotAndRemovedKeysAreIgnored() {
         val saved = PolishGate.snapshot()
         try {
-            PolishGate.c3nWallDeepCheck = true
+            PolishGate.floorShortStall = false
             val snap = PolishGate.snapshot()
-            PolishGate.c3nWallDeepCheck = false
-            PolishGate.restore(snap)
-            assertTrue("c3nWallDeepCheck は往復する", PolishGate.c3nWallDeepCheck)
+            PolishGate.floorShortStall = true
+            PolishGate.restore(snap + mapOf("cpsatResolve" to true, "rogsController" to true, "c3nWallDeepCheck" to true))
+            assertFalse("floorShortStall は往復する", PolishGate.floorShortStall)
+            assertEquals("外したスイッチは写しに戻らない", snap, PolishGate.snapshot())
         } finally { PolishGate.restore(saved) }
     }
 
@@ -225,19 +225,6 @@ class StallEscapeSpecTest {
         assertEquals("確定済みの発火は時刻を上書きしない", duration, wd.stagnationDurationMs.get())
         assertEquals(30L, wd.stagnationIters.get())
         assertFalse("確定済みの発火は壁の記録を上書きしない", wd.stagnationWall.get())
-    }
-
-    // §5.3 診断キャッシュは盤面の内容で鍵をとり、別盤面の結果を返さない
-    @Test fun boardKeyedFlagNeverReturnsAnotherBoardsResult() {
-        val flag = V6FinalPort.BoardKeyedFlag()
-        val x = listOf(listOf(1, 2), listOf(3, 4))
-        val y = listOf(listOf(9, 9), listOf(9, 9))
-        var evals = 0
-        val eval: (List<List<Int>>) -> Boolean = { b -> evals++; b == x }
-        assertTrue(flag.get(x, eval)); assertEquals(1, evals)
-        assertTrue("内容が同じ盤面は再診断しない", flag.get(listOf(listOf(1, 2), listOf(3, 4)), eval)); assertEquals(1, evals)
-        assertFalse("別の盤面の結果は返さない", flag.get(y, eval)); assertEquals(2, evals)
-        assertTrue("戻っても、その盤面自身の結果で判定する", flag.get(x, eval)); assertEquals(3, evals)
     }
 
     @org.junit.Test fun floorShortStallCanBeTurnedOff() {

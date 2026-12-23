@@ -272,15 +272,30 @@ object V6NativeOptimizer {
     /**
      * [ソフト研磨専用] 現在の盤面をHARDガード付きで局所研磨し、SOFTのみ削減する公開エントリ。
      * 破壊/多様化フェーズは行わず、hf80PostPolish の keep-best＋退化防止により入力以上の盤面のみ返す
-     * （HARD=0 は壊さない）。最適化(再作成する)と違い、必須が一時的に増えることはない。
+     * （HARD=0 は壊さない）。最適化(再作成する)と違い、必須が一時的に増えることはない。下限＝上限の回数固定も動かさない。
+     * [relink]＝先に、作成の最後の段と同じ解き直し（[CpsatResolve.polish]、[COHORT_MAX_MS] まで）をかける: 何人もの行をまとめて組み直す
+     * 改善は、1 マス・2 マスの手の研磨では届かない。[onLine] は操作ログへ書く 1 行。
      */
     suspend fun softPolishOnly(
         state: MagiState,
         schedule: Array<IntArray>,
         seconds: Int,
         seed: Long = 0x50F11L,
+        relink: Boolean = false,
+        onLine: (String) -> Unit = {},
         shouldStop: () -> Boolean = { false },
-    ): Array<IntArray> = hf80PostPolish(state, cachedProblem(state).withManualPins(schedule), max(1, seconds), seed, shouldStop).schedule
+    ): Array<IntArray> {
+        val p = cachedProblem(state)
+        val start = p.withManualPins(schedule)
+        val t0 = nowMs(); val totalMs = max(1, seconds) * 1000L
+        val ctx = coroutineContext
+        val re = if (!relink) null else CpsatResolve.polish(state, p, start, start, UnifiedViolationChecker.check(state, start),
+            minOf(COHORT_MAX_MS, totalMs), seed) { shouldStop() || !ctx.isActive }
+        re?.let { onLine(it.line) }
+        ctx.ensureActive()
+        val leftSec = max(1L, (totalMs - (nowMs() - t0)) / 1000L).toInt()
+        return hf80PostPolish(state, re?.board ?: start, leftSec, seed, shouldStop, keepPins = true).schedule
+    }
 
 
 

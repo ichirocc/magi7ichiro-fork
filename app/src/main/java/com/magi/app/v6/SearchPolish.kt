@@ -49,6 +49,8 @@ internal object SearchPolish {
         shouldStop: () -> Boolean = { false },
         /** 呼出側が `initial` の評価を既に持つならそれ。 */
         initialReport: ViolationReport? = null,
+        /** true＝下限＝上限の回数固定を `initial` より目標から遠ざける手を採らない。 */
+        keepPins: Boolean = false,
     ): PolishResult {
         val started = nowMs()
         val rng = Random(seed)
@@ -68,7 +70,7 @@ internal object SearchPolish {
         // [Stage10/第3期] ネイティブ経路: C++ PolishChunk（同一オペ構成11-way・同一受理・keep-best）＋2層番兵。
         //   枠を消費し切れば早期 return。番兵発火時は「照合済み best」だけ引き継ぎ、下の Kotlin ループが
         //   残り時間を続行する（NativeGate は閉鎖済み＝以後の実行は全て Kotlin）。
-        val nat = runPolishChunksNative(p, best, deadline, stallMs, seed, shouldStop)
+        val nat = runPolishChunksNative(p, best, deadline, stallMs, seed, keepPins, shouldStop)
         iters += nat.iters
         nat.best?.let { best = it; bestReport = UnifiedViolationChecker.check(state, it) }
         if (nat.stalled) stalled = true
@@ -80,6 +82,8 @@ internal object SearchPolish {
         var cur = best.copy2D()
         val eval = DeltaEvaluator(p)
         eval.reset(cur)
+        val guard = if (keepPins) PinGuard(p, baseSched) else null
+        fun pinsOk(i: Int) = guard == null || guard.holds(i, eval)
         var curScore = eval.score()
         var bestScore = curScore
         val diffBuf = IntArray(p.S * p.T)
@@ -109,7 +113,7 @@ internal object SearchPolish {
                                 if (nw != oldK && !p.extBanned(i, j, nw)) {
                                     eval.apply(i, j, nw)
                                     val ns = eval.score()
-                                    if (ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
+                                    if (pinsOk(i) && ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
                                         cur[i][j] = nw; curScore = ns
                                         if (betterScore(ns, bestScore)) { best = cur.copy2D(); bestScore = ns; bestReport = UnifiedViolationChecker.check(state, cur) }
                                     } else eval.apply(i, j, oldK)
@@ -146,7 +150,7 @@ internal object SearchPolish {
                             if (k1 != k2 && p.mayPlace(i1, k2) && p.mayPlace(i2, k1) && !p.extBanned(i1, j, k2) && !p.extBanned(i2, j, k1)) {
                                 eval.apply(i1, j, k2); eval.apply(i2, j, k1)
                                 val ns = eval.score()
-                                if (ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
+                                if (pinsOk(i1) && pinsOk(i2) && ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
                                     cur[i1][j] = k2; cur[i2][j] = k1; curScore = ns
                                     if (betterScore(ns, bestScore)) { best = cur.copy2D(); bestScore = ns; bestReport = UnifiedViolationChecker.check(state, cur) }
                                 } else { eval.apply(i1, j, k1); eval.apply(i2, j, k2) }
@@ -161,7 +165,7 @@ internal object SearchPolish {
                         if (fix[2] != oldK && !p.extBanned(fix[0], fix[1], fix[2])) {
                             eval.apply(fix[0], fix[1], fix[2])
                             val ns = eval.score()
-                            if (ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
+                            if (pinsOk(fix[0]) && ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
                                 cur[fix[0]][fix[1]] = fix[2]; curScore = ns
                                 if (betterScore(ns, bestScore)) { best = cur.copy2D(); bestScore = ns; bestReport = UnifiedViolationChecker.check(state, cur) }
                             } else eval.apply(fix[0], fix[1], oldK)
@@ -186,7 +190,7 @@ internal object SearchPolish {
                         val flat = diffBuf[idx]; eval.apply(flat / p.T, flat % p.T, fixed[flat / p.T][flat % p.T])
                     }
                     val ns = eval.score()
-                    if (!extBad && ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
+                    if (!extBad && (0 until p.S).all(::pinsOk) && ns / SCORE_HARD_UNIT <= bestHard && (betterScore(ns, curScore) || acceptWorseScore(ns, curScore, 0.15, rng))) {
                         cur = fixed; curScore = ns
                         if (betterScore(ns, bestScore)) { best = fixed.copy2D(); bestScore = ns; bestReport = UnifiedViolationChecker.check(state, fixed) }
                     } else {
@@ -222,13 +226,14 @@ internal object SearchPolish {
         deadline: Long,
         stallMs: Long,
         seed: Long,
+        keepPins: Boolean,
         shouldStop: () -> Boolean,
     ): NativePolishRun {
         if (!NativeGate.usable) return NativePolishRun(false, null, 0L, false)
         val ph = runCatching { NativeEval.createHandle(p) }.getOrDefault(0L)
         if (ph == 0L) return NativePolishRun(false, null, 0L, false)
         try {
-            val h = NativeBridge.nativePolishCreate(ph, NativeEval.flatten(initial), seed)
+            val h = NativeBridge.nativePolishCreate(ph, NativeEval.flatten(initial), seed, keepPins)
             if (h == 0L) return NativePolishRun(false, null, 0L, false)
             try {
                 val fullEvaluator = Evaluator(p)
@@ -256,8 +261,8 @@ internal object SearchPolish {
                         //   [照合トグル] OFF=純ネイティブ（照合せず信頼）。C++自己整合(status)は上で常時検査済。
                         NativeBridge.nativePolishRead(h, 0, buf)
                         val sol = NativeEval.unflatten(buf, p.S, p.T)
-                        // 拡張希望の禁止へ置いた盤面は採らない（照合済み best から Kotlin ループで続ける）
-                        if (!p.keepsExtBan(best ?: initial, sol)) return NativePolishRun(false, best, iters, false)
+                        // 拡張希望の禁止へ置いた盤面・固定した回数を動かした盤面は採らない（照合済み best から Kotlin ループで続ける）
+                        if (!p.keepsExtBan(best ?: initial, sol) || keepPins && exactPinRegression(p, initial, sol)) return NativePolishRun(false, best, iters, false)
                         NativeGate.parityMismatch(ret[2]) { fullEvaluator.fullEval(sol) }?.let { k ->
                             NativeGate.disable("Polish Kotlin照合NG(native=${ret[2]} kotlin=$k)")
                             return NativePolishRun(false, best, iters, false)

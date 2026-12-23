@@ -53,4 +53,12 @@ class ScheduleCsvLostRowsTest {
         assertEquals(2, r.cellsBeyondPeriod)
         assertArrayEquals(intArrayOf(2, 2, 2), r.schedule[0])
     }
+
+    /** 記号が空のシフトがあっても、空欄をそのシフトと読まない（今の勤務を残す）。 */
+    @Test
+    fun aBlankCellNeverBecomesTheShiftWithoutASymbol() {
+        val named = st.copy(shifts = st.shifts + st.shifts[0].copy(name = "名無し", kigou = ""), groupShift = listOf(listOf(1, 1, 1, 1)))
+        val r = ScheduleCsvBridge.parse("山田,休,,日\n", named, base.map { it.clone() }.toTypedArray())
+        assertArrayEquals(intArrayOf(2, 0, 0), r.schedule[0])
+    }
 }

@@ -166,7 +166,7 @@ flowchart TB
 | 勤務表をつくる | ホームの思考誘導カード「勤務表をつくる」／下部コマンドバー | `runV6FullOptimize` |
 | 初期の下書きをつくる | ホームの補助ボタン「初期解を作る（希望・C1を優先した下書き）」 | `generateSmartInitial` |
 | アプリを閉じても計算を続ける | 設定＞最適化設定「バックグラウンドでつくる（閉じても続行）」 | `OptimizationWorker` へ enqueue |
-| 違反の直し方を探して適用する | 分析の要確認一覧・注意リスト／勤務表の集計セル →「直し方を探す」 | `findFixSuggestions` → `applyFixSuggestion` |
+| 違反の直し方を探して適用する | 分析の要確認一覧・注意リスト／勤務表の集計セル →「変更案を探す」 | `findFixSuggestions` → `applyFixSuggestion` |
 | 希望シフトを登録する | 編集＞月次条件の希望カレンダー →「N日に適用」 | `setWishesForDays` |
 | 診断の指摘に沿って設定を直す | 設定ミスカードの修正ボタン／「この並びの禁止をやめる」／「下限を1下げる」 | `relaxForbiddenRule` / `relaxStaffRangePin` |
 | データを開く・書き出す | 設定＞データ操作「データを開く」「データを保存」「CSV取込」「CSV出力」／コンポーネント別「職員」「希望」「制約」 | `loadAsync` / `exportJson` / `importCsvSmart` |

@@ -4,6 +4,7 @@ import com.magi.app.model.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -200,7 +201,7 @@ class V6PortAnalyzerTest {
      * [3.406.0] 断言してよいのは**実際に目的関数が良くなるときだけ**。上と同じ形でも、2名を
      * 別グループにすると fair は m<2 で対象外になり、covO 1→0 が純粋な改善になる
      * （実測: before total=3 → after total=2・betterReport=true）。このときだけ
-     * 「『直し方を探す』で解消できます」と言い、主因は付けない。
+     * 「『変更案を探す』で解消できます」と言い、主因は付けない。
      */
     @Test
     fun diagnoseCoveragePromisesAFixOnlyWhenTheObjectiveActuallyImproves() {
@@ -360,7 +361,7 @@ class V6PortAnalyzerTest {
     }
 
     // 需要も希望も無い盤面の禁止連続は、どのセルも休へ変えるだけで安全に崩せる＝FREE。
-    // FREE を含む run は「『直し方を探す』で直せる」と案内される（もし残っていたら探索未到達の本物のシグナル）。
+    // FREE を含む run は「『変更案を探す』で直せる」と案内される（もし残っていたら探索未到達の本物のシグナル）。
     @Test
     fun diagnoseForbiddenRunsMarksFreelyBreakableRunAsEscapable() {
         val st = forbiddenState(
@@ -372,7 +373,7 @@ class V6PortAnalyzerTest {
         val run = diag.runs.single()
         assertTrue("安全な代替がある run は escapable", run.escapable)
         assertTrue(run.cells.any { it.escape == ForbiddenCellEscape.FREE })
-        assertTrue("直し方を探すへの案内", run.hint.contains("『直し方を探す』で直せます"))
+        assertTrue("変更案を探すへの案内", run.hint.contains("『変更案を探す』で直せます"))
     }
 
     // 両セルとも本人希望どおり＝動かすと c3n −1 / pref +1 で HARD 件数が減らず、探索は希望セルを動かさない（設計どおり）。
@@ -403,7 +404,69 @@ class V6PortAnalyzerTest {
         assertTrue(run.cells.all { it.escape == ForbiddenCellEscape.PINNED })
         assertTrue(run.cells[1].detail, run.cells[1].detail.startsWith("手で固定=X"))
         assertTrue(run.cells[0].detail, run.cells[0].detail.startsWith("本人希望=X"))
-        assertTrue(run.hint, run.hint.contains("手で固定したマス: ") && run.hint.contains("本人の希望: ") && run.hint.contains("固定を外す"))
+        assertTrue(run.hint, run.hint.contains("手で固定したマス: ") && run.hint.contains("本人の希望: "))
+        assertTrue(run.hint, run.hint.contains("残ります。勤務表で手の固定を外すか、本人と相談して希望を1件調整してください"))
+        assertEquals(listOf(false, true), run.cells.map { it.byHand })
+        val handOnly = V6PortAnalyzer.diagnoseForbiddenRuns(st.copy(wishes = emptyMap(),
+            manualPins = listOf(com.magi.app.model.ManualPin(0, 0, 1), com.magi.app.model.ManualPin(0, 1, 1)))).runs.single()
+        assertTrue(handOnly.hint, handOnly.certified && handOnly.hint.contains("残ります。勤務表で手の固定を外してください"))
+    }
+
+    // 希望と手の固定が同じマスに重なっていたら、固定を外すだけでは崩せない＝両方を言う。固定だけのマスがあれば、それを外せば足りる。
+    @Test
+    fun aCellHeldByBothAWishAndAPinNeedsBothChanges() {
+        val st = forbiddenState(
+            schedule = listOf(listOf(1, 1, 0)),
+            cons3n = listOf(C3Row(listOf("X", "X"))),
+            wishes = mapOf("0,0" to 1, "0,1" to 1),
+        ).copy(manualPins = listOf(com.magi.app.model.ManualPin(0, 0, 1), com.magi.app.model.ManualPin(0, 1, 1)))
+        val run = V6PortAnalyzer.diagnoseForbiddenRuns(st).runs.single()
+        assertTrue(run.cells[0].detail, run.cells.all { it.byHand && it.alsoWish && it.detail.startsWith("本人希望と手の固定=X") })
+        assertTrue(run.hint, run.certified && run.hint.contains("残ります。勤務表で手の固定を外し、本人と相談してその日の希望も調整してください"))
+        assertEquals(false to false, run.freedByWish to run.freedByUnpin)
+        val pinOnly = V6PortAnalyzer.diagnoseForbiddenRuns(st.copy(wishes = mapOf("0,0" to 1))).runs.single()
+        assertTrue(pinOnly.hint, pinOnly.hint.contains("残ります。勤務表で1/2(金)の手の固定を外してください"))
+        assertEquals(false to true, pinOnly.freedByWish to pinOnly.freedByUnpin)
+    }
+
+    // 並べた日の一部しか効かないときは、効く日を名指しする（変えても抜けた席に入る人がいない日・希望を変えても固定が残る日を選ばせない）。
+    @Test
+    fun theHintNamesTheDayWhenOnlySomeOfTheListedDaysWork() {
+        val xy = listOf(C3Row(listOf("X", "Y")))
+        val st = forbiddenState(schedule = listOf(listOf(1, 2)), cons3n = xy, wishes = mapOf("0,0" to 1, "0,1" to 2))
+        fun run(s: MagiState) = V6PortAnalyzer.diagnoseForbiddenRuns(s).runs.single()
+        assertTrue(run(st).hint, "残ります。本人と相談して、どちらか1件の希望を調整してください" in run(st).hint)
+        val needY = run(st.copy(shifts = st.shifts.map { if (it.kigou == "Y") it.copy(need1 = "1") else it }))
+        assertEquals(listOf(false, true), needY.cells.map { it.stuck })
+        assertTrue(needY.hint, "残ります。本人と相談して1/1(木)の希望を調整してください" in needY.hint)
+        val alsoPinned = run(st.copy(manualPins = listOf(com.magi.app.model.ManualPin(0, 1, 2))))
+        assertTrue(alsoPinned.hint, "残ります。本人と相談して1/1(木)の希望を調整してください" in alsoPinned.hint)
+    }
+
+    // 手の固定が本人の希望と違うシフトなら、固定を外すと希望のシフトへ動く。そこでも禁止の並びになるなら、固定を外すだけでは崩せない。
+    @Test
+    fun unpinningOntoAWishThatIsAlsoForbiddenNeedsBothChanges() {
+        val base = forbiddenState(
+            schedule = listOf(listOf(1, 2)), cons3n = listOf(C3Row(listOf("X", "Y")), C3Row(listOf("X", "Z"))),
+            shifts = listOf(Shift("休", "休", "", "", com.magi.app.model.ShiftRole.Rest), Shift("X", "X", "", ""), Shift("Y", "Y", "", ""), Shift("Z", "Z", "", "")),
+            groupShift = listOf(List(4) { 1 }), wishes = mapOf("0,1" to 3),
+        ).copy(manualPins = listOf(com.magi.app.model.ManualPin(0, 0, 1), com.magi.app.model.ManualPin(0, 1, 2)))
+        val run = V6PortAnalyzer.diagnoseForbiddenRuns(base).runs.single()
+        assertEquals(listOf(false, true), run.cells.map { it.alsoWish })
+        assertTrue(run.cells[1].detail, run.cells[1].detail.startsWith("手で固定=Y") && "固定を外し、希望も変えれば崩せます" in run.cells[1].detail)
+        assertTrue(run.hint, "残ります。勤務表で1/1(木)の手の固定を外してください" in run.hint)
+        val fine = V6PortAnalyzer.diagnoseForbiddenRuns(base.copy(cons3n = base.cons3n.take(1))).runs.single()
+        assertEquals(listOf(false, false), fine.cells.map { it.alsoWish })
+        assertTrue(fine.hint, "残ります。勤務表で手の固定を外してください" in fine.hint)
+        // 希望は、上限 0 でふだんは置かないシフトでも反映される＝固定を外すだけで足りる。
+        val capped = base.copy(
+            schedule = listOf(listOf(3, 2)), cons3n = listOf(C3Row(listOf("Z", "Y"))), wishes = mapOf("0,0" to 3, "0,1" to 1),
+            staffRange = mapOf("0,1" to com.magi.app.model.Range("", "0")),
+            manualPins = listOf(com.magi.app.model.ManualPin(0, 0, 3), com.magi.app.model.ManualPin(0, 1, 2)))
+        assertTrue(cachedProblem(capped).wishFixed(0, 1) && 1 !in cachedProblem(capped).allowedShiftsForStaff(0))
+        val capRun = V6PortAnalyzer.diagnoseForbiddenRuns(capped).runs.single()
+        assertEquals(listOf(true, false), capRun.cells.map { it.alsoWish })
+        assertTrue(capRun.hint, "残ります。勤務表で1/2(金)の手の固定を外してください" in capRun.hint)
     }
 
     // c3n −1 / pref +1 は HARD 件数が同じでも重みでは点数が良くなる＝分類は PINNED のまま、文言にだけ一文を添える。
@@ -471,16 +534,174 @@ class V6PortAnalyzerTest {
         assertTrue("全セル希望固定の壁は証明相当", d2.allBlockedCertified)
     }
 
-    // [3.643.0/根拠の精度] 1 手探索の反証: 受け皿なしの壁には手が無く、玉突きが実在する盤面では必須を減らす手が見つかる
+    private val wallShifts = listOf(Shift("休", "休", "", "", com.magi.app.model.ShiftRole.Rest), Shift("P", "P", "1", ""), Shift("Q", "Q", "", ""))
+    private fun wallState(wishes: Map<String, Int>) = forbiddenState(schedule = listOf(listOf(1, 1), listOf(0, 0)),
+        cons3n = listOf(C3Row(listOf("P", "P"))), wishes = wishes, shifts = wallShifts, staff = listOf(Staff("s0", 0), Staff("s1", 0)))
+
+    // 受け皿の無い壁: 組み合わせの手まで探しても無い＝「試していない」とは書かず、塞がったままにする。
     @Test
-    fun oneMoveRefutationFindsAMoveOnlyWhereHardCanDrop() {
-        val shifts = listOf(Shift("休", "休", "", "", com.magi.app.model.ShiftRole.Rest), Shift("P", "P", "1", ""), Shift("Q", "Q", "", ""))
-        val staff = listOf(Staff("s0", 0), Staff("s1", 0))
-        val wall = forbiddenState(schedule = listOf(listOf(1, 1), listOf(0, 0)), cons3n = listOf(C3Row(listOf("P", "P"))),
-            wishes = mapOf("1,0" to 0, "1,1" to 0), shifts = shifts, staff = staff)
-        assertFalse("受け皿なしの壁に手は無い", V6PortAnalyzer.c3nWallRefutedByOneMove(wall, wall.schedule.toIntArray2D()))
-        val open = forbiddenState(schedule = listOf(listOf(1, 1), listOf(0, 0)), cons3n = listOf(C3Row(listOf("P", "P"))), shifts = shifts, staff = staff)
-        assertTrue("玉突きが実在する盤面では必須を減らす手がある", V6PortAnalyzer.c3nWallRefutedByOneMove(open, open.schedule.toIntArray2D()))
+    fun confirmForbiddenWallsKeepsAWallWithoutAMove() {
+        val st = wallState(mapOf("1,0" to 0, "1,1" to 0))
+        val before = V6PortAnalyzer.diagnoseForbiddenRuns(st)
+        assertEquals(1, before.uncheckedWalls.size)
+        assertTrue(before.runs.single().hint.contains("試していません"))
+        val after = V6PortAnalyzer.confirmForbiddenWalls(st, st.schedule.toIntArray2D(), before)
+        val run = after.runs.single()
+        assertEquals(false, run.oneMove)
+        assertFalse(run.escapable); assertTrue(after.allBlocked)
+        assertTrue("調べ終えた壁はもう調べない", after.uncheckedWalls.isEmpty())
+        assertFalse(run.hint, run.hint.contains("試していません"))
+        assertTrue(run.hint, run.hint.contains("組み合わせる手も探しましたが"))
+        assertTrue("次の一手の案内は残る", run.hint.contains("周辺の希望を1件調整するか"))
+    }
+
+    // 並びのセルからの手が見つからなくても、組み合わせの手で必須が減るなら「崩せる」側へ移す（判定が手を見落とした形を、塞がりの記録で作る）。
+    @Test
+    fun confirmForbiddenWallsMovesAWallWithAMoveToTheEscapableSide() {
+        val st = wallState(emptyMap())
+        val real = V6PortAnalyzer.diagnoseForbiddenRuns(st)
+        val missed = real.copy(runs = real.runs.map { r -> r.copy(cells = r.cells.map { it.copy(escape = ForbiddenCellEscape.BLOCKED) }) })
+        assertTrue(missed.allBlocked)
+        val after = V6PortAnalyzer.confirmForbiddenWalls(st, st.schedule.toIntArray2D(), missed)
+        val run = after.runs.single()
+        assertEquals(true, run.oneMove)
+        assertTrue(run.escapable); assertFalse(after.allBlocked)
+        assertEquals(V6PortAnalyzer.FORBIDDEN_ONE_MOVE_HINT, run.hint)
+    }
+
+    // 必須は減っても、同じ日に別の禁止の並びができるだけの手では「崩せる」と言わない。
+    //   2 日目を入れ替えると s1 の W→Z は消えるが、s0 は X→Y から X→Z（これも禁止）に替わるだけ（1 日目の X は s0 の希望）。
+    @Test
+    fun confirmForbiddenWallsIgnoresAMoveThatOnlySwapsTheForbiddenRun() {
+        val shifts = listOf(Shift("休", "休", "", "", com.magi.app.model.ShiftRole.Rest)) + listOf("X", "Y", "Z", "W").map { Shift(it, it, "", "") }
+        val st = forbiddenState(schedule = listOf(listOf(1, 2), listOf(4, 3)), wishes = mapOf("0,0" to 1), shifts = shifts,
+            cons3n = listOf(C3Row(listOf("X", "Y")), C3Row(listOf("X", "Z")), C3Row(listOf("W", "Z"))),
+            staff = listOf(Staff("s0", 0), Staff("s1", 0)), groupShift = listOf(List(5) { 1 }),
+        ).copy(needDay1 = mapOf("1,0" to "1", "4,0" to "1", "2,1" to "1", "3,1" to "1"))
+        val board = st.schedule.toIntArray2D()
+        val swap = FixSuggester.suggestResult(st, board, focusStaff = 0, maxResults = Int.MAX_VALUE, deadlineMs = 3000L).suggestions
+        assertTrue("必須が減る入れ替えは在る", swap.any { s -> s.deltaHard < 0 && s.ops.any { it.staff == 0 && it.day == 1 } })
+        val after = V6PortAnalyzer.confirmForbiddenWalls(st, board, V6PortAnalyzer.diagnoseForbiddenRuns(st))
+        val mine = after.runs.single { it.staffIndex == 0 }
+        assertEquals(false, mine.oneMove); assertFalse(mine.escapable)
+        assertTrue("相手の並びは本当に消える", after.runs.single { it.staffIndex == 1 }.escapable)
+    }
+
+    // 同じ人の別の並びが崩れる手や、並びの日に足りないシフトを埋める手は、この並び（X→Y。X の次は何を置いても禁止）を崩したと数えない。
+    @Test
+    fun confirmForbiddenWallsCountsOnlyMovesThatFreeADayOfThisRun() {
+        val names = listOf("休", "X", "Y", "Z", "P", "Q")
+        val shifts = names.map { Shift(it, it, "", "", if (it == "休") com.magi.app.model.ShiftRole.Rest else com.magi.app.model.ShiftRole.None) }
+        val afterX = names.map { C3Row(listOf("X", it)) }
+        fun state(row: List<Int>, cons: List<C3Row>, need: Map<String, String> = emptyMap()) = forbiddenState(schedule = listOf(row), cons3n = cons,
+            wishes = mapOf("0,0" to 1), shifts = shifts, staff = listOf(Staff("s0", 0)), groupShift = listOf(List(6) { 1 })).copy(needDay1 = need)
+        val otherRun = state(listOf(1, 2, 0, 4, 5), afterX + C3Row(listOf("P", "Q")))
+        val shortage = state(listOf(1, 2, 0), afterX, need = mapOf("3,1" to "1"))
+        for (st in listOf(otherRun, shortage)) {
+            val board = st.schedule.toIntArray2D()
+            assertTrue("この並びの日を変えて必須が減る手は在る", FixSuggester.suggestResult(st, board, focusStaff = 0, maxResults = Int.MAX_VALUE, deadlineMs = 3000L)
+                .suggestions.any { s -> s.deltaHard < 0 && s.ops.any { it.day == 1 } })
+            val wall = V6PortAnalyzer.confirmForbiddenWalls(st, board, V6PortAnalyzer.diagnoseForbiddenRuns(st)).runs.single { it.startDay == 0 }
+            assertEquals(false, wall.oneMove); assertFalse(wall.escapable)
+        }
+    }
+
+    // 全部のマスが固定なら、代わりに入れるシフトや人が無くても「変えないかぎり崩せない」壁＝探さない。1 か所外すだけでは足りないことを言う。
+    @Test
+    fun aRunOfFixedCellsIsCertifiedEvenWithoutAReceiver() {
+        val noReceiver = mapOf("1,0" to 0, "1,1" to 0)
+        val pins = listOf(com.magi.app.model.ManualPin(0, 0, 1), com.magi.app.model.ManualPin(0, 1, 1))
+        for (st in listOf(wallState(noReceiver + mapOf("0,0" to 1, "0,1" to 1)), wallState(noReceiver).copy(manualPins = pins))) {
+            val d = V6PortAnalyzer.diagnoseForbiddenRuns(st)
+            val run = d.runs.single()
+            assertTrue(run.hint, d.allBlockedCertified && d.uncheckedWalls.isEmpty())
+            assertTrue(run.cells.all { it.stuck } && !run.oneRelease)
+            assertTrue(run.cells[0].detail, run.cells[0].detail.contains("このマスだけでは崩せません: 代替2件全滅"))
+            assertTrue(run.hint, run.hint.contains("残ります。" + V6PortAnalyzer.FORBIDDEN_RELEASE_NOT_ENOUGH))
+        }
+        assertTrue(V6PortAnalyzer.diagnoseForbiddenRuns(wallState(mapOf("0,0" to 1, "0,1" to 1))).runs.single().oneRelease)
+    }
+
+    private val releaseShifts = listOf(Shift("休", "休", "", "", ShiftRole.Rest)) + listOf("X", "Y", "Z").map { Shift(it, it, "", "") }
+    private fun releaseState(row: List<Int>, rules: List<List<String>>, wishes: Map<String, Int>, need: Map<String, String>) = forbiddenState(schedule = listOf(row),
+        cons3n = rules.map { C3Row(it) }, wishes = wishes, shifts = releaseShifts, groupShift = listOf(List(4) { 1 })).copy(needDay1 = need)
+
+    // 固定や希望を外したあとは、抜けた席が不足しても、その 1 マスの変更で必須の合計が減るなら直し方に数える。
+    @Test
+    fun aReleaseThatLowersTheTotalIsNamedEvenWhenTheSeatItLeavesStaysEmpty() {
+        val need = listOf(0, 1).flatMap { d -> listOf("${1 + d},$d" to "1", "3,$d" to "1") }.toMap()   // どちらの日も、いまのシフトと Z が 1 人ずつ（Z は居ない）
+        val short = releaseState(listOf(1, 2), listOf(listOf("X", "Y")), mapOf("0,0" to 1, "0,1" to 2), need)
+        val both = V6PortAnalyzer.diagnoseForbiddenRuns(short).runs.single()
+        assertTrue(both.hint, both.hint.endsWith("本人と相談して、どちらか1件の希望を調整してください"))
+        val board = short.schedule.toIntArray2D(); val hard = UnifiedViolationChecker.check(short, board).hard
+        board[0][1] = 3
+        assertTrue("言ったとおりにすると必須が減る", UnifiedViolationChecker.check(short.copy(wishes = mapOf("0,0" to 1)), board).hard < hard)
+        // 言ったとおりに外した直後は、作り直せば減ると言う（「変更案を探す」は、別の所に不足を作る案を出さない）。
+        val open = short.copy(wishes = mapOf("0,0" to 1))
+        val now = open.schedule.toIntArray2D()
+        assertEquals(emptyList<FixSuggestion>(), FixSuggester.suggest(open, now, deadlineMs = 8000L))
+        val after = V6PortAnalyzer.diagnoseForbiddenRuns(open)
+        for (d in listOf(after, V6PortAnalyzer.confirmForbiddenWalls(open, now, after))) {
+            assertEquals(V6PortAnalyzer.FORBIDDEN_REMAKE_HINT, d.runs.single().hint)
+            assertTrue(d.runs.single().escapable)
+        }
+        assertEquals(1, after.uncheckedWalls.size)   // 不足を作らずに崩せる組み合わせがあれば、そちらを言う
+        // 真ん中の日だけ、1 日で 2 本の並びが消える。
+        val middle = releaseState(listOf(1, 1, 1), listOf(listOf("X", "X")), (0..2).associate { "0,$it" to 1 }, (0..2).associate { "1,$it" to "1" })
+        for (run in V6PortAnalyzer.diagnoseForbiddenRuns(middle).runs) assertTrue(run.hint, run.hint.endsWith("本人と相談して1/2(金)の希望を調整してください"))
+        // 隣の日も変えれば崩せる（X休XX休 → X休X休X）。
+        val next = releaseState(listOf(1, 0, 1, 1, 0), listOf(listOf("休", "休"), listOf("X", "X")), mapOf("0,2" to 1, "0,3" to 1), emptyMap())
+            .copy(groupShift = listOf(listOf(1, 1, 0, 0)))
+        val byNext = V6PortAnalyzer.diagnoseForbiddenRuns(next).runs.single()
+        assertTrue(byNext.hint, byNext.hint.endsWith("本人と相談して1/4(日)の希望を調整してください"))
+        assertTrue("外した直後も同じ答え", V6PortAnalyzer.diagnoseForbiddenRuns(next.copy(wishes = next.wishes - "0,3")).runs.single().escapable)
+    }
+
+    // 「『変更案を探す』で直せます」は、本当にその案が出る手だけに言う。必須の合計は減るのに案に出ない手は、作り直しを案内する。
+    @Test
+    fun theSuggestionPromiseHoldsExactlyWhenTheChangeIsOffered() {
+        val xy = listOf(listOf("X", "Y")); val first = mapOf("0,0" to 1)
+        val alreadyShort = releaseState(listOf(1, 2), xy, first, mapOf("2,1" to "2", "3,1" to "1"))   // 抜ける席は前から不足
+        val banBefore = releaseState(listOf(1, 1, 1), listOf(listOf("X", "X")), mapOf("0,0" to 1, "0,2" to 1), emptyMap())
+            .copy(cons3w = listOf("休", "Y", "Z").map { com.magi.app.model.C3wRow("X", it) })   // 崩すと希望の前日の禁止に当たる
+        val exactCount = releaseState(listOf(1, 2), xy, first, emptyMap()).copy(staffRange = mapOf("0,2" to Range("1", "1")))   // Y は 1 回ちょうど
+        for ((st, offered) in listOf(alreadyShort to true, banBefore to false, exactCount to false)) {
+            assertEquals(offered, FixSuggester.suggest(st, st.schedule.toIntArray2D(), deadlineMs = 8000L).any { it.deltaHard < 0 })
+            for (run in V6PortAnalyzer.diagnoseForbiddenRuns(st).runs) {
+                assertEquals(offered, run.hint.contains("『変更案を探す』で直せます"))
+                assertEquals(!offered, run.remakeOnly)
+            }
+        }
+    }
+
+    // 外したあとの設定で見る: 固定を外すと、上限 0 でふだんは置かない希望のシフトへ動く。希望を取り消すと、埋まっていた目安のシフトがまた置ける。
+    @Test
+    fun theReleaseIsJudgedWithTheSettingsAfterIt() {
+        val rules = listOf(listOf("X", "Y"), listOf("X", "休"), listOf("X", "X"))
+        val capped = releaseState(listOf(1, 2), rules, mapOf("0,1" to 3), mapOf("1,0" to "1"))
+            .copy(staffRange = mapOf("0,3" to Range("", "0")), manualPins = listOf(1, 2).mapIndexed { d, k -> ManualPin(0, d, k) })
+        val byWish = V6PortAnalyzer.diagnoseForbiddenRuns(capped).runs.single()
+        assertTrue(byWish.hint, byWish.hint.endsWith("勤務表で1/2(金)の手の固定を外してください"))
+        assertTrue("外した直後も同じ答え", V6PortAnalyzer.diagnoseForbiddenRuns(capped.copy(manualPins = capped.manualPins.take(1))).runs.single().escapable)
+        val target = releaseState(listOf(1, 2), rules, mapOf("0,0" to 1, "0,1" to 2), mapOf("1,0" to "1")).copy(groupShiftApt = listOf(listOf("", "", "", "1")))
+        val byTarget = V6PortAnalyzer.diagnoseForbiddenRuns(target).runs.single()
+        assertTrue(byTarget.hint, byTarget.hint.endsWith("本人と相談して1/2(金)の希望を調整してください"))
+        // 希望を取り消すと、同じ日の拡張希望の禁止が効き始める日は名指ししない。
+        val under = releaseState(listOf(1, 1, 1), listOf(listOf("X", "X")), (0..2).associate { "0,$it" to 1 }, emptyMap())
+            .copy(extWishes = listOf(ExtWish(0, listOf("2026-01-02"), listOf("休", "Y", "Z"))))
+        assertEquals(listOf("1/1(木)", "1/3(土)"), V6PortAnalyzer.diagnoseForbiddenRuns(under).runs.map { it.hint.substringAfterLast("本人と相談して").substringBefore("の希望を調整してください") })
+    }
+
+    // 希望か手の固定だけでできた壁は証明済み＝探さない。時間が無いときは、確かめたと言わず元の判定のまま。
+    @Test
+    fun confirmForbiddenWallsSkipsCertifiedWallsAndLeavesUntriedOnesUnchanged() {
+        val pinned = forbiddenState(schedule = listOf(listOf(1, 1)), cons3n = listOf(C3Row(listOf("X", "X"))), wishes = mapOf("0,0" to 1, "0,1" to 1))
+        val d = V6PortAnalyzer.diagnoseForbiddenRuns(pinned)
+        assertTrue(d.allBlockedCertified); assertTrue(d.uncheckedWalls.isEmpty())
+        assertSame(d, V6PortAnalyzer.confirmForbiddenWalls(pinned, pinned.schedule.toIntArray2D(), d))
+        val st = wallState(mapOf("1,0" to 0, "1,1" to 0))
+        val before = V6PortAnalyzer.diagnoseForbiddenRuns(st)
+        assertSame(before, V6PortAnalyzer.confirmForbiddenWalls(st, st.schedule.toIntArray2D(), before, budgetMs = 0L))
     }
 
     // 同じ局面で唯一の受け皿 s1 が両日とも休へ希望固定されると連鎖が実在しなくなり、

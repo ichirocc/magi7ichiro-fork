@@ -119,9 +119,6 @@ internal object RsiSearch {
             //   その間 covU を focus しても無意味（groupViol が hard-first で先に選ばれる）なので `<=` で除外が正しい。
             // [E9] 冷却は focus 選択にのみ合流（HF63 ログ・N4 発火条件には混ぜない＝恒久判定と区別）。
             val (avoid, focusAvoid) = RsiFocusSelection.avoidSets(dynamicAvoid, bestReport.breakdown["covU"] ?: 0, covUFloor, cooldownFocus)
-            // [測定中/backlog#28] 既定OFF時はround（従来どおりrunRsi呼出し単位でリセット）。ONならhf63が
-            //   持続するカウンタを使い、apt/covOの周期枠(%3)をエポック跨ぎで維持する。1ラウンドにつき1回だけ
-            //   進め、下段の早期終了判定(pivot)にも同じ値を使う（そちらで再度進めない）。
             val focus = RsiFocusSelection.maxViolatedFamily(bestReport, focusAvoid, round, rounds)
             if (avoid.isNotEmpty() && avoid != lastLoggedAvoid) {
                 // [3.288.0/スパム対応] 集合が変化したラウンドのみログ（旧: 毎ラウンド同文）。

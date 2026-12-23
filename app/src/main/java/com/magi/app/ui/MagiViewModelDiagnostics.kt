@@ -1,8 +1,11 @@
 package com.magi.app.ui
 
 import androidx.lifecycle.viewModelScope
+import com.magi.app.v6.EngineClock
+import com.magi.app.v6.ForbiddenRunDiagnosis
 import com.magi.app.v6.UnifiedViolationChecker
 import com.magi.app.v6.ViolationReport
+import com.magi.app.v6.copy2D
 import com.magi.app.v6.V6PortAnalyzer
 import com.magi.app.v6.V6SanityPort
 import com.magi.app.model.MagiState
@@ -13,6 +16,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 // [MagiViewModel] の診断（重い解析の並列実行・結果の反映・ログの圧縮・人員過剰の深追い）。本体から extension 関数として抽出（全面改修 P6f）。
@@ -117,10 +121,13 @@ internal suspend fun MagiViewModel.pushReport(
     runLabel: String? = null,
     transform: (UiState) -> UiState = { it },
 ) {
-    val analysis =
+    val fresh =
         if (nonCancellable) withContext(NonCancellable) { analyzeParallel(st, schedule, report) }
         else analyzeParallel(st, schedule, report)
-    commitDiag(analysis.rawDiagLogs, runLabel)
+    commitDiag(fresh.rawDiagLogs, runLabel)
+    // 裏で確かめ終えた盤面と設定なら、その結論で出す（数え直しで結論を失わない）。
+    val kept = deepDiag?.takeIf { it.board == boardKey(schedule) && it.settings == stateKey(st) }
+    val analysis = fresh.copy(coverageDiag = kept?.surplus ?: fresh.coverageDiag, forbiddenDiag = kept?.walls ?: fresh.forbiddenDiag)
     // 印と一文の写しは重いので main の CAS の外（Default）で 1 回だけ作る。CAS の間に別の更新が入って写しが
     //   古くなったら付けない（画面は同じ式で数え直す displayHardText 等へ戻る）。
     val base0 = _ui.value
@@ -132,20 +139,63 @@ internal suspend fun MagiViewModel.pushReport(
     _ui.update { base -> makeUi(st, schedule, report, analysis, transform(base)).keepDisplayOf(st, state).let { u ->
         u.copy(display = snap?.takeIf { d -> d.freshFor(u) }, draftStage = if (runLabel != null) runLabel == "下書きづくり" else base.draftStage) } }
     resolvePendingGuidedFix(st, schedule, report, analysis.coverageDiag)
-    deepCovODiagFollowUp(st, schedule, report, runLabel)
+    confirmForbiddenWallsFollowUp(st, schedule, analysis.forbiddenDiag)
+    if (_ui.value.engineRan) deepCovODiagFollowUp(st, schedule, report)
+}
+
+/** 塞がっていると出た禁止の並びに、崩す手が本当に無いかを「変更案を探す」と同じ探索で確かめ、カードの判定へ入れる
+ *  （[V6PortAnalyzer.confirmForbiddenWalls]。最長 8 秒＝勤務表は待たせない）。つくった勤務表がそのまま出ている間だけ（維持・エージェントの
+ *  後・他の案・設定だけ直した後も含む）。手で直した盤面は、直すたびに数秒の探索が走るので求めない。 */
+internal fun MagiViewModel.confirmForbiddenWallsFollowUp(st: MagiState, schedule: Array<IntArray>, diag: ForbiddenRunDiagnosis?) {
+    if (diag == null || diag.uncheckedWalls.isEmpty() || !_ui.value.engineRan || _ui.value.draftStage) return
+    followUp(st, schedule, { it.walls != null }, { board ->
+        val t0 = EngineClock.nowMs()
+        V6PortAnalyzer.confirmForbiddenWalls(st, board, diag) to EngineClock.nowMs() - t0
+    }) { kept, (checked, ms) ->
+        _ui.update { it.copy(forbiddenDiag = checked) }
+        logOp("I", forbiddenWallCheckLine(diag, checked, ms))
+        kept.copy(walls = checked)
+    }
+}
+
+/** 手の固定の付け外しは採点を変えない（検査は回さない）が、禁止の並びを崩せるかは変える＝この診断だけを求め直す。 */
+internal fun MagiViewModel.forbiddenDiagAfterPin(st: MagiState, schedule: Array<IntArray>) {
+    if (_ui.value.forbiddenDiag == null) return
+    followUp(st, schedule, { false }, { board -> V6PortAnalyzer.diagnoseForbiddenRuns(st, board) }) { kept, fresh ->
+        val diag = kept.walls ?: fresh
+        _ui.update { it.copy(forbiddenDiag = diag) }
+        confirmForbiddenWallsFollowUp(st, schedule, diag)
+        kept
+    }
 }
 
 /** [3.515.1] covOの深追い(FixSuggester)をpushReport本体を待たせない別ジョブで行う（経緯: history
- *  3.515.1）。盤面/設定が変わっていれば結果は捨てる（[boardKey]/[stateKey]）。rawDiagLogsは更新しない。 */
-internal fun MagiViewModel.deepCovODiagFollowUp(st: MagiState, schedule: Array<IntArray>, report: ViolationReport, runLabel: String?) {
-    if (runLabel == null || (report.breakdown["covO"] ?: 0) <= 0) return
-    val bKey = boardKey(schedule); val sKey = stateKey(st)
-    viewModelScope.launch(Dispatchers.Default) {
-        val deep = runCatching { V6PortAnalyzer.diagnoseCoverage(st, schedule, report, deepSurplus = true) }.getOrNull() ?: return@launch
-        withContext(Dispatchers.Main) {
-            if (currentSchedule?.let { boardKey(it) } == bKey && state?.let { stateKey(it) } == sKey) {
-                _ui.update { it.copy(coverageDiag = deep.takeIf { d -> d.hasShortage || d.hasSurplus }) }
-            }
+ *  3.515.1）。rawDiagLogsは更新しない。 */
+internal fun MagiViewModel.deepCovODiagFollowUp(st: MagiState, schedule: Array<IntArray>, report: ViolationReport) {
+    if ((report.breakdown["covO"] ?: 0) <= 0) return
+    followUp(st, schedule, { it.surplus != null }, { board -> V6PortAnalyzer.diagnoseCoverage(st, board, report, deepSurplus = true) }) { kept, deep ->
+        _ui.update { it.copy(coverageDiag = deep.takeIf { d -> d.hasShortage || d.hasSurplus }) }
+        kept.copy(surplus = deep)
+    }
+}
+
+/** 結果を画面へ出したあとの深い診断。裏で 1 つずつ求め、求める前と届いた後の両方で、盤面（[boardKey]）と設定（[stateKey]）が画面と
+ *  同じか確かめる。[find] には始めた時点の盤面の写しを渡す＝求めている間にセルを直して戻しても、途中の盤面を読まない。
+ *  [show] が返す控えを残し、[done] が真の控えがあれば求め直さない。 */
+private fun <T : Any> MagiViewModel.followUp(
+    st: MagiState, schedule: Array<IntArray>, done: (MagiViewModel.DeepDiag) -> Boolean,
+    find: (Array<IntArray>) -> T, show: (MagiViewModel.DeepDiag, T) -> MagiViewModel.DeepDiag,
+) {
+    val board = schedule.copy2D()
+    val key = MagiViewModel.DeepDiag(boardKey(board), stateKey(st))
+    fun kept() = deepDiag?.takeIf { it.board == key.board && it.settings == key.settings } ?: key
+    fun onScreen() = currentSchedule?.let { boardKey(it) } == key.board && state?.let { stateKey(it) } == key.settings
+    if (done(kept())) return
+    viewModelScope.launch {
+        deepDiagLock.withLock {
+            if (done(kept()) || !onScreen()) return@withLock
+            val found = withContext(Dispatchers.Default) { runCatching { find(board) }.getOrNull() } ?: return@withLock
+            if (onScreen()) deepDiag = show(kept(), found)
         }
     }
 }

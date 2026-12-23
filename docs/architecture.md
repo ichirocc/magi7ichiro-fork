@@ -100,7 +100,6 @@ MagiRoot（唯一の合成ルート）
 | `Problem` | Engine-Model | `MagiState` から構築する最適化問題（次元・制約・重み）。盤面へ書く経路の縛り＝`wishLocked`/`lockTo`（手動固定＞実現可能な希望、backlog #41）、希望の意味＝`wishFixed` |
 | `V6NativeOptimizer` | Engine-Core | **公開入口**（`optimize`・`softPolishOnly`）と方針（アルゴリズム）の選択（全面改修 P10 で約 20KB に） |
 | `PortfolioSearch` / `AlnsSearch` / `RsiSearch` | Engine-Search | 探索器: 適応ポートフォリオ・多ワーカー・停止の確認／V5 の SA 多点・ALNS（GLS・Tabu を含む）／RSI・RSI++（P10b） |
-| `OpportunityController` | Engine-Search | PORTFOLIO の役割を、いまの最良に残る違反の局面で 1 秒あたり最も前進した役割から選ぶ（ROGS の最小版、`EngineConfig.rogsController`・既定 OFF、3.727.122） |
 | `SearchPolish` | Engine-Polish | 探索直後の研磨 `hf80PostPolish`（後処理チェーンとは別、P10c） |
 | `OptimizerRuntime` | Engine-Runtime | 実行状態（`RunSlot`・最良盤面のライブ公開・他の案・エリート・充足困難な族・計測の始まり、P10a） |
 | `EngineConfig` / `TimeBudget` | Engine-Config | 実行の開始時に 1 回だけ作る設定の写し（`PolishGate` を読むのはここだけ＝T-7 `PolishGateAccessTest`）／時間予算と取り分（`BudgetShare`、P3） |

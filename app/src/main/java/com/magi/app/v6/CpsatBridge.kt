@@ -17,11 +17,10 @@ object CpsatBridge {
     @JvmStatic external fun nativeCpsatStop(handle: Long)
     /** 戻り値 [status, hard, weighted, hardBound, weightedBound, hardProven, wallMillis]。終わるまで戻らない。 */
     @JvmStatic external fun nativeCpsatSolve(handle: Long, hint: IntArray, maxSeconds: Double, workers: Int, seed: Long, hardCap: Long): LongArray
-    /** 一部だけ解き直す。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。終わるまで戻らない。最良の盤面は [nativeCpsatPoll]。 */
-    @JvmStatic external fun nativeCpsatImprove(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long): LongArray
-    /** K 人の組の貪欲な解き直し（`magi_cpsat::cohortGreedy`）。戻り値と最良の盤面の読み方は [nativeCpsatImprove] と同じ。 */
+    /** 最終盤面の解き直し（`magi_cpsat::polishBoard`）。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。終わるまで戻らない。
+     *  最良の盤面は [nativeCpsatPoll]。 */
     @JvmStatic external fun nativeCpsatCohort(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, k: Int): LongArray
-    /** [nativeCpsatImprove] に (職員, シフト) の回数の固定（S*K、-1 は固定しない）を足したもの。［そろえて組み直す］用。
+    /** (職員, シフト) の回数を固定して（S*K、-1 は固定しない）一部ずつ解き直す（`magi_cpsat::improve`、戻り値は上と同じ）。［そろえて組み直す］用。
      *  固定していない (職員, シフト) も、個人の下限・上限からの外れ量を [start] より増やさない（`magi_cpsat::ImproveOptions::keepRangeOut`）。 */
     @JvmStatic external fun nativeCpsatImproveFixedCounts(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, fixCounts: IntArray): LongArray
     /** 戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が [knownVersion] と違えば [out] に最良の盤面。 */
@@ -170,29 +169,47 @@ class CpsatCoRun(private val state: MagiState, private val problem: Problem) {
 }
 
 /**
- * 探索が頭打ちになったあとの解き直し（`magi_cpsat::improve`、`docs/cpsat_formal.md`「解き直し」）。探索の最良の一部（職員数人・数日の窓）だけを
- * 自由にした小さい問題を、[threads] 本が 1 スレッドずつ CP-SAT で解き、エンジンの採点で良くなった盤面だけを採る。
+ * 盤面の一部だけを自由にした小さい問題を CP-SAT で解いて差し替える解き直し（`docs/cpsat_formal.md`「最終盤面の解き直し」）。使うのは
+ * 出来上がった盤面の磨き直し（[polish]。3 人の組と、職員数人×数日の窓＝`magi_cpsat::polishBoard`）と、［そろえて組み直す］（回数を決めた [run]＝`magi_cpsat::improve`）。
  * 返す盤面は開始の盤面より悪くならない。呼び出し側はチェッカーで採点し直してから使う。
  */
-/** 解き直しの進捗を知らせる間隔。 */
-const val RESOLVE_TICK_MS = 15_000L
-
 object CpsatResolve {
     /** [board]＝最良の盤面（改善なしなら開始の盤面と同じ内容）、[parts]＝解いた部分の数、[accepted]＝採った数、[optimal]＝最適まで解けた数。 */
     class Outcome(val board: Array<IntArray>, val parts: Long, val accepted: Long, val optimal: Long, val wallMs: Long)
 
-    /** 直前の [run] が `stallStopMs` で止まったか（ログ用）。 */
-    @Volatile var stalledOut: Boolean = false
-        private set
-    /** 直前の [run] に渡した `stallStopMs`（ログ用）。 */
-    @Volatile var lastStallStopMs: Long = 0L
-        private set
+    /** [polish] の結果。[took]＝新しい盤面を採ったか、[line]＝操作ログの 1 行。 */
+    class Polished(val board: Array<IntArray>, val report: ViolationReport, val took: Boolean, val line: String)
 
-    /** [shouldStop] が真になるか [maxSeconds] が過ぎるまで解き直す。使えないビルド・作れない問題では null。
-     *  [onTick] は [RESOLVE_TICK_MS] ごとに、いまの最良（必須の件数・重み付き）で呼ぶ＝画面と操作ログの進捗。 */
-    fun run(problem: Problem, start: Array<IntArray>, maxSeconds: Double, threads: Int, seed: Long,
-            onTick: ((hard: Long, weighted: Long) -> Unit)? = null, stallStopMs: Long = 0L, sinceMs: Long = EngineClock.nowMs(),
-            fixCounts: IntArray? = null, onImproved: ((Array<IntArray>) -> Unit)? = null, cohortK: Int = 0, shouldStop: () -> Boolean): Outcome? {
+    /** 盤面 [board]（採点 [report]）を [capMs] まで解き直し、[adoptable] のときだけ差し替える。[input]＝希望の固定を見る元の盤面。
+     *  使えないビルド・2 秒未満・違反なしは null。[onWait] は待つ間 0.2 秒ごとに呼ぶ（進みの知らせ）。 */
+    fun polish(
+        state: MagiState, problem: Problem, input: Array<IntArray>, board: Array<IntArray>, report: ViolationReport, capMs: Long, seed: Long,
+        onWait: () -> Unit = {}, shouldStop: () -> Boolean,
+    ): Polished? {
+        if (!CpsatBridge.available || capMs < 2_000L || report.total <= 0) return null
+        val t0 = EngineClock.nowMs()
+        val out = run(problem, board, capMs / 1000.0, Runtime.getRuntime().availableProcessors().coerceIn(1, 4), seed, onWait) {
+            EngineClock.nowMs() >= t0 + capMs || shouldStop()
+        }
+        val cand = out?.takeIf { it.accepted > 0 }?.board
+        val candRep = cand?.let { UnifiedViolationChecker.check(state, it) }
+        val took = cand != null && candRep != null && adoptable(problem, input, board, report, cand, candRep)
+        val line = "解いた部分 ${out?.parts ?: 0}（最適 ${out?.optimal ?: 0}）・採った ${out?.accepted ?: 0}・${EngineClock.nowMs() - t0}ms・" +
+            (if (took) "重み ${report.weightedScore.toLong()}→${candRep!!.weightedScore.toLong()}" else "本命のまま") +
+            (if (cand != null && candRep != null) "（候補 必須${candRep.hard}・重み${candRep.weightedScore.toLong()}／本命 必須${report.hard}・重み${report.weightedScore.toLong()}" +
+                "・固定${problem.holdsManualPins(cand)}・希望${problem.keepsWishPins(input, cand)}・回数固定の後退${exactPinRegression(problem, board, cand)}）" else "")
+        return Polished(if (took) cand!! else board, if (took) candRep!! else report, took, line)
+    }
+
+    /** 採ってよい盤面か: 採点で良く、手動固定と希望の固定を守り、禁止のセル（拡張希望・上限 0 の日）へ新しく置かず、下限＝上限の回数固定を後退させない。 */
+    internal fun adoptable(problem: Problem, input: Array<IntArray>, board: Array<IntArray>, report: ViolationReport,
+                           cand: Array<IntArray>, candReport: ViolationReport): Boolean =
+        betterReport(candReport, report) && problem.holdsManualPins(cand) && problem.keepsWishPins(input, cand) &&
+            problem.keepsExtBan(board, cand) && !exactPinRegression(problem, board, cand)
+
+    /** [shouldStop] が真になるか [maxSeconds] が過ぎるまで解き直す。使えないビルド・作れない問題では null。 */
+    fun run(problem: Problem, start: Array<IntArray>, maxSeconds: Double, threads: Int, seed: Long, onWait: () -> Unit = {},
+            fixCounts: IntArray? = null, cohortK: Int = 3, shouldStop: () -> Boolean): Outcome? {
         if (!CpsatBridge.available || maxSeconds <= 0.0) return null
         val problemHandle = runCatching { NativeEval.createHandle(problem) }.getOrDefault(0L)
         if (problemHandle == 0L) return null
@@ -200,41 +217,15 @@ object CpsatResolve {
         if (job == 0L) { NativeBridge.nativeDestroyProblem(problemHandle); return null }
         val flat = NativeEval.flatten(start)
         var stats: LongArray? = null
-        stalledOut = false
-        lastStallStopMs = stallStopMs
         val thread = Thread({ stats = runCatching {
-            if (cohortK > 0) CpsatBridge.nativeCpsatCohort(job, flat, maxSeconds, threads, seed, cohortK)
-            else if (fixCounts != null) CpsatBridge.nativeCpsatImproveFixedCounts(job, flat, maxSeconds, threads, seed, fixCounts)
-            else CpsatBridge.nativeCpsatImprove(job, flat, maxSeconds, threads, seed)
+            if (fixCounts != null) CpsatBridge.nativeCpsatImproveFixedCounts(job, flat, maxSeconds, threads, seed, fixCounts)
+            else CpsatBridge.nativeCpsatCohort(job, flat, maxSeconds, threads, seed, cohortK)
         }.getOrNull() }, "magi-cpsat-resolve")
             .also { it.isDaemon = true; it.start() }
-        var nextTick = EngineClock.nowMs() + RESOLVE_TICK_MS
-        val noBoard = IntArray(0)
-        var lastVersion = 0L   // 作ったばかりの job の版（最良が良くなるたびに増える＝最初の読みで増えていれば改善）
-        // 数え始め＝[sinceMs]（呼び出し側は探索の最後の改善の時刻を渡す＝探索と解き直しを通して最後の改善から数える）
-        var lastChangeMs = sinceMs
         while (thread.isAlive) {
             if (shouldStop()) CpsatBridge.nativeCpsatStop(job)
+            runCatching { onWait() }   // 知らせの失敗でここを抜けない（解いている最中の job を残さない）
             thread.join(200L)
-            // [stallStopMs] 最良が更新されない時間がこれを超えたら止める（0 は止めない）。
-            if (stallStopMs > 0L && thread.isAlive) {
-                val ver = CpsatBridge.nativeCpsatPoll(job, -1L, noBoard).firstOrNull() ?: lastVersion
-                val now = EngineClock.nowMs()
-                if (ver != lastVersion) {
-                    lastVersion = ver; lastChangeMs = now
-                    if (onImproved != null) {
-                        val b = IntArray(problem.S * problem.T)
-                        val pv = CpsatBridge.nativeCpsatPoll(job, -1L, b)
-                        if (pv.size >= 2 && pv[1] >= 0) onImproved(NativeEval.unflatten(b, problem.S, problem.T))
-                    }
-                }
-                else if (now - lastChangeMs >= stallStopMs) { stalledOut = true; CpsatBridge.nativeCpsatStop(job) }
-            }
-            if (onTick != null && thread.isAlive && EngineClock.nowMs() >= nextTick) {
-                nextTick += RESOLVE_TICK_MS
-                val v = CpsatBridge.nativeCpsatPoll(job, -1L, noBoard)
-                if (v.size >= 3 && v[1] >= 0) onTick(v[1], v[2])
-            }
         }
         val buf = IntArray(problem.S * problem.T)
         val v = CpsatBridge.nativeCpsatPoll(job, -1L, buf)

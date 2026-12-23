@@ -117,6 +117,8 @@ object OptimizationRepository {
     @Volatile var request: Pair<MagiState, Array<IntArray>>? = null
     @Volatile var seconds: Int = 60
     @Volatile var workers: Int = 4
+    /** 作業が実際に始まった時刻＝画面の時計の起点。始まるのが遅れても、端末に止められて初めからやり直しても、通知の経過と合う。 */
+    @Volatile var startedAt: Long = 0L
 
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()

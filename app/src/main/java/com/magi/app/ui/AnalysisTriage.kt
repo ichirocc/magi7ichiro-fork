@@ -2,6 +2,7 @@ package com.magi.app.ui
 
 import com.magi.app.v6.C1PlateauDiagnosis
 import com.magi.app.v6.CoverageDiagnosis
+import com.magi.app.v6.ForbiddenRunDiag
 import com.magi.app.v6.ForbiddenRunDiagnosis
 import com.magi.app.v6.IssueKind
 import com.magi.app.v6.MirrorKeys
@@ -214,8 +215,18 @@ private fun promotedSoftFamilies(
     return out
 }
 
-/** 崩せない禁止の並びの直す場所（`ForbiddenRunDiagnosis` の案内と同じく、希望の調整か担当の追加）。 */
-private const val C3N_WALL_FIX = "希望（編集タブ＞月次条件）か担当（編集タブ＞年間マスター①）を見直してください。"
+/** 塞がっている禁止の並びの直す場所。希望か手の固定を 1 か所変えれば崩せる並び（[ForbiddenRunDiag.oneRelease]）だけなら、担当のことは言わない。
+ *  直し方の違う並びが混ざったら、全部に効く直し方を言う（片方で足りる並びと、両方が要る並び＝両方）。 */
+private fun c3nWallFix(runs: List<ForbiddenRunDiag>): String = when {
+    !runs.all { it.oneRelease } -> runs.flatMap { it.cells }.let { cells ->
+        (if (cells.any { !it.byHand || it.alsoWish }) "希望（編集タブ＞月次条件）か" else "") +
+            (if (cells.any { it.byHand }) "手の固定（勤務表）か" else "") + "担当（編集タブ＞年間マスター①）を見直してください。"
+    }
+    runs.all { it.freedByWish && it.freedByUnpin } -> "希望（編集タブ＞月次条件）を調整するか、勤務表で手の固定を外してください。"
+    runs.all { it.freedByWish } -> "希望（編集タブ＞月次条件）を調整してください。"
+    runs.all { it.freedByUnpin } -> "勤務表で手の固定を外してください。"
+    else -> "勤務表で手の固定を外し、希望（編集タブ＞月次条件）も調整してください。"
+}
 
 /** 必須違反の行に添える「なぜ残るか」。診断が無い/観測が無いときは空文字＝何も主張しない。 */
 private fun hardDetail(
@@ -226,11 +237,13 @@ private fun hardDetail(
 ): String = when (family) {
     "c3n" -> when {
         forbidden == null || !forbidden.hasRuns -> ""
-        forbidden.allBlocked -> "この希望・担当のままでは崩せません（${forbidden.totalRuns}件すべて）。$C3N_WALL_FIX"
+        forbidden.allBlockedCertified -> "希望か手の固定を変えないかぎり崩せません（${forbidden.totalRuns}件すべて）。${c3nWallFix(forbidden.runs)}"
+        forbidden.allBlocked -> (forbiddenMixedWalls(forbidden) ?: "試した手では崩せませんでした（${forbidden.totalRuns}件すべて）。") + c3nWallFix(forbidden.runs)
         else -> forbidden.runs.firstOrNull { !it.escapable }?.let {
             val span = DayText.range(startDate, it.startDay, it.startDay + maxOf(it.cells.size, 1) - 1)
-            "${it.staffName}さんの $span の「${it.seqLabel}」は、この希望・担当のままでは崩せません。$C3N_WALL_FIX"
-        } ?: "崩す手が残っています。下の行から直し方を探せます。"
+            "${it.staffName}さんの $span の「${it.seqLabel}」は、" +
+                (if (it.certified) "希望か手の固定を変えないかぎり崩せません。" else "試した手では崩せませんでした。") + c3nWallFix(listOf(it))
+        } ?: ("崩す手が残っています。" + if (forbidden.runs.all { it.remakeOnly }) "もう一度つくると直る場合があります。" else "下の行から直し方を探せます。")
     }
     "covU" -> when {
         coverage == null || !coverage.hasShortage -> ""

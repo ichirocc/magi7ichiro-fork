@@ -64,6 +64,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -1163,10 +1164,11 @@ internal fun CoverageDiagnosisCard(ui: UiState, onCancelWish: (Int, Int) -> Unit
 /**
  * 必須違反の原因（CP-SAT が証明した互いに素な最小の組、[com.magi.app.v6.HardCauseText.blocks]）。求めた盤面と条件のまま（[UiState.stopSummary] がある）間だけ出す。
  * 根拠の行（[UiState.boundSummary]）が無くても出す＝上限 0 の日に置いた勤務表では下限は当てはまらないが、原因の証明は成り立つ（置いてあるセルは「置かない」仮定から外して解く）。
- * 読むだけ＝直す操作は問題の一覧と希望の試算にある。
+ * 原因の 1 件を押すと [onOpen] で直す所（[landingForHardCause]、手動固定は勤務表のそのセル）へ移る。
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HardCauseCard(ui: UiState) {
+internal fun HardCauseCard(ui: UiState, onOpen: (com.magi.app.v6.HardCauses.Cause, EditLanding?, String) -> Unit) {
     if (!ui.hasResult || ui.stopSummary == null || ui.hardCauses.isEmpty()) return
     val cs = MaterialTheme.colorScheme
     var all by remember(ui.hardCauses) { mutableStateOf(false) }
@@ -1179,7 +1181,19 @@ internal fun HardCauseCard(ui: UiState) {
                 Surface(color = cs.errorContainer, shape = MaterialTheme.shapes.small) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(b.title, color = cs.onErrorContainer, style = MaterialTheme.typography.titleSmall)
-                        for (l in b.lines) Text(l, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                        for (g in b.groups) {
+                            Text(g.label, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                for (x in g.items) {
+                                    val to = landingForHardCause(x.cause, extWishDayOf(x.cause.staff, ui.schedule, ui.extBanned))
+                                    MagiTextButton(onClick = { onOpen(x.cause, to, b.title) }, contentColor = cs.onErrorContainer,
+                                        modifier = Modifier.heightIn(min = 48.dp).semantics { onClick(label = hardCauseActionLabel(to), action = null) }) {
+                                        DisclosureText(x.text, open = null)
+                                    }
+                                }
+                            }
+                        }
+                        b.note?.let { Text(it, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall) }
                         if (!b.minimal) Text(com.magi.app.v6.HARD_CAUSE_NOT_MINIMAL, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -1200,17 +1214,12 @@ internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Uni
     if (!diag.hasRuns) return
     val cs = MaterialTheme.colorScheme
     var allRuns by remember { mutableStateOf(false) }
-    var confirmRule by remember { mutableStateOf<Pair<String, Int>?>(null) }   // 並びと、その崩せない件数
+    var confirmRule by remember { mutableStateOf<Pair<String, Int>?>(null) }   // 並びと、崩す手が見つからない件数
     var details by remember { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             TileTitle("禁止の並びがなぜ崩せないか", hard = true)
-            val headline = if (diag.allBlocked) {
-                "残り ${diag.totalRuns} 件は全て塞がっています。今の希望・担当のままでは崩せません。"
-            } else {
-                "残り ${diag.totalRuns} 件。崩す手が残っている並びがあります。"
-            }
-            Text(headline, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            Text(forbiddenHeadline(diag), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             val shownRuns = if (allRuns) diag.runs else diag.runs.take(6)
             for (r in shownRuns) {
                 val blocked = !r.escapable
@@ -1222,24 +1231,15 @@ internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Uni
                             Text("${r.staffName}  ${r.seqLabel}",
                                 color = onContainer, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                             MagiTagChip(
-                                text = forbiddenRunTag(!blocked),
+                                text = forbiddenRunTag(!blocked, r.certified),
                                 color = if (blocked) MagiAccent.red else MagiAccent.blue,
                             )
                         }
                         Text(forbiddenRunCellsLine(r.cells.map { it.dayLabel to it.shiftSymbol }), color = onContainer, style = MaterialTheme.typography.bodySmall)
                         // [3.712.0] セルごとの判定と理由は「詳しく」の中だけ。玉突きの定型文は行に出さず末尾に 1 回。
                         if (details) {
-                        val cellsTxt = r.cells.joinToString(" ・ ") { c ->
-                            val tag = when (c.escape) {
-                                com.magi.app.v6.ForbiddenCellEscape.FREE -> "崩せる"
-                                com.magi.app.v6.ForbiddenCellEscape.CHAIN -> "玉突きで崩せる"
-                                com.magi.app.v6.ForbiddenCellEscape.ADJACENT -> "隣接日調整で崩せる"
-                                com.magi.app.v6.ForbiddenCellEscape.PINNED -> "本人の希望"
-                                com.magi.app.v6.ForbiddenCellEscape.BLOCKED -> "塞がり"
-                            }
-                            "${c.dayLabel} ${c.shiftSymbol}=$tag"
-                        }
-                        Text(cellsTxt, color = onContainer, style = MaterialTheme.typography.bodySmall)
+                        Text(r.cells.joinToString(" ・ ") { "${it.dayLabel} ${it.shiftSymbol}=${forbiddenCellTag(it)}" },
+                            color = onContainer, style = MaterialTheme.typography.bodySmall)
                         if (r.hint != com.magi.app.v6.V6PortAnalyzer.FORBIDDEN_CHAIN_HINT) Text(r.hint, color = onContainer, style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -1249,7 +1249,7 @@ internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Uni
             if (details && diag.runs.any { it.hint == com.magi.app.v6.V6PortAnalyzer.FORBIDDEN_CHAIN_HINT }) Text(FORBIDDEN_RETRY_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             DiagDetailToggle(details, { details = !details }, closedText = DIAG_DETAILS_LABEL, openText = DIAG_DETAILS_LABEL)
 
-            // [壁の名指しと緩和] 「崩せない」判定の run を並び（ルール）ごとに集約し、そのルールを
+            // [壁の名指しと緩和] 塞がっている run を並び（ルール）ごとに集約し、そのルールを
             //   その場で削除できるようにする。制約画面へ行って行を探す往復を省く導線。
             //   崩す手が残っている並びは探索で解けうるので出さない（先にルールを消させない）。
             val walls = diag.runs.filter { !it.escapable }
@@ -1258,8 +1258,8 @@ internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Uni
                 .sortedByDescending { it.second.size }
             if (walls.isNotEmpty()) {
                 Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
-                Text("崩せない原因の並び", style = MaterialTheme.typography.titleSmall)
-                Text("この並びを禁止するかぎり、必須違反は残ります。ルールを外すとすぐ再チェックします（元に戻せます）。",
+                Text(FORBIDDEN_WALL_HEADING, style = MaterialTheme.typography.titleSmall)
+                Text(forbiddenWallNote(proven = walls.all { (_, rows) -> rows.all { it.certified } }),
                     style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 for ((seqLabel, rows) in walls) {
                     val who = rows.map { it.staffName }.distinct()
@@ -1287,7 +1287,7 @@ internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Uni
         MagiAlertDialog(
             onDismissRequest = { confirmRule = null },
             title = { DialogHeader("禁止の並びを解除しますか？", { confirmRule = null }) },
-            text = { Text("「$seq」の禁止を全員について外します（いま崩せない並び ${n}件）。元に戻せます。") },
+            text = { Text(forbiddenRelaxText(seq, n)) },
             confirmButton = { DialogDangerButton("解除する", onClick = { confirmRule = null; onRelaxRule(seq) }) },
             dismissButton = { DialogDismissButton(onClick = { confirmRule = null }, text = "解除しない") },
         )

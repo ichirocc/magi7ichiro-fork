@@ -207,12 +207,6 @@ object PolishGate {
     /** [3.540.0] 回数連鎖研磨（`CountChainPolish`）を後処理に入れる。既定 **false**（A/B 138 ペアで新2/同等135/旧1＝ゲート不合格、docs/algorithm_portfolio.md）。 */
     @Volatile var countChainPolish: Boolean = false
 
-    /**
-     * MAFS-II の試験（仕様書 §11 の予算の適応）: 解き直し（CP-SAT）の最良が [RESOLVE_STALL_STOP_MS] 更新されなければ打ち切り、
-     * 残りを使わずに後処理へ進む。既定 **false**（測定中。ON/OFF の比較は docs/history の 3.727.106）。
-     */
-    @Volatile var mafs2Enabled: Boolean = false
-
     /** シーソーの 3 人 × 2 日の巡回（[CycleSwapPolish]、`docs/seesaw.md` §6）を後処理の最後に入れる。既定 **false**（対の比較で採否）。 */
     @Volatile var cycleSwapPolish: Boolean = false
 
@@ -223,26 +217,17 @@ object PolishGate {
     @Volatile var seesawRelink: Boolean = false
     /** CP-SAT（OR-Tools）を作成と併走させ、下限・ギャップ・より良い勤務表を得る（`docs/cpsat_formal.md`）。OR-Tools を組み込んだビルドだけで効く。 */
     @Volatile var cpsatCoRun: Boolean = true
-    /** 探索が頭打ちになったら CP-SAT で一部だけ解き直す（[CpsatResolve]、`docs/cpsat_formal.md`「解き直し」）。既定 **false**（実機で測ってから既定を決める、
-     *  2026-11-16 ユーザー指示「スイッチは UI で既定 OFF」）。OR-Tools を組み込んだビルドだけで効く。 */
-    @Volatile var cpsatResolve: Boolean = false
-    /** 後処理の最後に、最終盤面へ 3 人の組の貪欲な解き直し（`magi_cpsat::cohortGreedy`）を予約枠の時間でかける。既定 **true**（12 月＋付属実データ 6 件の 180 秒 18 対で 15 勝 3 敗・必須増 0、3.727.139）。OR-Tools を組み込んだビルドだけで効く。 */
+    /** 後処理の最後に、最終盤面へ組の解き直し（`magi_cpsat::polishBoard`、[CpsatResolve.polish]）を残り時間でかける。既定 **true**（12 月＋付属実データ 6 件の 180 秒 18 対で 15 勝 3 敗・必須増 0、3.727.139）。OR-Tools を組み込んだビルドだけで効く。 */
     @Volatile var cpsatCohortPolish: Boolean = true
-    /** PORTFOLIO の役割を残り違反に合わせて選ぶ（[OpportunityController]、ROGS の最小版）。既定 **false**（実データで測ってから既定を決める）。 */
-    @Volatile var rogsController: Boolean = false
 
     /** 必須違反が構造の下限に届いたら停滞閾値を短縮する（`effectiveStallMs` の basePlateau）。false＝下限に届いても通常閾値で粘る。
      *  既定 **true**＝従来どおり（実機ログ 2026-10-15: 300 s 予算で 59 s に終わった件の測定用。採否は測ってから）。 */
     @Volatile var floorShortStall: Boolean = true
 
-    /** 根拠の精度（`docs/stall_escape.md` §5.3、3.643.0）: 経験的な c3n 壁（探索手の全滅）は、1 手探索（`FixSuggester`、上限 2 s）でも必須を減らす手が
-     *  無いときだけ短縮に使う。希望固定だけの壁（証明相当）は従来どおり。既定 **false**（計測は経験的な壁のフィクスチャ待ち＝ベンチの腕 `deep`、`docs/stall_escape.md` §11）。 */
-    @Volatile var c3nWallDeepCheck: Boolean = false
     /** 背景実行の再開（プロセス終了後に WorkManager が Worker だけ起こす）で設定画面の値が既定へ戻らないよう、
      *  投入時の値をまとめて inputData へ載せる。鍵はフラグ名。フラグを足したらここと [restore] にも足す。 */
     fun snapshot(): Map<String, Any> = mapOf(
         "wideC3nBreakDays" to wideC3nBreakDays,
-        
         "wishConflictFloorMode" to wishConflictFloorMode.name,
         "c1EjectionChain" to c1EjectionChain, "allFamilyEjectionChain" to allFamilyEjectionChain, "ejectionPipelineFocus" to ejectionPipelineFocus.name,
         "ejectionPipelineHardLeg" to ejectionPipelineHardLeg,
@@ -252,9 +237,8 @@ object PolishGate {
         "countChainPolish" to countChainPolish,
         "membraneCellLns" to membraneCellLns, "cycleSwapPolish" to cycleSwapPolish,
         "seesawRelink" to seesawRelink,
-        "cpsatCoRun" to cpsatCoRun, "cpsatResolve" to cpsatResolve, "cpsatCohortPolish" to cpsatCohortPolish, "rogsController" to rogsController,
-        
-        "aptFairHeavySoftGuard" to AptFairPolish.heavySoftGuard, "floorShortStall" to floorShortStall, "c3nWallDeepCheck" to c3nWallDeepCheck,
+        "cpsatCoRun" to cpsatCoRun, "cpsatCohortPolish" to cpsatCohortPolish,
+        "aptFairHeavySoftGuard" to AptFairPolish.heavySoftGuard, "floorShortStall" to floorShortStall,
         "ejectionPipelineShallowOnly" to EjectionChainPipeline.shallowOnly,
         "objectiveMethod" to ObjectiveWeights.method.name,
     )
@@ -263,7 +247,6 @@ object PolishGate {
     fun restore(m: Map<String, Any?>) {
         fun b(k: String, set: (Boolean) -> Unit) { (m[k] as? Boolean)?.let(set) }
         b("wideC3nBreakDays") { wideC3nBreakDays = it }
-        
         (m["wishConflictFloorMode"] as? String)?.let { n -> WishFloorMode.entries.firstOrNull { it.name == n }?.let { wishConflictFloorMode = it } }
         b("c1EjectionChain") { c1EjectionChain = it }; b("allFamilyEjectionChain") { allFamilyEjectionChain = it }
         (m["ejectionPipelineFocus"] as? String)?.let { n -> EjectionChainPipeline.Focus.entries.firstOrNull { it.name == n }?.let { ejectionPipelineFocus = it } }
@@ -274,11 +257,10 @@ object PolishGate {
         b("combineExhaustPairs") { combineExhaustPairs = it }
         b("membraneCellLns") { membraneCellLns = it }; b("cycleSwapPolish") { cycleSwapPolish = it }
         b("seesawRelink") { seesawRelink = it }
-        b("cpsatCoRun") { cpsatCoRun = it }; b("cpsatResolve") { cpsatResolve = it }; b("cpsatCohortPolish") { cpsatCohortPolish = it }; b("rogsController") { rogsController = it }
+        b("cpsatCoRun") { cpsatCoRun = it }; b("cpsatCohortPolish") { cpsatCohortPolish = it }
         b("aptFairSoftTolerance") { aptFairSoftTolerance = it }
         b("countChainPolish") { countChainPolish = it }
-        
-        b("aptFairHeavySoftGuard") { AptFairPolish.heavySoftGuard = it }; b("floorShortStall") { floorShortStall = it }; b("c3nWallDeepCheck") { c3nWallDeepCheck = it }
+        b("aptFairHeavySoftGuard") { AptFairPolish.heavySoftGuard = it }; b("floorShortStall") { floorShortStall = it }
         b("ejectionPipelineShallowOnly") { EjectionChainPipeline.shallowOnly = it }
         (m["objectiveMethod"] as? String)?.let { n -> ObjectiveMethod.entries.firstOrNull { it.name == n }?.let { ObjectiveWeights.method = it } }
     }

@@ -9,12 +9,10 @@ class EngineConfigTest {
         val d = EngineConfig()
         assertEquals(0.9, d.normalStallFraction, 0.0)
         assertEquals(true, d.floorShortStall)
-        assertEquals(false, d.c3nWallDeepCheck)
         assertEquals(false, d.combineExhaustPairs)
         assertEquals(false, d.aptFairSoftTolerance)
         assertEquals(false, d.countChainPolish)
         assertEquals(false, d.wideC3nBreakDays)
-        assertEquals(false, d.cpsatResolve)
         assertEquals(EjectionFlags(c1Chain = false, allFamilyChain = false, pipelineFocus = EjectionChainPipeline.Focus.BOTH,
             pipelineHardLeg = false, maxMillis = 10_000L, holeFocus = true, holeSoftOnly = true), d.ejection)
         assertEquals(d, EngineConfig.snapshot())
@@ -31,14 +29,14 @@ class EngineConfigTest {
     }
 
     @Test fun snapshotIsFixedAtTheStartOfTheRun() {
-        val saved = PolishGate.c3nWallDeepCheck
+        val saved = PolishGate.countChainPolish
         try {
-            PolishGate.c3nWallDeepCheck = true
+            PolishGate.countChainPolish = true
             val c = EngineConfig.snapshot()
-            PolishGate.c3nWallDeepCheck = false
-            assertEquals(true, c.c3nWallDeepCheck)
+            PolishGate.countChainPolish = false
+            assertEquals(true, c.countChainPolish)
         } finally {
-            PolishGate.c3nWallDeepCheck = saved
+            PolishGate.countChainPolish = saved
         }
     }
 

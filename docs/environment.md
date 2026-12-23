@@ -14,7 +14,7 @@
 - 案件別 Docker コンテナの構成案と実行記録（ユーザー提供、compose 定義は未収録）: `docs/containers_per_task.md`
 
 ## CI（GitHub Actions）
-- ブランチで走るのは Design Lint / Native Parity Check / V6 Engine Check。Release Build と Android SDK は main への push で走る。
+- ブランチで走るのは Design Lint / Native Parity Check / V6 Engine Check。Android SDK は main への push でも走る。Release Build は手で起動するか、`v*` のタグで走る（main への push では走らない）。
 - **UI（Compose）のコンパイル検証はブランチでも取れる**: `android-sdk.yml` は `workflow_dispatch` を持つので、
   `actions_run_trigger(run_workflow, workflow_id=android-sdk.yml, ref=<作業ブランチ>)` で debug/release の
   assemble ＋ Android Lint が走る（約 8 分）。ホストでは `ui/` の Compose ファイルをコンパイルできないため、

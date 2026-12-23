@@ -56,11 +56,10 @@ object FixSuggester {
         maxResults: Int = 8,
         deadlineMs: Long = 8000L,
         ejectionChain: Boolean = false,
-        strictNewHard: Boolean = true,
         /** 既定は呼び出し時の設定の写し。 */
         ejection: EjectionFlags = EngineConfig.snapshot().ejection,
     ): List<FixSuggestion> =
-        suggestResult(state, schedule, focusStaff, focusShift, maxResults, deadlineMs, ejectionChain, strictNewHard, ejection).suggestions
+        suggestResult(state, schedule, focusStaff, focusShift, maxResults, deadlineMs, ejectionChain, ejection).suggestions
 
     /** [suggest] に打ち切りの有無を添えたもの。 */
     fun suggestResult(
@@ -71,12 +70,11 @@ object FixSuggester {
         maxResults: Int = 8,
         deadlineMs: Long = 8000L,
         ejectionChain: Boolean = false,
-        strictNewHard: Boolean = true,
         ejection: EjectionFlags = EngineConfig.snapshot().ejection,
     ): Result {
         val p = Problem(state)
         if (p.S < 1 || p.T < 1) return Result(emptyList(), false)
-        return Session(state, p, normalizeSchedule(schedule, p), focusStaff, focusShift, deadlineMs, ejectionChain, strictNewHard, ejection).run(maxResults)
+        return Session(state, p, normalizeSchedule(schedule, p), focusStaff, focusShift, deadlineMs, ejectionChain, ejection).run(maxResults)
     }
 
     private class Quad(val sug: FixSuggestion, val dHard: Int, val dTotal: Int, val dWeighted: Double)
@@ -86,15 +84,14 @@ object FixSuggester {
         private val state: MagiState, private val p: Problem, private val s: Array<IntArray>,
         private val focus: Int?, private val focusShift: Int?, private val deadlineMs: Long,
         private val ejectionChain: Boolean = false,
-        private val strictNewHard: Boolean = true,
         private val ejection: EjectionFlags = EjectionFlags(),
     ) {
         private val base = UnifiedViolationChecker.check(state, s)
         private val baseHardKeys = ViolationIdentity.keys(base, hardOnly = true)
 
-        /** 必須の族の件数が増えるか、[strictNewHard] なら別の職員・日・枠に必須違反が新たに生まれる手（[introducesHardViolation]）。 */
+        /** 必須の族の件数が増えるか、別の職員・日・枠に必須違反が新たに生まれる手（[introducesHardViolation]）。 */
         private fun introduces(rep: ViolationReport): Boolean =
-            newHardFamilyViolation(base, rep) != null || (strictNewHard && ViolationIdentity.keys(rep, hardOnly = true).any { it !in baseHardKeys })
+            newHardFamilyViolation(base, rep) != null || ViolationIdentity.keys(rep, hardOnly = true).any { it !in baseHardKeys }
         private val found = ArrayList<Quad>()
         private val start = EngineClock.nowMs()
 
@@ -303,7 +300,8 @@ object FixSuggester {
             var windows = 0
             for (j in targetDays()) {
                 if (timeUp() || windows >= Limits.WINDOW_DAYS) break
-                val movable = (0 until p.S).filter { !p.wishLocked(it, j) }
+                // 置けるシフトが 1 つも無い人（担当を全部外したグループなど）は、組み合わせに入れない。
+                val movable = (0 until p.S).filter { i -> !p.wishLocked(i, j) && p.allowedShiftsForStaff(i).any { !banNew(i, j, it) } }
                 if (movable.size < 2) continue
                 // 違反関与(countHot)を優先、focus があれば先頭に。
                 val ranked = movable.sortedByDescending { it in countHot }

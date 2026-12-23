@@ -11,7 +11,7 @@ import com.magi.app.model.MagiState
  *
  * [applyCpsat]（3.727.158）: 上の 1〜2 セルの手で減らない盤面を CP-SAT で解く。実データ 2027-01 は必須 4 が「上限 0 の日に置かない」範囲の
  * 最少で、上限 0 の日に 1 つ置くと 3（4 セルの組み替え）・2 つ置くと 2（11 セル）＝1 手では届かない。必須の件数 → 上限 0 の日に置く数 →
- * 重み、の順に最小にする（`magi_cpsat::dayCapRelief`。入力から変えるセルの数は、重みの段の出発点を入力の近くに置くための中間の段）。
+ * 入力から変えるセルの数、の順に最小にする（`magi_cpsat::dayCapRelief`）。ほかの違反は見ない＝このあと [CpsatResolve.polish] が磨き直す。
  * どの段も回数固定（下限＝上限）を入力より目標から離さない。CP-SAT の無いビルド（JVM のテスト・C#）では何もしない。
  */
 object DayCapHardRelief {
@@ -77,6 +77,13 @@ object DayCapHardRelief {
             hold = null; blocks = PinBlockAttribution()
         }
         return Result(cur, best, placed, pinHold = hold, pinBlocks = blocks.takeIf { !it.isEmpty })
+    }
+
+    /** 救済で必須が減る盤面か（[apply] を 1 秒・[applyCpsat] を 4 秒まで試すだけ。盤面は変えない）。 */
+    fun lowers(state: MagiState, schedule: Array<IntArray>, report: ViolationReport, seed: Long, shouldStop: () -> Boolean): Boolean {
+        if (report.hard <= 0 || cachedProblem(state).dayCapZero == null) return false
+        return apply(state, schedule, report, EngineClock.nowMs() + 1_000L).report.hard < report.hard ||
+            applyCpsat(state, schedule, report, 6.0, Runtime.getRuntime().availableProcessors().coerceIn(1, 4), seed, shouldStop = shouldStop).report.hard < report.hard
     }
 
     private fun cellText(state: MagiState, cell: Triple<Int, Int, Int>) =
