@@ -36,6 +36,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -456,18 +457,18 @@ internal fun ChainFixPreviewDialog(p: ChainFixPreview, onApply: () -> Unit, onDi
 }
 
 /** 「相談事項に登録」。積んだあとは「相談中」の札＝結果を形で返す（シートやダイアログの下では Snackbar が見えない。
- *  無効ボタンの文字は 38% で状態色の基準 3:1 を割るので、札にする＝ux_test_checklist A1）。 */
+ *  無効ボタンの文字は 38% で状態色の基準 3:1 を割るので、札にする＝ux_test_checklist A1）。[contentColor]＝置く面に合う文字の色（色つきの面では on〜Container を渡す）。 */
 @Composable
 internal fun ConsultButton(consulted: Boolean, modifier: Modifier = Modifier, held: Boolean = false, onHold: (() -> Unit)? = null, onUndo: (() -> Unit)? = null,
-                           label: String = CONSULT_BUTTON, holdLabel: String = CONSULT_HOLD_BUTTON, onClick: () -> Unit) {
+                           label: String = CONSULT_BUTTON, holdLabel: String = CONSULT_HOLD_BUTTON, contentColor: Color = MaterialTheme.colorScheme.primary, onClick: () -> Unit) {
     // [3.696.0] 札の隣に「取り消す」＝積んだ直後の押し間違いを戻せる（端末報告「相談中を元に戻せない」）。
     if (consulted) Row(modifier.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         MagiTagChip(text = if (held) CONSULT_HELD else CONSULT_DONE, color = MagiAccent.orange)
-        if (onUndo != null) MagiTextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp)) { Text(CONSULT_UNDO_BUTTON) }
+        if (onUndo != null) MagiTextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp), contentColor = contentColor) { Text(CONSULT_UNDO_BUTTON) }
     }
     else Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        MagiTextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
-        if (onHold != null) MagiTextButton(onClick = onHold, modifier = Modifier.heightIn(min = 48.dp)) { Text(holdLabel) }
+        MagiTextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp), contentColor = contentColor) { Text(label) }
+        if (onHold != null) MagiTextButton(onClick = onHold, modifier = Modifier.heightIn(min = 48.dp), contentColor = contentColor) { Text(holdLabel) }
     }
 }
 
@@ -797,7 +798,8 @@ internal fun OperatorNextActionCard(
         relax = relax?.let { relaxTarget(it.result, ui) }?.let { "${it.name} ${it.span}" },
         tour = tourNext ?: creation?.next)
     val fontScale = LocalDensity.current.fontScale
-    val wishLabel = homeTargetLabel(HOME_WISH_BUTTON, nextTarget, null, fontScale)
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val wishLabel = homeTargetLabel(HOME_WISH_BUTTON, nextTarget, null, fontScale, widthDp)
     val hardNow = hardText(ui.breakdown, ui.bestHard)
     val plan = when (kind) {
         // [校正] 「やめる」は下部コマンドバーに常設済み。見出し文は下の進捗行と重複のため出さない（ユーザー赤囲い指示）。
@@ -821,14 +823,14 @@ internal fun OperatorNextActionCard(
         // [思考誘導S0] 未完成は「足りる？→1手ある？→希望が関わる？」の順に答え、主ボタンを1つだけ出す（段の順は homePlan）。
         HomePlanKind.GUIDED_FIX ->
             OpNextPlan(amber, onAmber, shortage?.headline ?: "",
-                homeTargetLabel("直し方を見る", nextTarget, null, fontScale), onFix, true, null, onSetup)
+                homeTargetLabel("直し方を見る", nextTarget, null, fontScale, widthDp), onFix, true, null, onSetup)
         HomePlanKind.APPLY_MOVE -> {
             // [3.643.0] 旧「AIの解決提案」カードをここへ統合＝同じ問題について、手と効果（分かったこと）と「この手を使う」（操作）を 1 枚に。
             val top = ui.fixSuggestions.first { it.deltaHard < 0 }
             val (hardLine, caution) = fixImpactLines(top)
             // 必須の変化（族ごと）と増える要調整だけ（件・回・人・pt を 1 つの合計に足さない＝統合仕様 INV-07）。補助は確認の画面を開くだけ。
             OpNextPlan(amber, onAmber, homeFixHeadline(hardNow, topResolved),
-                homeTargetLabel("直す1手を見る", nextTarget, null, fontScale), onShowMove, true, REVIEW_CHANGE_BUTTON, { onApplyMove(top) },
+                homeTargetLabel("直す1手を見る", nextTarget, null, fontScale, widthDp), onShowMove, true, REVIEW_CHANGE_BUTTON, { onApplyMove(top) },
                 body = fixDisplayLabel(top.label),
                 note = (hardChangeLine(top.diff) ?: hardLine) + (caution?.let { "\n$it" } ?: ""))
         }
@@ -851,7 +853,7 @@ internal fun OperatorNextActionCard(
                 wishLabel, onShowWishes, true, null, onSetup)
         // [UI-S1] 次にやることの先頭があれば主は「1を開く（名前の種類）」＝そのセルのシート。一覧は「問題をすべて見る」。
         HomePlanKind.LIST -> nextItems.firstOrNull()?.let { first ->
-            OpNextPlan(amber, onAmber, nextTarget ?: "", homeOpenFirstLabel(first, fontScale), { onOpenNext(first.tourAt) }, true, null, onSetup)
+            OpNextPlan(amber, onAmber, nextTarget ?: "", homeOpenFirstLabel(first, fontScale, widthDp), { onOpenNext(first.tourAt) }, true, null, onSetup)
         } ?: OpNextPlan(amber, onAmber, nextTarget ?: "", HOME_LIST_BUTTON, onShowList, true, null, onSetup)
     }
     // 並びは純関数 `homeCardSections` が決める＝ここは区画ごとの中身を描くだけ（C# と 1 対 1）。
@@ -1159,12 +1161,13 @@ internal fun CoverageDiagnosisCard(ui: UiState, onCancelWish: (Int, Int) -> Unit
 
 
 /**
- * 必須違反の原因（CP-SAT が証明した互いに素な最小の組、[com.magi.app.v6.HardCauseText.blocks]）。結果の根拠の行と同じ条件で出す。
+ * 必須違反の原因（CP-SAT が証明した互いに素な最小の組、[com.magi.app.v6.HardCauseText.blocks]）。求めた盤面と条件のまま（[UiState.stopSummary] がある）間だけ出す。
+ * 根拠の行（[UiState.boundSummary]）が無くても出す＝上限 0 の日に置いた勤務表では下限は当てはまらないが、原因の証明は成り立つ（置いてあるセルは「置かない」仮定から外して解く）。
  * 読むだけ＝直す操作は問題の一覧と希望の試算にある。
  */
 @Composable
 internal fun HardCauseCard(ui: UiState) {
-    if (!ui.hasResult || ui.boundSummary == null || ui.hardCauses.isEmpty()) return
+    if (!ui.hasResult || ui.stopSummary == null || ui.hardCauses.isEmpty()) return
     val cs = MaterialTheme.colorScheme
     var all by remember(ui.hardCauses) { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
@@ -2121,7 +2124,7 @@ internal fun FixSuggestionCard(ui: UiState, onSearch: () -> Unit, onApply: (com.
                             caution?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSecondaryContainer) }
                             Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 // [3.645.0/仕様 5.3] 当てずに相談してから決める＝手と効果を相談中の一覧へ。
-                                ConsultButton(isConsulted(ui.consults, consultFix(s)), onUndo = { consultMatch(ui.consults, consultFix(s))?.let { onCancelConsult(it) } }) { onConsult(s) }
+                                ConsultButton(isConsulted(ui.consults, consultFix(s)), onUndo = { consultMatch(ui.consults, consultFix(s))?.let { onCancelConsult(it) } }, contentColor = cs.onSecondaryContainer) { onConsult(s) }
                                 // 押しても確認の画面が開くだけ＝見るだけの外枠ボタン（塗りの主は画面に 1 つ、INV-09）。
                                 MagiOutlinedButton(onClick = { onApply(s) }, enabled = !ui.running) {
                                     Text(REVIEW_CHANGE_BUTTON)
@@ -2256,7 +2259,7 @@ internal fun GroupEqualizeDialog(ui: UiState, onConfirm: (Set<Int>) -> Unit, onD
                                 .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text((if (on) "✓ " else "") + sym, color = if (on) fg else cs.onSurfaceVariant,
+                            Text((if (on) "✓ " else "") + sym, color = if (on) fg else cs.onSurface,
                                 fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
@@ -2358,9 +2361,11 @@ internal fun AgentCard(ui: UiState, relaxFound: Boolean, onUndo: () -> Unit, bar
                 Text(agentSoftDetail(rec), style = MaterialTheme.typography.bodySmall)
                 rec.steps.forEachIndexed { k, s -> Text("${k + 1}. $s", style = MaterialTheme.typography.bodySmall) }
             }
+            // ホームの主カード（緑・赤・要調整の面）に載る＝既定の primary では 4.5:1 を割る（DESIGN.md §3.1）
+            val fg = LocalContentColor.current
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MagiTextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = 48.dp)) { DisclosureText("当てた手", open) }
-                MagiTextButton(onClick = onUndo, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp)) { Text("代行の分を元に戻す") }
+                MagiTextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = 48.dp), contentColor = fg) { DisclosureText("当てた手", open) }
+                MagiTextButton(onClick = onUndo, enabled = !ui.running, modifier = Modifier.heightIn(min = 48.dp), contentColor = fg) { Text("代行の分を元に戻す") }
             }
         }
     }

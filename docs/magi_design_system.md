@@ -54,7 +54,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 | `pink` | 希望 / 個人属性 |
 | `red` | 重大違反 / NG制約 |
 | `gray` | 休み / 無効 |
-| `blueText` | 文字に使う青（曜日の「土」など）。`blue` は文字に足りないため（カード地 5.03:1、パレット `all` の外、3.657.0） |
+| `blueText` | 文字に使う青（曜日の「土」など）。`blue` は紙色の地で 4.42:1＝文字に足りないため（`blueText` は白いカード 6.38:1・紙色の地 5.92:1。パレット `all` の外、3.657.0） |
 
 意味付け: 最適化成功=green / 実行中=blue / 警告=orange / 重大違反=red / 希望・個人属性=pink|purple。
 **上の「早番/日勤/…」は色の由来を説明する語であって、シフトの判定には使わない**（次項）。
@@ -158,7 +158,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```kotlin
 @Composable fun MagiStatCard(label: String, value: String, accent: Color? = null, modifier: Modifier = Modifier)
 ```
-- value=`displaySmall`(40 Bold)、label=`labelMedium`+`onSurfaceVariant`。
+- value=`headlineSmall`(24 Bold・等幅数字)、label=`labelMedium`+`onSurfaceVariant`。
 - accent 指定時は value をその色に。複数並置は `Row{ Modifier.weight(1f) }`。
 
 ### 4.4 MagiQuickActionTile ⬜（`QuickActionTile` は**存在しない**。3.409.10 で ✅ を訂正）
@@ -244,8 +244,8 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 - `background` 地 / 上部に大タイトル / 縦スクロール `Column(padding(horizontal=screenH), spacedBy(section))`。
 - 既存の各タブ Column ラッパを段階的に置換。
 - **大タイトルだけ先に実装済み（リデザイン A段 手順3）**: `MagiScreenTitle(text, modifier)`（`MagiComponents.kt`、`headlineMedium`・`onBackground`・`heading()`）を各タブ本文の先頭（`MagiApp` の縦スクロール列の最初）に置く。上部バーは「MAGI」の文字＋状態の札だけで、画面名は薄い帯に縮んだときだけ出す。タブ切替は本文の 150ms フェードイン。
-- **カードの見出し（リデザイン A段 手順4）**: `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`、`titleMedium`・`heading()`＋右端の補助 1 つ）。新設だけで、既存カードの置き換えは画面ごとの手順で行う。島（`MagiGroup`）の見出しは上に 4dp（積んだ島の間 8→12dp）、`ScopeHeaderCard` の副題は `bodySmall`。
-- **ボタンの共通ラッパー（リデザイン A段 手順5）**: `MagiPrimaryButton`（塗り）/ `MagiOutlinedButton`（外枠）を `MagiComponents.kt` に新設（capsule・最小の高さ 48dp・labelLarge・横余白 20dp、色は Material の既定）。`MagiTextButton` の形の既定を capsule に（地 onSurface 8% は不変）。新設だけで、画面側の直呼びの置き換えは後の手順で行う。
+- **カードの見出し（リデザイン A段 手順4）**: `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`、`titleMedium`・`heading()`＋右端の補助 1 つ）。既存カードは 3.727.162 の手順 7〜13 で置き換えた。島（`MagiGroup`）の見出しは上に 4dp（積んだ島の間 8→12dp）、`ScopeHeaderCard` の副題は `bodySmall`。
+- **ボタンの共通ラッパー（リデザイン A段 手順5）**: `MagiPrimaryButton`（塗り）/ `MagiOutlinedButton`（外枠）を `MagiComponents.kt` に新設（capsule・最小の高さ 48dp・labelLarge・横余白 20dp、色は Material の既定）。`MagiTextButton` の形の既定を capsule に（地 onSurface 8% は不変）。画面側の直呼びは 3.727.162 の手順 7〜13 で置き換えた（色つきのボタンなど、直呼びのまま残した物を除く）。
 - **チップ・ゲージ・ダイアログ・注記（リデザイン A段 手順6）**: `MagiTagChip` は枠なし・地 14%・余白 横 12/縦 8。`MagiScoreGauge` は数値 `displaySmall`（等幅数字）・バー 8dp。`MagiAlertDialog` は題 `titleLarge`・題と本文の間 16dp。`SectionNote` は面なしの `bodySmall` 1 文。
 
 ### 4.14 ポップアップ共有部品 ✅（`Affordance.kt`・全ダイアログ/シート/ピッカーの正典）

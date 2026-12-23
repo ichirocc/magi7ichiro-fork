@@ -68,7 +68,7 @@ class Review3719Test {
         assertFalse(lowContrastOutline(wcagLuminance("#C68B0C"), surface))
     }
 
-    // 3.727.168: 勤務表は紙色の地（background #F4F7F7）の上。比べる相手を地にすると、
+    // 3.727.169: 勤務表は紙色の地（background #F4F7F7）の上。比べる相手を地にすると、
     // 白と比べては外れていた淡い 4 色にも輪郭が付き、付いていた色から外れるものは無い。
     @Test fun outlineIsJudgedAgainstThePaperTheGridSitsOn() {
         val white = wcagLuminance("#FFFFFF"); val paper = wcagLuminance("#F4F7F7")

@@ -202,7 +202,9 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     }
     // [Web反映/Wake Lock] 最適化(前景)中は画面を消灯させない＝計算の中断・ライブ表示の停止を防ぐ。
     val rootView = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(ui.keepScreenOn) { rootView.keepScreenOn = ui.keepScreenOn }
+    // 勤務表の画像を端末内の AI で読む間も消さない（AI は前面にいる間だけ使える）。書くのはここだけ（2 か所で書くと、画面を回したときに後から配られる方が消してしまう）。
+    val runAwake = ui.keepScreenOn
+    LaunchedEffect(runAwake) { vm.aiImage.collect { rootView.keepScreenOn = runAwake || it?.progress != null } }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val magiHaptic = rememberMagiHaptics()
@@ -659,8 +661,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     // [リデザイン A段 手順3] 画面名は本文の先頭（MagiScreenTitle）。上部バーは薄い帯に縮んだときだけ同じ名前を出す（本文の画面名が流れて見えなくなるため）。
     val tabName = when (tab) { 0 -> "ホーム"; 1 -> "勤務表"; 2 -> "編集"; 3 -> "分析"; else -> "設定" }
     // タブを替えたら本文を 150ms でフェードイン（初回は動かさない。端末の「アニメーションを削除」では即時）。
+    //   替えた直後の 1 コマは、動かす仕事がまだ始まっていない＝そのまま描くと「見える → 消える → 現れる」とちらつくので、始まるまで描かない（3.727.168）。
     val tabFade = remember { Animatable(1f) }
     var fadedTab by remember { mutableIntStateOf(tab) }
+    val fadeOn = android.animation.ValueAnimator.areAnimatorsEnabled()
     LaunchedEffect(tab) {
         if (fadedTab != tab) { fadedTab = tab; tabFade.snapTo(0f); tabFade.animateTo(1f, tween(150)) }
     }
@@ -717,7 +721,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .graphicsLayer { alpha = tabFade.value }
+                .graphicsLayer { alpha = if (fadeOn && fadedTab != tab) 0f else tabFade.value }
                 .padding(horizontal = 16.dp)
                 .padding(top = if (oneHand) 120.dp else 0.dp) // 片手モード: 内容を親指の届く下方へ
                 // [3.481.0] verticalScroll より外側（＝スクロールで動かないビューポート側）の座標を測る。
@@ -953,17 +957,17 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 initialStaff = deepLinkWishStaff.takeIf { it >= 0 }, initialDay = deepLinkDay.takeIf { it >= 0 && deepLinkWishStaff >= 0 },
                                 onInitialConsumed = { deepLinkWishStaff = -1; deepLinkDay = -1 })
                             AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.state?.let { st -> vm.aiGuard { AiInput.parseWishes(st, l, AiInput.Heard(st, h, check = false)) } } }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
+                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.aiRereadWishes(l, h) }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
                                 describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
                                 apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
                                 preselect = { w -> vm.state?.let { st -> AiInput.preselect(st, w) } ?: true }, nothingRead = AI_WISH_NOTHING)
+                            val imageNow by vm.aiImage.collectAsStateWithLifecycle()
                             AiImageImportRow(enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { image, onProgress -> vm.aiReadImage(image, onProgress) },
+                                now = imageNow, start = { vm.startAiImage(it) }, close = { vm.closeAiImage() },
                                 summary = { r -> vm.state?.let { AiImage.summaryParts(it, r) } },
-                                apply = { r, withWishes -> vm.applyAiImage(r, withWishes) },
-                                loadFailed = { e -> vm.aiImageLoadFailed(e) })
+                                apply = { r, withWishes -> vm.applyAiImage(r, withWishes) })
                             AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.state?.let { st -> vm.aiGuard { AiInput.parseQuery(st, l, AiInput.Heard(st, h, check = false)) } } },
+                                read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.aiRereadQuery(l, h) },
                                 find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
                             ws1View?.let { NeedCalendarCard(ui, it, conditionsView, onEditEvent, scrollKey = needScrollKey,
                                 shiftSel = needNow.index, onShiftSel = { s -> needPick = pickAt(needPick, ui.shiftSymbols, period, s) },
@@ -1030,7 +1034,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     ConstraintsCard(ui, constraintsView, onEvent, title = "",
                                         keys = setOf("cons1", "consGap", "cons2", "cons3", "cons3n", "cons3m", "cons3mn", "cons3w"))
                                     AiTextInputRow(AI_RULE_BUTTON, AI_RULE_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                        read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.state?.let { st -> vm.aiGuard { AiInput.parseRules(st, l, AiInput.Heard(st, h, check = false)) } } }, edits = { x -> vm.state?.let { AiInput.ruleEdits(it, x) }.orEmpty() },
+                                        read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.aiRereadRules(l, h) }, edits = { x -> vm.state?.let { AiInput.ruleEdits(it, x) }.orEmpty() },
                                         describe = { r -> vm.state?.let { st -> AiInput.describe(st, r) } ?: r.line },
                                         apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
                                         preselect = { r -> vm.state?.let { st -> AiInput.preselect(st, r) } ?: true }, nothingRead = AI_RULE_NOTHING)

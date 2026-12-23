@@ -34,7 +34,7 @@
    | `MagiAccent.green` | `#2E9E62` | 3.40:1 | 2.70:1 | 成功（文字は tertiary を使う） |
    | `MagiAccent.blueText` | `#2A5DB0` | 6.38:1 | 5.07:1 | 文字に使う青 |
 
-   数は `A11y.kt` の `contrastRatio` で検算（`Review3719Test`）。表示のみ＝保存済みのユーザー指定色は不変。
+   数は `A11y.kt` の `contrastRatio` と同じ式で計算（テストで見張るのは orange の行だけ＝`Review3719Test`。ほかの行の色を変えたら表も計算し直す）。表示のみ＝保存済みのユーザー指定色は不変。
    勤務表のセル地が、表の載る紙色の地（background）と 1.5:1 未満（白いシフト色など）なら、設定に関係なく 1dp の輪郭を引く（`lowContrastOutline`）。
 6. **一目性 > 密度、ただし数値は最大**：見出しは静か、数値（件数・回数）は大きく。
 7. **スコアリング不変**：デザイン変更は表示のみ。重み/データ/目的関数に触れない（HF77）。
@@ -87,7 +87,7 @@
 - アクセント色（`MagiAccent`・不変）は紙色の地 `#F4F7F7` の上では白地より少し下がる（orange 3.70・red 4.41・green 3.15・gray 2.79・blueText 5.92）。
   カード（白）の上では §2-5 の表のまま。地の上に直接置くアクセントの文字は `blueText`・テーマロールを使う（問題の行の札「希望のまま」は `magiWarnColors` の文字色＝白 7.74・シートの地 7.04・選んだ行 6.36）。
 - 補助のボタン（`MagiTextButton`）の地は `onSurface` 8% を面に重ねた色。既定の文字色 `primary` は白 5.22・紙色 4.87・`surfaceContainerLow` 4.78 だが、色付きの面では 4.5:1 を割る
-  （`secondaryContainer` 4.41・要調整の面 4.45・`tertiaryContainer` 4.25・`errorContainer` 4.14）ので、色付きの面の上では `contentColor` にその面の on* 色を渡す
+  （`secondaryContainer` 4.41・要調整の面 4.45・`primaryContainer` 4.32・`tertiaryContainer` 4.25・`errorContainer` 4.14）ので、色付きの面の上では `contentColor` にその面の on* 色を渡す
   （同じ地で `onSecondaryContainer` 12.30・要調整の文字色 5.63・`onTertiaryContainer` 11.86・`onErrorContainer` 10.99）。
 - 分析の数値ヒーローの一文は段落を `bodyLarge`（行高は未指定）にし、「必須」の数字だけに `displaySmall` の大きさを掛ける（折り返した行が 46sp の行高にならない）。
 
@@ -106,7 +106,7 @@
 ### 3.3 タイポ（`MagiTheme` Typography）
 見出し静か・本文底上げ（最小 14sp）・数値最大。`sp` はシステム文字サイズに追従。
 **文字サイズ追従（3.719.0 視覚弱点者対応 第1便）**: 1 行＋「…」で切る文（名前・ホームの主/補助ボタン・上バーの状態・問題一覧の行・
-シートの対象の行）は `a11yMaxLines(fontScale)`＝拡大 1.3× 以上で 2 行。ホームの主ボタンの 18 字は `18 ÷ 倍率`（`homeTargetLabel`）。
+シートの対象の行）は `a11yMaxLines(fontScale)`＝拡大 1.3× 以上で 2 行。ホームの主ボタンの 18 字は `18 ÷ 倍率`、かつ端末の幅に 1 行で入る長さ（`fitsHomeButton`。`homeTargetLabel`・`homeOpenFirstLabel`）。
 文字を入れる固定高は `heightIn(min=)`（シフトの色チップ 32dp・カレンダーの日 64dp）。勤務表の記号は `(セル幅−4dp)/2` を上限に `15dp×倍率`、
 セル・行・日ヘッダは 1.3× まで寸法不変（7 日が収まる）、それ以上は比例（`ScheduleLayoutMetrics.growth`、2.0× で止める）。
 `display/headline`＝数値ヒーロー、`title`＝カード見出し、`body`＝説明、`label`＝チップ/凡例。
@@ -207,13 +207,13 @@ P2 を直して再実行してはじめて P4 が見える、という往復が�
 更新日: 2026-07-08 ・ 対象: Android ネイティブ（`com.magi.app`）・ 一次ソース: `MainActivity.MagiTheme` / `MagiTokens.kt`
 
 **操作の段（2026-10-23）**: 塗り（主・画面に 1 つ）＞外枠（副）＞薄い背景（補助＝`MagiTextButton`、onSurface 8%）。文字だけのボタンは文に見えて押せると分からないので使わない（ダイアログの確定/閉じるは除く）。
-- **共通ラッパー（リデザイン A段 手順5）**: 塗り＝`MagiPrimaryButton`、外枠＝`MagiOutlinedButton`（どちらも capsule・最小の高さ 48dp・labelLarge・横余白 20dp、色は Material の既定のまま）。補助＝`MagiTextButton` も形は capsule が既定（地 onSurface 8% は不変、複数行になる行は `shapes.small` を渡す）。画面側の `Button` / `OutlinedButton` 直呼びは後の手順で順に置き換える。
+- **共通ラッパー（リデザイン A段 手順5）**: 塗り＝`MagiPrimaryButton`、外枠＝`MagiOutlinedButton`（どちらも capsule・最小の高さ 48dp・labelLarge・横余白 20dp、色は Material の既定のまま）。補助＝`MagiTextButton` も形は capsule が既定（地 onSurface 8% は不変、複数行になる行は `shapes.small` を渡す）。画面側の `Button` / `OutlinedButton` 直呼びは 3.727.162 の手順 7〜13 で置き換えた（色つきのボタンなど、直呼びのまま残した物を除く）。
 - **整理の規則（2026-10-23、ユーザー「ボタンの整理整頓する」）**: 戻る・閉じる・やめる（取り消し）は補助（薄い背景）＝外枠にしない。開閉は「{名前} ▸」で開き「{名前} ▾」で閉じる（「詳しく」「〜を閉じる」「▶ 開く」等の言い方は使わない、共通語は `DIAG_DETAILS_LABEL/CLOSE`）。移動は「◀ 前」「次 ▶」の記号つき。止める語は「やめる」（作成）・「探すのをやめる」（変更案の探索）。行き先の語は「〜を開く」＝設定・年間マスター・データ（別の画面やファイル）、「〜を見る」＝その場の情報・一覧・セル。「直し方」は漢字（旧「なおし方」）。例外: 勤務表の統合バーの「◀週」「違反▶」は幅が足りない端末で見切れないよう記号の前後に空白を入れない。
 - **説明文と縦の長さ（2026-10-23）**: 説明は 1 文・言い直しと括弧の補足を足さない・道順は行き先の名前だけ（「編集タブ＞」を付けない）。ホームは「代行・主カード・相談・他の案・途中経過」を上に、原因の診断は 1 つに畳む。
 - **カードの数（2026-10-23）**: 同じ話題は 1 枚にまとめる。子は `MagiCardOrPlain(bare)` で枠なしにして親の `inner` に入れる（カードの入れ子はしない）。
-- **外枠（リデザイン A段 手順3）**: 上部バー（`MagiTopBar`）は影なし（`tonalElevation`／`shadowElevation` 0）・地は `background`＝本文と地続き。「MAGI」は塗りの札でなく `primary` の文字だけ（縦 6dp の余白は残す＝高さ不変）。状態の札の 4 色（実行中 primaryContainer／確認済 tertiaryContainer／必須違反 errorContainer／それ以外 surfaceVariant）は変えない。画面名は本文の先頭の `MagiScreenTitle`（`headlineMedium`・`heading()`、`MagiComponents.kt`）で、上部バーは薄い帯に縮んだときだけ同じ名前を出す（iOS の大きな見出しが縮む動き）。下部タブは選択＝`primary` のカプセル＋`onPrimary` のアイコン（B段 手順15 で変更）、非選択＝`onSurfaceVariant`、ラベル常時表示。タブを替えると本文が 150ms でフェードイン（`tabFade`。初回は動かさず、端末のアニメーション無効では即時）。
+- **外枠（リデザイン A段 手順3）**: 上部バー（`MagiTopBar`）は影なし（`tonalElevation`／`shadowElevation` 0）・地は `background`＝本文と地続き。「MAGI」は塗りの札でなく `primary` の文字だけ（縦 6dp の余白は残す＝高さ不変）。状態の札の 4 色（実行中 primaryContainer／確認済 tertiaryContainer／必須違反 errorContainer／それ以外 surfaceVariant）は変えない。画面名は本文の先頭の `MagiScreenTitle`（`headlineMedium`・`heading()`、`MagiComponents.kt`）で、上部バーは薄い帯に縮んだときだけ同じ名前を出す（iOS の大きな見出しが縮む動き）。下部タブは選択＝`primary` のカプセル＋`onPrimary` のアイコン（B段 手順15 で変更）、非選択＝`onSurfaceVariant`、ラベル常時表示。タブを替えると本文が 150ms でフェードイン（`tabFade`。初回は動かさず、端末のアニメーション無効では即時。始まるまでの 1 コマは描かない）。
 - **下部タブ（2026-10-23、iOS 26 から）**: 画面の端から浮く角丸の帯（不透明・境界線、影とガラスは使わない）。下へ送ると今のタブだけに縮み、上へ戻す・先頭・押すで広がる（`navCollapseNext`）。 帯の境界線は `outline`、選択は `primary` のカプセル（リデザイン B段 手順15）。
-- **カードと島（リデザイン A段 手順4）**: カードの見出しは `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`。題＝`titleMedium`・`heading()`、右端に補助を 1 つだけ）にそろえていく（部品の新設だけで、既存のカードの置き換えは後の手順）。島（`MagiGroup`＝`GroupedSection` の入れ物）の見出しは上に 4dp 足す＝島を 8dp で積む所で前の島との間が 8→12dp（見出しと島の間は 8dp のまま）。`ScopeHeaderCard` の副題は `bodySmall`（14sp・行高 20、旧 `labelMedium`＝14sp Medium）。
+- **カードと島（リデザイン A段 手順4）**: カードの見出しは `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`。題＝`titleMedium`・`heading()`、右端に補助を 1 つだけ）にそろえていく（既存のカードは 3.727.162 の手順 7〜13 で置き換えた）。島（`MagiGroup`＝`GroupedSection` の入れ物）の見出しは上に 4dp 足す＝島を 8dp で積む所で前の島との間が 8→12dp（見出しと島の間は 8dp のまま）。`ScopeHeaderCard` の副題は `bodySmall`（14sp・行高 20、旧 `labelMedium`＝14sp Medium）。
 - **チップ・ゲージ・ダイアログ・注記（リデザイン A段 手順6）**: 札 `MagiTagChip` は 1dp の枠を外し、地 14%＋文字色 `ensureReadable` だけ（余白 横 12・縦 8）。`MagiScoreGauge` の数値は `displaySmall`（40sp・等幅数字）、バー 8dp。下から出る札 `MagiAlertDialog` は題 `titleLarge`、題と本文の間 16dp（旧 12dp）、ボタンは主＋外枠の 2 択のまま。節の注記 `SectionNote` は灰色の面をやめ `bodySmall`・`onSurfaceVariant` の 1 文（文言は不変）。
 - **一覧の形（2026-10-23、iOS から）**: 設定のような「行を並べる」画面は `MagiGroup`＋`MagiGroupRow`（見出しは入れ物の外、行は同じ高さで細い線で区切る、押せる行は右端の ›、開閉は ▸／▾、注記は入れ物の下）。
 - **同心の角とカプセル（2026-10-29、iOS 26 から）**: 内側の角＝外側の角−余白（`concentricCornerDp`）。`shapes.small`＝カードの中の面（10dp）、`shapes.medium`＝カード・一覧の入れ物（26dp）、`shapes.extraLarge`＝シート（28dp）。状態の札・絞り込みの札・選ぶ札・切替（セグメント）は `MagiCorners.capsule`。複数行の行（一覧の行・案のカード）はカプセルにしない（両端が半円に潰れる）。
