@@ -1,0 +1,249 @@
+diff --git a/app/src/main/java/com/magi/app/v6/HypothesisDiversityPolicy.kt b/app/src/main/java/com/magi/app/v6/HypothesisDiversityPolicy.kt
+index 7f8eb15..2d9a7ac 100644
+--- a/app/src/main/java/com/magi/app/v6/HypothesisDiversityPolicy.kt
++++ b/app/src/main/java/com/magi/app/v6/HypothesisDiversityPolicy.kt
+@@ -34,14 +34,17 @@ internal object HypothesisDiversityPolicy {
+     // [3.278.0/デッドコード除去] algorithmFor(index) は本番呼出0だった（実際のアルゴリズム割当は
+     //   AdaptiveHypothesisEpochPolicy.algorithmFor が担う）。3.266.0 統合時の残滓のため撤去。
+ 
++    /** おまかせで「違反集中→組み替え」を使う上限（秒）。これより長い予算は PORTFOLIO。測定は `docs/history/3.4xx.md` の 3.727.178。 */
++    const val AUTO_COMPOSITE_MAX_SEC = 300
++
+     /** Long AUTO runs use an actual heterogeneous portfolio instead of eight RSI++ clones. */
+     // [3.284.0/外部レビュー] AUTO の二重分岐を解消: 旧 31-90秒帯は ALNS で、アプリ経路の
+-    //   V6FinalPort.optimizationPlan（31-210秒=RSI(2/3)→ALNS(1/3) の複合）と食い違い、直接APIだけ
++    //   V6FinalPort.optimizationPlan（31-300秒=RSI(2/3)→ALNS(1/3) の複合）と食い違い、直接APIだけ
+     //   別アルゴリズムになっていた。単一アルゴリズムしか表現できない本関数では複合プランの主段= RSI
+-    //   （偶数ラウンドで内部的に ALNS も回る）へ寄せ、帯を 31-210=RSI に統一する。
++    //   （偶数ラウンドで内部的に ALNS も回る）へ寄せ、帯を 31-[AUTO_COMPOSITE_MAX_SEC]=RSI に統一する。
+     fun autoAlgorithmForBudget(budgetSec: Int): V6Algorithm = when {
+         budgetSec <= 30 -> V6Algorithm.V5
+-        budgetSec <= 210 -> V6Algorithm.RSI
++        budgetSec <= AUTO_COMPOSITE_MAX_SEC -> V6Algorithm.RSI
+         else -> V6Algorithm.PORTFOLIO
+     }
+ 
+diff --git a/app/src/main/java/com/magi/app/v6/OptimizerRuntime.kt b/app/src/main/java/com/magi/app/v6/OptimizerRuntime.kt
+index 1a4fb69..beae9c0 100644
+--- a/app/src/main/java/com/magi/app/v6/OptimizerRuntime.kt
++++ b/app/src/main/java/com/magi/app/v6/OptimizerRuntime.kt
+@@ -132,7 +132,7 @@ object OptimizerRuntime {
+      * [3.388.0/外部レビュー] **利用者の1回の「つくる」ぶん**の計測をゼロから始める。
+      *
+      * 旧実装は [optimize] の入口で `TuningTelemetry.reset()` と競合カウンタを落としていたが、
+-     * `handleOptimize` は AUTO の 31〜210秒帯で **optimize() を最大3回**呼ぶ（RSI → ALNS →
++     * `handleOptimize` は AUTO の 31〜300秒帯で **optimize() を最大3回**呼ぶ（RSI → ALNS →
+      * ExtraRefine）。よって後続の呼出が先行ぶんを上書きし、診断に出るのは**最後の pass だけ**だった
+      * ＝主計算(8ワーカー)の計測が捨てられ、`設定の効き` も競合数も 0 に見える。
+      * 「0 なら理論上の窓に留まっている」と読ませる行がまさに false negative になる
+diff --git a/app/src/main/java/com/magi/app/v6/SelectionHeuristics.kt b/app/src/main/java/com/magi/app/v6/SelectionHeuristics.kt
+index 98556b0..9d21278 100644
+--- a/app/src/main/java/com/magi/app/v6/SelectionHeuristics.kt
++++ b/app/src/main/java/com/magi/app/v6/SelectionHeuristics.kt
+@@ -60,7 +60,7 @@ internal object SelectionHeuristics {
+ 
+     fun chooseAlgorithm(requested: V6Algorithm, budgetSec: Int): V6Algorithm {
+         if (requested != V6Algorithm.AUTO) return requested
+-        // [3.266.0] 211秒以上は同型RSI++クローン群でなく、ALNS/RSI/RSI++の異種PORTFOLIOを使う
++        // [3.266.0] 301秒以上は同型RSI++クローン群でなく、ALNS/RSI/RSI++の異種PORTFOLIOを使う
+         //   （HypothesisDiversityPolicy.autoAlgorithmForBudget、旧 portfolioAlgoFor は
+         //   runAdaptivePortfolio への置換で不要化したため削除）。
+         return HypothesisDiversityPolicy.autoAlgorithmForBudget(budgetSec)
+diff --git a/app/src/main/java/com/magi/app/v6/V6FinalPort.kt b/app/src/main/java/com/magi/app/v6/V6FinalPort.kt
+index 3208fc2..b7334c9 100644
+--- a/app/src/main/java/com/magi/app/v6/V6FinalPort.kt
++++ b/app/src/main/java/com/magi/app/v6/V6FinalPort.kt
+@@ -90,7 +90,7 @@ object V6FinalPort {
+         data class V5(val seconds: Int) : OptimizationPlan()
+         data class ALNS(val seconds: Int, val restarts: Int) : OptimizationPlan()
+         data class RSIThenALNS(val rsiSec: Int, val alnsSec: Int, val alnsRestarts: Int) : OptimizationPlan()
+-        // [3.266.0] 旧RSIPlusから改称。211秒以上はRSI++クローン群でなく、ALNS/RSI/RSI++の異種
++        // [3.266.0] 旧RSIPlusから改称。301秒以上はRSI++クローン群でなく、ALNS/RSI/RSI++の異種
+         //   非同期適応ポートフォリオ(V6Algorithm.PORTFOLIO)を使う（HypothesisDiversityPolicy.
+         //   autoAlgorithmForBudget と同じ閾値・同じ意図。旧実装はここが独立した別ロジックのままで、
+         //   SelectionHeuristics.chooseAlgorithm側だけを直しても実際のAUTOフローには反映されなかった）。
+@@ -237,8 +237,8 @@ object V6FinalPort {
+             // [実機指摘「60秒予算を1つだけのアルゴリズムで使用」] 旧: 31〜90s は ALNS 単発で、詰まった
+             //   HARD 族（c3n 等）を狙う RSI フェーズが一度も走らなかった。短予算でも複合
+             //   （RSI=違反集中 2/3 → ALNS=研磨 1/3）へ。各段は入力比 keep-best 番兵つき＝退化なし。
+-            s <= 210 -> { val rsi = (s * 2) / 3; OptimizationPlan.RSIThenALNS(rsi, s - rsi, 2) }
+-            // [3.266.0] 211秒以上は同型RSI++クローン8本でなく、ALNS/RSI/RSI++の異種非同期適応
++            s <= HypothesisDiversityPolicy.AUTO_COMPOSITE_MAX_SEC -> { val rsi = (s * 2) / 3; OptimizationPlan.RSIThenALNS(rsi, s - rsi, 2) }
++            // [3.266.0] それより長い予算は同型RSI++クローン8本でなく、ALNS/RSI/RSI++の異種非同期適応
+             //   ポートフォリオ(V6Algorithm.PORTFOLIO)を使う。旧実装はここが一貫してRSIPlusを返すため、
+             //   SelectionHeuristics.chooseAlgorithm側の同種の変更だけでは実際のAUTOフローに反映されず、
+             //   本来の狙い（長時間AUTOでの基盤/役割多様化）が発現しない欠陥があった。
+@@ -425,12 +425,11 @@ object V6FinalPort {
+         // name は設定画面の「おまかせ」の説明に出る＝方式チップ（v6AlgorithmLabel）と同じ語にする。
+         seconds <= 10 -> AlgorithmLabel("⚡", "高速", "短時間でサッと作成", "v5")
+         seconds <= 30 -> AlgorithmLabel("★", "高速", "速さと品質のバランス", "v5")
+-        // [実機指摘] 31〜210s は複合（違反集中→研磨）に統一。表示ラベルもプランと同期。
++        // [実機指摘] 31〜300s は複合（違反集中→研磨）に統一。表示ラベルもプランと同期。
+         // [3.551.0] desc は設定画面に出る利用者向け文（内部名 RSI/ALNS を出さない）。tech は内部用・テスト固定。
+-        seconds <= 210 -> AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS")
++        seconds <= HypothesisDiversityPolicy.AUTO_COMPOSITE_MAX_SEC -> AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS")
+         // [3.266.0] 表示ラベルもプラン(Portfolio)と同期。同型RSI++クローン8本でなく、ALNS/RSI/RSI++が
+         //   異なる基盤・役割から非同期に探索し、停滞/重複を検知して再配属する。
+-        seconds <= 300 -> AlgorithmLabel("🌈", "方式ミックス", "複数の方式を同時に走らせて最良を採用", "PORTFOLIO")
+         else -> AlgorithmLabel("🌈", "方式ミックス", "最大限の品質 (${seconds / 60}分)", "PORTFOLIO拡張")
+     }
+ 
+@@ -519,7 +518,7 @@ object V6FinalPort {
+         onProgress: (String, ViolationReport?, Long, Long) -> Unit = { _, _, _, _ -> },
+     ): ActionResult = withContext(Dispatchers.Default) {
+         // [3.388.0/外部レビュー] 計測は**この1回の「つくる」ぶん**。旧実装は optimize() の入口で
+-        //   落としていたため、AUTO の 31〜210秒帯（RSI → ALNS → ExtraRefine で optimize() を最大3回）では
++        //   落としていたため、AUTO の 31〜300秒帯（RSI → ALNS → ExtraRefine で optimize() を最大3回）では
+         //   後続が先行ぶんを上書きし、診断に出るのは最後の pass だけだった。
+         OptimizerRuntime.beginTelemetry()
+         require(state.dayCount > 0) { "対象期間が無効です。基本情報で終了日を開始日より後にしてください" }
+@@ -910,7 +909,7 @@ object V6FinalPort {
+         //   本命に優越されない交換の盤面を「他の案」にする（S4）。上限 3 秒・全体の締切まで。
+         var seesawTradeoffs: List<Array<IntArray>> = emptyList()
+         var seesawLog = emptyList<MirrorLog>()
+-        // 歩く先＝探索の「他の案」（211 秒以上の並列方式だけが作る）＋どの予算でもある探索・統合の段の盤面（3.727.43）。
++        // 歩く先＝探索の「他の案」（301 秒以上の並列方式だけが作る）＋どの予算でもある探索・統合の段の盤面（3.727.43）。
+         //   シーソーの価値は本命の改善より交換の候補（選べる別案）なので、停滞で早く終えたときも走らせる（上限 3 秒）。
+         val seesawGuides = (chained.alternatives + listOf(chained.schedule, integrated.schedule))
+             .filter { !it.contentDeepEquals(refSched) }.distinctBy { BoardKey(it) }
+diff --git a/app/src/test/java/com/magi/app/v6/HypothesisDiversityPolicyTest.kt b/app/src/test/java/com/magi/app/v6/HypothesisDiversityPolicyTest.kt
+index f38c249..511c382 100644
+--- a/app/src/test/java/com/magi/app/v6/HypothesisDiversityPolicyTest.kt
++++ b/app/src/test/java/com/magi/app/v6/HypothesisDiversityPolicyTest.kt
+@@ -39,13 +39,12 @@ class HypothesisDiversityPolicyTest {
+ 
+     @Test
+     fun longAutoUsesHeterogeneousPortfolio() {
+-        // [3.284.0/外部レビュー] AUTO帯の二重分岐解消: 31-210秒は直接APIでも RSI（アプリ経路の
++        // [3.284.0/外部レビュー] AUTO帯の二重分岐解消: 31-300秒は直接APIでも RSI（アプリ経路の
+         //   optimizationPlan=RSI→ALNS 複合の主段と同種）。旧 31-90=ALNS の食い違いを固定的に排除。
+         assertEquals(V6Algorithm.RSI, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 31))
+         assertEquals(V6Algorithm.RSI, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 90))
+-        assertEquals(V6Algorithm.RSI, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 210))
+-        assertEquals(V6Algorithm.PORTFOLIO, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 211))
+-        assertEquals(V6Algorithm.PORTFOLIO, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 300))
++        assertEquals(V6Algorithm.RSI, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 300))
++        assertEquals(V6Algorithm.PORTFOLIO, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 301))
+         assertEquals(V6Algorithm.RSI_PLUS, SelectionHeuristics.chooseAlgorithm(V6Algorithm.RSI_PLUS, 300))
+     }
+ 
+diff --git a/app/src/test/java/com/magi/app/v6/TimeBudgetTest.kt b/app/src/test/java/com/magi/app/v6/TimeBudgetTest.kt
+index 0f4f217..8f0d6d6 100644
+--- a/app/src/test/java/com/magi/app/v6/TimeBudgetTest.kt
++++ b/app/src/test/java/com/magi/app/v6/TimeBudgetTest.kt
+@@ -5,12 +5,12 @@ import org.junit.Assert.assertFalse
+ import org.junit.Assert.assertTrue
+ import org.junit.Test
+ 
+-/** T-8: TimeBudget の各取り分が、移す前の V6FinalPort の式と同じ値（予算 1・30・31・60・210・211・300 秒）。 */
++/** T-8: TimeBudget の各取り分が、移す前の V6FinalPort の式と同じ値（予算 1・30・31・60・300・301 秒）。 */
+ class TimeBudgetTest {
+     private val start = 1_000_000L
+ 
+     @Test fun sharesMatchTheFormerFormulas() {
+-        for (sec in listOf(1, 30, 31, 60, 210, 211, 300)) {
++        for (sec in listOf(1, 30, 31, 60, 300, 301)) {
+             val tb = TimeBudget.start(sec) { start }
+             // 旧: budgetMs = seconds*1000、postReserveFixedMs = (POST+CHAIN)*1000、hardDeadline = start + budget + reserve
+             val budgetMs = sec * 1000L
+diff --git a/app/src/test/java/com/magi/app/v6/V6FinalBridgePortTest.kt b/app/src/test/java/com/magi/app/v6/V6FinalBridgePortTest.kt
+index 315fbf9..9b41859 100644
+--- a/app/src/test/java/com/magi/app/v6/V6FinalBridgePortTest.kt
++++ b/app/src/test/java/com/magi/app/v6/V6FinalBridgePortTest.kt
+@@ -22,14 +22,14 @@ class V6FinalBridgePortTest {
+         !betterReport(before, after)
+ 
+     @Test fun algorithmLabelsMatchWebThresholds() {
+-        // [3.128.0] 31〜210s は複合（RSI違反集中→ALNS研磨）に統一（実機指摘: 60s が ALNS 単発だった）。
+-        // [3.266.0] 211s〜は異種並列ポートフォリオ（PORTFOLIO、300超は拡張）。
++        // [3.128.0] 31〜300s は複合（RSI違反集中→ALNS研磨）に統一（実機指摘: 60s が ALNS 単発だった）。
++        // [3.266.0] 301s〜は異種並列ポートフォリオ。
+         assertEquals("v5", V6FinalPort.getAlgorithmLabel(10).tech)
+         assertEquals("v5", V6FinalPort.getAlgorithmLabel(30).tech)
+         assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(60).tech)
+         assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(90).tech)
+         assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(180).tech)
+-        assertEquals("PORTFOLIO", V6FinalPort.getAlgorithmLabel(300).tech)
++        assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(300).tech)
+         assertEquals("PORTFOLIO拡張", V6FinalPort.getAlgorithmLabel(600).tech)
+     }
+ 
+@@ -37,7 +37,7 @@ class V6FinalBridgePortTest {
+     @Test fun algorithmLabelNamesUseChipVocabulary() {
+         assertEquals("高速", V6FinalPort.getAlgorithmLabel(30).name)
+         assertEquals("違反集中→組み替え", V6FinalPort.getAlgorithmLabel(120).name)
+-        assertEquals("方式ミックス", V6FinalPort.getAlgorithmLabel(240).name)
++        assertEquals("違反集中→組み替え", V6FinalPort.getAlgorithmLabel(300).name)
+         assertEquals("方式ミックス", V6FinalPort.getAlgorithmLabel(600).name)
+     }
+ 
+diff --git a/app/src/test/java/com/magi/app/v6/V6NativeOptimizerChoiceTest.kt b/app/src/test/java/com/magi/app/v6/V6NativeOptimizerChoiceTest.kt
+index c890a66..3919f07 100644
+--- a/app/src/test/java/com/magi/app/v6/V6NativeOptimizerChoiceTest.kt
++++ b/app/src/test/java/com/magi/app/v6/V6NativeOptimizerChoiceTest.kt
+@@ -18,13 +18,13 @@ import java.util.Random
+ 
+ class V6NativeOptimizerChoiceTest {
+     @Test fun autoBudgetChoosesExpectedAlgorithm() {
+-        // [3.284.0/外部レビュー=AUTO帯統一] ≤30 V5 / 31-210 RSI / それ以上 PORTFOLIO(適応epoch異種並列)。
++        // [3.284.0/外部レビュー=AUTO帯統一] ≤30 V5 / 31-300 RSI / それ以上 PORTFOLIO(適応epoch異種並列)。
+         //   旧 31-90=ALNS はアプリ経路(optimizationPlan=RSI→ALNS複合)と食い違う二重分岐だったため、
+         //   複合プランの主段= RSI へ寄せて統一（詳細は HypothesisDiversityPolicy.autoAlgorithmForBudget）。
+         assertEquals(V6Algorithm.V5, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 10))
+         assertEquals(V6Algorithm.RSI, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 60))
+         assertEquals(V6Algorithm.RSI, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 150))
+-        assertEquals(V6Algorithm.PORTFOLIO, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 300))
++        assertEquals(V6Algorithm.PORTFOLIO, SelectionHeuristics.chooseAlgorithm(V6Algorithm.AUTO, 420))
+         assertEquals(V6Algorithm.ALNS, SelectionHeuristics.chooseAlgorithm(V6Algorithm.ALNS, 10))
+     }
+ 
+diff --git a/docs/overhaul_detailed_spec.md b/docs/overhaul_detailed_spec.md
+index 983614f..865c73e 100644
+--- a/docs/overhaul_detailed_spec.md
++++ b/docs/overhaul_detailed_spec.md
+@@ -102,8 +102,8 @@
+ | 予算 s | 計画 |
+ |---|---|
+ | s ≤ 30 | V5（SA） |
+-| 31 ≤ s ≤ 210 | RSI（2/3）→ ALNS（1/3）、再起動 2 |
+-| 211 ≤ s | Portfolio（ALNS/RSI/RSI++ の異種並列） |
++| 31 ≤ s ≤ 300 | RSI（2/3）→ ALNS（1/3）、再起動 2 |
++| 301 ≤ s | Portfolio（ALNS/RSI/RSI++ の異種並列） |
+ （`OptimizationPlan.ALNS` は型として残るが AUTO では選ばれない。利用者がアルゴリズムを明示したときはその予算全部をそれに使う。改修では帯を変えない。）
+ 
+ ### 2.3 後処理パイプライン（`PostPipeline`）【設計】
+diff --git a/docs/seesaw_detail.md b/docs/seesaw_detail.md
+index b035e62..318cd41 100644
+--- a/docs/seesaw_detail.md
++++ b/docs/seesaw_detail.md
+@@ -117,7 +117,7 @@
+ | `tools/loop/HardFloorExport.kt` ＋ `hard_floor_cpsat.py` | TOOL | 問題を JSON に書き出し、必須の最小を CP-SAT で解き、解を `UnifiedViolationChecker` で照合する | 状態が `OPTIMAL` のときだけ最適の証明つき（既定 120 秒。時間切れなら `FEASIBLE`＝可能解）。要 `ortools` |
+ | `tools/loop/c1_floor_cpsat.py` | TOOL | 必須 ≤ h、low の合計 ≤ l、high の合計 ≤ u のもとで c1 を最小化する（ε 制約の 1 本。ほかの族は縛らないので §4 の 2b そのものではない） | 引数 `<model.json> <H> [秒=300] [workers=4] [low上限|-] [high上限|-] [tag]`。出力に `status`・`minC1`・下界 `bound`。要 `ortools` |
+ | `tools/loop/membrane_cpsat.py` ＋ `CheckServer.kt` | TOOL | 細胞（職員×日の部分問題）を CP-SAT で解き、正式評価で良ければ書き戻す | `docs/membrane_search.md` §10 |
+-| `EliteRelinking.elitePathRelink` | DEFAULT の経路だが**既定の 60 秒では走らない** | 現行最良からエリート解へ、違うセルを違反セルから先に 1 つずつ写し、`betterReport` で良い盤面を拾う（Path Relinking）。呼ぶのは `PortfolioSearch` の `ELITE_RELINK` 役だけで、結果はエポックの起点に使う。PORTFOLIO は AUTO では予算 211 秒以上でしか選ばれない（`docs/stall_escape.md` §2） | 採否は `betterReport` だけ（優越では拾わない） |
++| `EliteRelinking.elitePathRelink` | DEFAULT の経路だが**既定の 60 秒では走らない** | 現行最良からエリート解へ、違うセルを違反セルから先に 1 つずつ写し、`betterReport` で良い盤面を拾う（Path Relinking）。呼ぶのは `PortfolioSearch` の `ELITE_RELINK` 役だけで、結果はエポックの起点に使う。PORTFOLIO は AUTO では予算 301 秒以上でしか選ばれない（`docs/stall_escape.md` §2） | 採否は `betterReport` だけ（優越では拾わない） |
+ | `MembraneCellLns` | DEFAULT（3.727.20 から ON） | 後処理の最終段。違反の印（セル・回数の違反のキー）が多い職員を起点に、同じグループの職員を印の多い順に、足りなければ他のグループから足した 5 名×全期間の細胞を焼きなまし（細胞あたり 6 万回、上限 8 秒）、`betterReport` と `exactPinRegression` を通れば書き戻す | `docs/membrane_search.md` §11 |
+ | `betterReport` / `reportComparator` | DEFAULT | 採否の唯一の比較。必須の件数 → 重み付きの点数 → 合計の辞書式 | `MirrorCore.kt` |
+ 
+@@ -164,7 +164,7 @@
+ - 族の組が複数あるときは、組ごとに 1 本ずつ歩く（分解型の多目的 Path Relinking、§11 の R3）。
+ - 拾った盤面は、採否の比較（`betterReport`）に通す。通れば採る。通らなくても、§6.4 の案として残せる（採否は変えない）。
+ - 作る条件: S2 で見かけの量が 6 fixture 中 2 件以上で 1 件以上あること。作ったら決定的後処理の 2 腕比較で、勝ち＞負け・必須の悪化 0・後処理の時間の増加 5 秒以内（CLAUDE.md の判断の基準、`docs/stall_escape.md` §13 の 4）。
+-- **置き場所**: 今の `elitePathRelink` はポートフォリオ探索（予算 211 秒以上）でしか走らない（§5）。既定の 60 秒で効かせるなら、S3 は後処理の最終段（`MembraneCellLns` の前後）に置く。両端の盤面は、後処理の中の候補（例: 共同 LNS や膜の細胞の途中の最良）から取る。
++- **置き場所**: 今の `elitePathRelink` はポートフォリオ探索（予算 301 秒以上）でしか走らない（§5）。既定の 60 秒で効かせるなら、S3 は後処理の最終段（`MembraneCellLns` の前後）に置く。両端の盤面は、後処理の中の候補（例: 共同 LNS や膜の細胞の途中の最良）から取る。
+ - 既に効いているもの: `MembraneCellLns` は、§3.2 の「見かけ（重み）」を探索の中で詰める役を、細胞の焼きなましで担っている。S3 はそれとは別に、2 端点のあいだを歩く提案。
+ 
+ ### 6.4 S4: 本物の交換の見せ方と支点
+diff --git a/docs/stall_escape.md b/docs/stall_escape.md
+index 33ebcc9..41e9ec7 100644
+--- a/docs/stall_escape.md
++++ b/docs/stall_escape.md
+@@ -26,7 +26,7 @@
+ | D SA/LAHC | `SaOptimizer`・C++ `SaChunk` | 内部スコアの HARD 部分・ラダー境界 | LAHC へ移行・再加熱 | その探索内部のフェーズ |
+ | E 後処理 | `V6HotfixPasses.runPostOptimization` 配下 | パス最良・採用数・個別予算 | パス・巡を打ち切る | そのパス／巡 |
+ 
+-「A→B→C→D→E を順に試す 5 段階」ではない。B の中で C と D が動き、A は外から停止条件を供給する。探索方式によっては走らない層がある（AUTO の計画では PORTFOLIO は予算 211 s 以上でしか選ばれない。設定画面の「方式ミックス」で `V6Algorithm.PORTFOLIO` を明示選択したときは任意の予算で走る）。
++「A→B→C→D→E を順に試す 5 段階」ではない。B の中で C と D が動き、A は外から停止条件を供給する。探索方式によっては走らない層がある（AUTO の計画では PORTFOLIO は予算 301 s 以上でしか選ばれない。設定画面の「方式ミックス」で `V6Algorithm.PORTFOLIO` を明示選択したときは任意の予算で走る）。
+ 
+ ## 3. 用語と契約
+ 
