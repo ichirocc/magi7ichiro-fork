@@ -3516,30 +3516,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 for (l in 0 until c.day1) if (sched[i][j + l] == c.shiftIdx) z++
                 if (z < c.day2) return j to (j + c.day1 - 1)
             }
-            "vio-c3", "vio-c3m" -> {
-                val k0 = sched[i][j]
-                val lists = if (cls == "vio-c3") p.cons3 else p.cons3m
-                for (c in lists) {
-                    val seq = c.seq
-                    if (seq.size < 2 || seq[0] != k0) continue
-                    // [3.475.0/論理監査] チェッカー（checkC3Family）と同じ分岐: 単一シフト連は run-deficit
-                    //   （連の先頭に印）なので**連の実範囲**を返す。旧: 単一連でも先に「窓マッチ」で
-                    //   パターン長の窓を返していたため、連に続く無関係なセルまで強調され、しかも月末で窓が
-                    //   期間を超えるときだけ連の範囲になる＝同じ違反で強調範囲が変わっていた。
-                    if (com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) {
-                        var end = j
-                        while (end + 1 < p.T && sched[i][end + 1] == k0) end++
-                        return j to end
-                    }
-                    if (j + seq.size > p.T) continue
-                    var ok = true
-                    for (l in 1 until seq.size) if (sched[i][j + l] != seq[l]) { ok = false; break }
-                    if (!ok) return j to (j + seq.size - 1)   // 未完成パターン=この窓が違反
-                }
-                var end = j
-                while (end + 1 < p.T && sched[i][end + 1] == k0) end++   // 単一シフト連の実範囲
-                if (end > j) return j to end
-            }
+            "vio-c3", "vio-c3m" -> brokenWantAt(p, sched[i], j, if (cls == "vio-c3") p.cons3 else p.cons3m)?.let { (_, end) -> return j to end }
         }
         return null
     }

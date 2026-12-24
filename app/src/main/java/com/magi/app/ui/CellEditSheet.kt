@@ -105,6 +105,7 @@ internal fun CellEditSheet(
     tourPrev: (() -> Unit)? = null,
     canUndo: Boolean = false,           // 勤務表タブの下部バーはシートを開く間は隠れる＝元に戻すをここへ（規則は下部バーと同じ）
     onUndo: () -> Unit = {},
+    vioEnabled: Set<String> = allVioBucketKeys,   // 表の絞り込み（隠している種類の違反なら、表に印が無い理由を添える）
     onList: (() -> Unit)? = null,       // [3.718.0] 「一覧へ」＝同じパネルを問題一覧に戻す（null なら出さない）
 ) {
     val (i, j) = cell
@@ -141,12 +142,18 @@ internal fun CellEditSheet(
                 (ui.schedule.getOrNull(i)?.count { it == current } ?: 1) - 1, if (useLow) "下限" else "目標", if (useLow) lo else apt)
         }
     }
-    val status = remember(rev, cell) {
-        ui.display?.takeIf { it.freshFor(ui) }?.cellMark(i, j)?.takeIf { it.families == fams }?.let { CellStatus(it.severity, it.oneLine, it.cause) }
+    val status = remember(rev, cell, vioEnabled) {
+        val base = ui.display?.takeIf { it.freshFor(ui) }?.cellMark(i, j)?.takeIf { it.families == fams }?.let { CellStatus(it.severity, it.oneLine, it.cause) }
             ?: run {
                 val st = stateOf() ?: return@remember CellStatus(CellSeverity.NONE, "違反なし")
                 cellStatusLine(st, cachedProblem(st), ui.schedule.toIntArray2D(), i, j, fams)
             }
+        withHiddenMarkNote(base, fams, vioEnabled)
+    }
+    // 違反の印が無いセルでも、足りない側・前後の並びを途切れさせている日なら、ちら見でもそう言う。
+    val quietNote = remember(rev, cell) {
+        shortCaution ?: if (status.severity != CellSeverity.NONE) null
+        else ui.schedule.getOrNull(i)?.let { row -> stateOf()?.let { st -> wantBreakLine(st, cachedProblem(st), row.toIntArray(), j) } }?.let { "$CELL_CLEAN_LINE$it" }
     }
     val dilemma = isWishDilemma(wish, current, status.severity)
     var dilemmaChoice by remember(cell) { mutableIntStateOf(0) } // 0=未選択, 1=他の人で補う, 2=希望は残して割当を変える
@@ -203,7 +210,7 @@ internal fun CellEditSheet(
         if (!expanded) PeekBody(
             ui, cell, name, current, wish, mode, leftHand, onEvent, { k -> choose(k) }, onMove, onDismiss, onToggleExpand, onShowRelax,
             canUndo = canUndo, onUndo = onUndo, onMode = onMode, extKigou = extKigou, onWishes = { fixNav.onWishes(i, j) }, onList = onList,
-            target = target, badge = badge, cause = status.cause, severity = status.severity, tourPrev = tourPrev, tourNext = tourNext,
+            target = target, badge = badge, cause = if (badge == null) quietNote ?: CELL_CLEAN_LINE else status.cause, severity = status.severity, tourPrev = tourPrev, tourNext = tourNext,
             picks = peekShifts(shown, canDoSet, current, wish), canDoSet = canDoSet, marks = marks, zeroCaps = zeroCaps,
             recommend = peekRecommend,
             searchLabel = peekSearchAction(mode, status.severity),
@@ -265,7 +272,7 @@ internal fun CellEditSheet(
                         fams.firstOrNull()?.let { Text(cellRuleLine(it), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant) }
                         if (dilemma) Text(wishKeptLine(sym(wish)), style = MaterialTheme.typography.bodySmall)
                         shortCaution?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                        if (fams.isEmpty() && shortCaution == null) Text("このセルに違反はありません。", style = MaterialTheme.typography.bodyMedium)
+                        if (fams.isEmpty() && shortCaution == null) Text(quietNote ?: CELL_CLEAN_LINE, style = MaterialTheme.typography.bodyMedium)
                         sequenceLine(ui.startDate, ui.schedule.getOrNull(i).orEmpty(), (partners + j).distinct(), ui.shiftSymbols)
                             ?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     } else StatusRow(status, null)
@@ -566,9 +573,9 @@ private fun PeekBody(
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             badge?.let { MagiTagChip(it, if (severity == CellSeverity.HARD) cs.error else MagiAccent.orange) }
-            Text(if (badge == null) "このセルに違反はありません" else cause, style = MaterialTheme.typography.bodyMedium,
+            Text(cause, style = MaterialTheme.typography.bodyMedium,
                 color = if (severity == CellSeverity.HARD) cs.error else cs.onSurface,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (tourPrev != null || tourNext != null) {
                 MagiTextButton(onClick = { tourPrev?.invoke() }, enabled = tourPrev != null, modifier = Modifier.heightIn(min = 48.dp)) { Text("◀ 前") }
                 MagiTextButton(onClick = { tourNext?.invoke() }, enabled = tourNext != null, modifier = Modifier.heightIn(min = 48.dp)) { Text("次 ▶") }

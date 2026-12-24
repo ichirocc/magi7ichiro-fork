@@ -361,6 +361,47 @@ class CellSheetLogicTest {
         assertEquals(4, peekPickCount(800))
     }
 
+    /** 表の絞り込みで隠した種類の違反だけ、表に印が無い理由を添える（2026-12-24 実機）。 */
+    @Test fun hiddenBucketIsExplainedInTheStatusLine() {
+        val soft = CellStatus(CellSeverity.SOFT, "⚠ 要調整：x", "x")
+        assertEquals("x。表では「並び」の印を絞り込みで隠しています", withHiddenMarkNote(soft, listOf("c3"), allVioBucketKeys - "seq").cause)
+        assertEquals(soft, withHiddenMarkNote(soft, listOf("c3"), allVioBucketKeys))
+        assertEquals(soft, withHiddenMarkNote(soft, listOf("covO", "c3"), allVioBucketKeys - "seq"))
+    }
+
+    /** 同じシフトで始まる並びが 2 つあるとき、できている並びでなく、途切れている並びと途切れた日を言う（2026-12-24 実機）。 */
+    @Test fun wantPatternLineNamesTheBrokenRuleNotTheFirstOne() {
+        val rest = p.restIdx!!
+        val n = st.shifts[rest].kigou
+        val d = st.shifts.first { it.kigou != n }.kigou
+        val k = st.shifts.indexOfFirst { it.kigou == d }
+        val st2 = st.copy(cons3m = listOf(com.magi.app.model.C3Row(listOf(d, d, n, n)), com.magi.app.model.C3Row(listOf(d, d, d, n, n))))
+        val b = Array(s.size) { s[it].copyOf() }
+        listOf(k, k, rest, rest, rest).forEachIndexed { j, x -> b[0][j] = x }
+        val p2 = cachedProblem(st2)
+        assertEquals("⚠ 要調整：推奨の並び $d→$d→$d→$n→$n がこの日から続かない（${DayText.short(st2.startDate, 2)}は$n）", cellStatusLine(st2, p2, b, 0, 0, listOf("c3m")).text)
+        assertEquals(4, brokenWantAt(p2, b[0], 0, p2.cons3m)!!.second)
+        assertNull(brokenWantAt(p2, b[0], 0, p2.cons3m.take(1)))
+    }
+
+    /** 休→休 が真ん中の勤務で切れているとき、両側は「1日だけ」、真ん中は「この日で途切れています」と、同じ事実を言う（2026-12-24 実機）。 */
+    @Test fun brokenRestRunReadsTheSameFromEverySide() {
+        val rest = p.restIdx!!
+        val n = st.shifts[rest].kigou
+        val w = st.shifts.indexOfFirst { it.kigou != n }
+        val st2 = st.copy(cons3 = listOf(com.magi.app.model.C3Row(listOf(n, n))), cons3m = emptyList())
+        val p2 = cachedProblem(st2)
+        val b = Array(s.size) { s[it].copyOf() }
+        listOf(w, rest, w, rest, w, rest, rest).forEachIndexed { j, x -> b[0][j] = x }
+        for (j in listOf(1, 3)) {
+            assertEquals("⚠ 要調整：${breakdownLabels["c3"]} $n→$n に足りない（${n}は1日だけ、あと1日）", cellStatusLine(st2, p2, b, 0, j, listOf("c3")).text)
+            assertNull(wantBreakLine(st2, p2, b[0], j))
+            assertEquals(listOf(j - 1, j + 1), violationPartnerDays(p2, b, 0, j, listOf("c3"), emptyMap()))
+        }
+        assertEquals("${DayText.short(st2.startDate, 1)}・${DayText.short(st2.startDate, 3)}の並び $n→$n は、この日で途切れています", wantBreakLine(st2, p2, b[0], 2))
+        assertNull(wantBreakLine(st2, p2, b[0], 6))
+    }
+
     /** 人員不足・過剰の文言はチェッカー（covUCell/covOCell）と同じ実効の必要数を出す。 */
     @Test fun coverageWordingUsesCheckersEffectiveDemand() {
         val k = s[0][0].takeIf { it >= 0 } ?: 0

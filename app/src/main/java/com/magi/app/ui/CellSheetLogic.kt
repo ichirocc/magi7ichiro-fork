@@ -69,6 +69,14 @@ internal fun cellStatusLine(state: MagiState, p: Problem, s: Array<IntArray>, i:
     else CellStatus(CellSeverity.SOFT, "⚠ 要調整：$detail$more", "$detail$more")
 }
 
+/** 先頭に出す違反の印を表の絞り込みで隠しているときだけ、その理由を添える（表に印が無いのにシートは「要調整」と出て食い違って見えた）。 */
+internal fun withHiddenMarkNote(status: CellStatus, families: List<String>, enabled: Set<String>): CellStatus {
+    val bucket = vioBuckets.firstOrNull { b -> families.firstOrNull() in b.families } ?: return status
+    if (status.severity == CellSeverity.NONE || bucket.key in enabled) return status
+    val note = "。表では「${bucket.label}」の印を絞り込みで隠しています"
+    return status.copy(text = status.text + note, cause = status.cause + note)
+}
+
 private fun familyDetail(state: MagiState, p: Problem, s: Array<IntArray>, i: Int, j: Int, fam: String): String? {
     fun sym(k: Int) = state.shifts.getOrNull(k)?.kigou ?: "?"
     fun name(x: Int) = state.staff.getOrNull(x)?.name ?: "#$x"
@@ -91,9 +99,15 @@ private fun familyDetail(state: MagiState, p: Problem, s: Array<IntArray>, i: In
             }
         }
         "c3", "c3m" -> {
-            val list = if (fam == "c3") p.cons3 else p.cons3m
-            list.firstOrNull { it.seq.firstOrNull() == cur }?.let { c ->
-                "${breakdownLabels[fam]} ${c.seq.joinToString("→") { sym(it) }} がこの日から続かない"
+            brokenWantAt(p, s[i], j, if (fam == "c3") p.cons3 else p.cons3m)?.let { (seq, end) ->
+                val rule = "${breakdownLabels[fam]} ${seq.joinToString("→") { sym(it) }}"
+                if (com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) {
+                    val n = end - j + 1
+                    "$rule に足りない（${sym(seq[0])}は${if (n == 1) "1日だけ" else "${n}日"}、あと${seq.size - n}日）"
+                } else {
+                    val b = seq.indices.first { s[i][j + it] != seq[it] }
+                    "$rule がこの日から続かない（${day(j + b)}は${sym(s[i][j + b])}）"
+                }
             }
         }
         "c42s", "c42" -> {
@@ -139,6 +153,40 @@ private fun familyDetail(state: MagiState, p: Problem, s: Array<IntArray>, i: In
     }
 }
 
+/** 職員の行 [row] の日 [j] を先頭に数えられている推奨の並び（チェッカーと同じ判定、最初の 1 つ）と、強調する終わりの日。同じシフトで始まる別の並びは取り違えない。 */
+internal fun brokenWantAt(p: Problem, row: IntArray, j: Int, list: List<com.magi.app.v6.C3>): Pair<IntArray, Int>? {
+    for (c in list) {
+        val seq = c.seq
+        if (seq.isEmpty() || row[j] != seq[0]) continue
+        if (com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) {
+            if (j > 0 && row[j - 1] == seq[0]) continue
+            var end = j
+            while (end + 1 < p.T && row[end + 1] == seq[0]) end++
+            if (end - j + 1 < seq.size) return seq to end
+        } else if (j + seq.size <= p.T && com.magi.app.v6.C3Run.wantFires(row, j, seq)) return seq to j + seq.size - 1
+    }
+    return null
+}
+
+/** 違反の印が無い日 [j] が、前後の日の推奨の並びを途切れさせているときの 1 行（無ければ null）。印は並びの先頭の日に付くため、
+ *  途切れた日を開くと「違反はありません」とだけ出て、前後の日の「足りない」と食い違って見える。 */
+internal fun wantBreakLine(state: MagiState, p: Problem, row: IntArray, j: Int): String? {
+    for (list in listOf(p.cons3, p.cons3m)) for (c in list) {
+        val seq = c.seq
+        if (seq.size < 2 || row[j] == seq[0] && com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) continue
+        val one = listOf(c)
+        val starts = (0 until p.T).filter { h ->
+            val end = brokenWantAt(p, row, h, one)?.second ?: return@filter false
+            if (com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) end == j - 1 || h == j + 1
+            else h < j && seq.indices.first { row[h + it] != seq[it] } == j - h
+        }
+        if (starts.isEmpty()) continue
+        val rule = seq.joinToString("→") { state.shifts.getOrNull(it)?.kigou ?: "?" }
+        return "${starts.joinToString("・") { DayText.short(state.startDate, it) }}の並び $rule は、この日で途切れています"
+    }
+    return null
+}
+
 /** セル (i,j) を含む、完全に一致した禁止の並び（最初の 1 つ）と開始日。 */
 internal fun forbiddenRunAt(p: Problem, s: Array<IntArray>, i: Int, j: Int, list: List<com.magi.app.v6.C3>): Pair<IntArray, Int>? {
     for (c in list) {
@@ -161,7 +209,11 @@ internal fun violationPartnerDays(p: Problem, s: Array<IntArray>, i: Int, j: Int
     for (fam in families) when (fam) {
         "c3n", "c3mn" -> forbiddenRunAt(p, s, i, j, if (fam == "c3n") p.cons3n else p.cons3mn)?.let { (seq, j0) -> for (d in j0 until j0 + seq.size) if (d != j) out += d }
         "c3w" -> if (j + 1 < p.T) out += j + 1
-        "c3" -> { val d = p.cons3.maxOfOrNull { it.seq.size }?.coerceIn(2, 3) ?: 2; for (x in j - d + 1..j + d - 1) if (x != j) out += x }
+        "c3", "c3m" -> brokenWantAt(p, s[i], j, if (fam == "c3") p.cons3 else p.cons3m)?.let { (seq, end) ->
+            // 連続日数の並びは、続けられる両隣の日も。複数シフトの並びは並びの日だけ。
+            val days = if (com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) j - 1..end + 1 else j..end
+            for (d in days) if (d != j) out += d
+        }
     }
     if (j > 0 && "vio-c3w" in cellFamilies[VioKey.cell(i, j - 1)].orEmpty()) out += j - 1
     return out.filter { it in 0 until p.T }.sorted()
@@ -184,7 +236,9 @@ internal const val PEEK_WISH_ROW = "希望を登録する"
 internal const val PEEK_PIN_ROW = "手動固定する"
 internal const val PEEK_UNPIN_ROW = "手動固定を外す"
 
-internal const val SINGLE_CELL_NOTE = "1 マスでは直りません。前後の日の組み合わせが必要です。"
+internal const val CELL_CLEAN_LINE = "このセルに違反はありません。"
+
+internal const val SINGLE_CELL_NOTE = "このマスだけを変えても直りません。前後の日や、ほかの人との入れ替えが必要です。"
 
 /** このセルが「足りない側」の族（当日の自分の勤務の人員不足・自分の回数の下限割れ／目標未満）。セルの問題として赤で出さない。 */
 internal fun shortSideFamilies(needClasses: List<String>, countClasses: List<String>): Set<String> = buildSet {
@@ -715,7 +769,7 @@ internal fun peekShifts(shown: List<Int>, canDo: Set<Int>, current: Int, wish: I
 /** ちら見の操作行に並べるシフトの数: 「詳しく ▸」(64dp) と同じ行に 52dp＋間 6dp で入るだけ（1〜4）。360dp 以上の端末は 4。 */
 internal fun peekPickCount(contentWidthDp: Int): Int = ((contentWidthDp - 64 + 6) / 58).coerceIn(1, 4)
 
-internal const val PEEK_HARD_RISK_NOTE = "⚠＝変えると必須違反"
+internal const val PEEK_HARD_RISK_NOTE = "⚠＝変えると必須違反が増える"
 
 /** [S6] 既にある組の手順がこのセルを動かすなら、その行き先（新しく試算しない）。 */
 internal fun peekRecommendation(r: RelaxTrial.Result?, i: Int, j: Int): Int? =
@@ -1682,7 +1736,8 @@ internal const val STAFF_OTHER_FIXES_LABEL = "この職員のほかの変更案"
 internal fun staffSheetPreselect(shiftIdxs: List<Int>): Int? = shiftIdxs.filter { it >= 0 }.distinct().singleOrNull()
 
 internal const val PICK_MARKS_LEGEND = "●＝必須違反が減る　⚠＝必須違反が増える"
-internal const val TALLY_LEGEND_TEXT = "職員別 ▼下限割れ・▲上限超過・▽△目安の回数との差／日別 ▼人員不足・▲過剰（数字＝今の回数・人数、計（期間）の ▼2＝不足の日が 2日）"
+internal fun tallyLegendText(staff: Boolean): String =
+    if (staff) "▼下限割れ・▲上限超過・▽△目安の回数との差。計の ▼2 は人員不足の日が 2日" else "▼人員不足・▲人員過剰"
 
 /**
  * シフト集計の職員別セルの印。▼▲＝個人の下限割れ・上限超過、▽△＝グループの目安の回数（適切回数）との差。
