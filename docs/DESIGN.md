@@ -108,7 +108,7 @@
 **文字サイズ追従（3.719.0 視覚弱点者対応 第1便）**: 1 行＋「…」で切る文（名前・ホームの主/補助ボタン・上バーの状態・問題一覧の行・
 シートの対象の行）は `a11yMaxLines(fontScale)`＝拡大 1.3× 以上で 2 行。ホームの主ボタンの 18 字は `18 ÷ 倍率`、かつ端末の幅に 1 行で入る長さ（`fitsHomeButton`。`homeTargetLabel`・`homeOpenFirstLabel`）。
 文字を入れる固定高は `heightIn(min=)`（シフトの色チップ 32dp・カレンダーの日 64dp）。勤務表の記号は `(セル幅−4dp)/2` を上限に `15dp×倍率`、
-セル・行・日ヘッダは 1.3× まで寸法不変（7 日が収まる）、それ以上は比例（`ScheduleLayoutMetrics.growth`、2.0× で止める）。
+行・日ヘッダの高さは 1.3× まで寸法不変、それ以上は比例（`ScheduleLayoutMetrics.growth`、2.0× で止める）。セルの幅は倍率に関わらず 7 日が収まる幅（3.727.175）。
 `display/headline`＝数値ヒーロー、`title`＝カード見出し、`body`＝説明、`label`＝チップ/凡例。
 **見出し・数値の役（リデザイン A段）**: `displaySmall` 40 Bold/46＝数値ヒーロー ／ `headlineMedium` 28 Bold/34＝各タブの画面名 ／
 `headlineSmall` 24 Bold/30＝カード内の主数値 ／ `titleLarge` 22 SemiBold/28＝ダイアログ・シートの題 ／ `titleMedium` 18 SemiBold/24＝章。

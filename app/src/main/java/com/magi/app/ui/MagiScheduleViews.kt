@@ -319,7 +319,7 @@ private fun BucketChip(key: String, label: String, n: Int, on: Boolean, onToggle
 internal fun ScheduleToolsCard(
     ui: UiState, bucketCounts: Map<String, Int>, enabled: Set<String>, onToggle: (String) -> Unit, locCount: Int,
     focusMode: Boolean, onFocusMode: (Boolean) -> Unit,
-    query: String, onQuery: (String) -> Unit, hardChip: (@Composable () -> Unit)? = null,
+    query: String, onQuery: (String) -> Unit,
 ) {
     var legendOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(query.isNotBlank()) }
@@ -331,7 +331,6 @@ internal fun ScheduleToolsCard(
     val tap = Modifier.heightIn(min = 48.dp)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            hardChip?.invoke()
             if (anyViol) {
                 // 「要確認 N」は違反ロケーション数（セル/日/回数の実箇所）。上部バッジ「必須違反 N」と単位が違うので「か所」と明示。
                 MagiTextButton(onClick = { filterOpen = !filterOpen }, contentPadding = pad,
@@ -435,19 +434,13 @@ internal fun ScheduleGrid(
         layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
     }) {
         BoxWithConstraints {
-        // [7日間表示] セル幅を「利用可能幅から1週間(7日)が名前列と同時に収まる」よう動的計算（旧: 48dp固定＝
-        //   多くの端末で6日強しか見えず週の模様が切れていた）。36dp未満は記号(2文字15sp)の可読性が崩れるため
-        //   下限36dp（極端に狭い端末のみ7日未満に妥協）、48dp超は広げない（広い端末はより多くの日が見える）。
-        //   週ページングのスクロール量(cellWpx)も同じ値から計算＝ジャンプ位置は常にグリッドと整合。
-        // [3.497.0/ユーザー指示「OPPO A5 5G(Android16)も動作できるようにする」] 名前列 80dp で 7日（36dp×7）が収まらない幅だけ名前列 56dp（D4）。
-        //   maxWidth はカードの幅（端末−32dp）で、内容幅はさらに −32dp。端末 396dp 未満が 56dp（390dp は (326−56)/7≈38.6dp）、412dp は 80dp。
-        // [3.719.0] 文字拡大 1.3× 超はセルも比例して広げる（`ScheduleLayoutMetrics.growth`）。1.3× までは寸法不変＝7 日が収まる。
+        // [7日間表示] セル幅＝端末の幅から左 16dp と名前の列を引いた残りの 7 分の 1＝文字の拡大や画面の拡大に関わらず 1 週間が収まる。
+        //   px へ丸めると 7 列で数 px はみ出すので、px に切り捨ててから dp へ戻す。週ページングのスクロール量(cellWpx)も同じ値。
         val fontScale = LocalDensity.current.fontScale
-        val cellMin = ScheduleLayoutMetrics.cellMinDp(fontScale).dp
-        // [3.727.83] 使える幅＝端末−左 16dp（右は端まで）。旧: カードの幅（端末−32dp）からさらに内側の余白 32dp を引いていた。
-        val gridNameW = ScheduleLayoutMetrics.gridNameDp((this.maxWidth - gutter).value, cellMin.value).dp
-        val gridCellW = ScheduleLayoutMetrics.gridCellDp((this.maxWidth - gutter).value, cellMin.value, ScheduleLayoutMetrics.cellMaxDp(fontScale).toFloat()).dp
-        val cellWpx = with(LocalDensity.current) { gridCellW.roundToPx() }
+        val gridAvail = (this.maxWidth - gutter).value
+        val gridNameW = ScheduleLayoutMetrics.gridNameDp(gridAvail).dp
+        val cellWpx = with(LocalDensity.current) { ScheduleLayoutMetrics.gridCellDp(gridAvail, ScheduleLayoutMetrics.cellMaxDp(fontScale).toFloat()).dp.toPx().toInt() }
+        val gridCellW = with(LocalDensity.current) { cellWpx.toDp() }
         // [3.481.0] 現在週の導出は ScheduleCommandBar（Scaffold 下部、旧 ScheduleNavBar）へ、日の範囲は名前列の左上（WeekCornerLabel）へ移動。ここはバーが必要とする
         //   セル幅(px)と週分割を共有状態へ書くだけ（SideEffect＝この合成が確定してから書く＝描画中の書換なし）。
         SideEffect {
@@ -483,7 +476,7 @@ internal fun ScheduleGrid(
             //   （Scaffold 側への state 引き上げは高リスクとして保留）。3.481.0 でその保留分を実施し、ボタン列は
             //   Scaffold 下部の ScheduleNavBar（現 ScheduleCommandBar）へ、状態は ScheduleNavState（MagiApp が remember）へ移した。
             //   ここでは navFlash（日へ飛んだ先の日ヘッダの注目、(-1,j) の番兵で約 2.5 秒）を focusCell の代替として読むだけ。
-            //   違反の日の前後ボタンは撤去（UI-S4、2026-10-28）＝問題は「必須 N ▼」の一覧から。
+            //   違反の日の前後ボタンは撤去（UI-S4、2026-10-28）＝問題は上部の札で開く一覧から。
             val navFlash = nav.navFlash
             LaunchedEffect(navFlash) {
                 if (navFlash != null) { kotlinx.coroutines.delay(2_500); nav.navFlash = null }

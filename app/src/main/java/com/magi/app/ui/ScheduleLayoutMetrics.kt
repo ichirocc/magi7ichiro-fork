@@ -6,17 +6,18 @@ import java.time.LocalDate
 internal object ScheduleLayoutMetrics {
     const val ROW_DP = 48
     const val DAY_HEADER_DP = 72
-    const val CELL_MIN_DP = 36
+    /** この幅で 7 日が収まるなら名前の列を広いままにする。 */
+    const val CELL_COMFORT_DP = 36
+    /** これより狭いと 2 文字の記号が読めない（端末の幅 268dp 未満だけ）。 */
+    const val CELL_MIN_DP = 28
     const val CELL_MAX_DP = 48
 
-    /** [3.719.0] 文字拡大は 1.3× までセルの寸法を変えない（記号は幅に合わせて大きくなり、7 日が収まる幅は守る）。
-     *  それ以上は比例して広げる＝2.0× では見える日が 7 日より少なくなる。 */
+    /** 文字拡大 1.3× 超は行・日ヘッダの高さと、セルの幅の上限だけを広げる。セルの幅は 7 日が収まる幅のまま（記号も幅で止まる）。 */
     const val GROW_FROM_FONT_SCALE = 1.3f
     const val MAX_FONT_SCALE = 2.0f
     fun growth(fontScale: Float): Float = (fontScale.coerceIn(1f, MAX_FONT_SCALE) / GROW_FROM_FONT_SCALE).coerceAtLeast(1f)
     fun rowDp(fontScale: Float): Int = Math.round(ROW_DP * growth(fontScale))
     fun dayHeaderDp(fontScale: Float): Int = Math.round(DAY_HEADER_DP * growth(fontScale))
-    fun cellMinDp(fontScale: Float): Int = Math.round(CELL_MIN_DP * growth(fontScale))
     fun cellMaxDp(fontScale: Float): Int = Math.round(CELL_MAX_DP * growth(fontScale))
     const val TOP_BAR_DP = 60
     const val TOP_BAR_WITH_VIOLATION_DP = 72
@@ -38,11 +39,8 @@ internal object ScheduleLayoutMetrics {
 
     private const val FILTER_BAR_DP = 120
     private const val SEARCH_BAR_DP = 72
-    /** 必須チップ・要確認（絞り込み）・検索・凡例を並べた道具の 1 行。 */
+    /** 要確認（絞り込み）・検索・凡例を並べた道具の 1 行。 */
     private const val TOOLS_ROW_DP = 48
-    /** 本文の先頭の画面名（3.727.161）と、その下の状態の行。 */
-    private const val SCREEN_TITLE_DP = 34
-    private const val STATE_ROW_DP = 48
     private const val SECTION_TITLE_DP = 32
     private const val OLD_HINT_DP = 28
     private const val CARD_PAD_DP = 16
@@ -53,16 +51,16 @@ internal object ScheduleLayoutMetrics {
 
     /** タブ本体の左右の余白。表はこの外まで広げ（画面の左端から右端まで）、左の分は名前の列の内側の余白にする。 */
     const val GRID_GUTTER_START_DP = 16
-    /** 名前の列が 80dp で 7 日（セルの最小）が収まる幅なら 80、収まらなければ 56（D4）。[availDp]＝表に使える幅（端末−左の余白）。 */
-    fun gridNameDp(availDp: Float, cellMinDp: Float): Float = if (availDp - 80f >= cellMinDp * 7) 80f else 56f
-    /** セルの幅＝(使える幅−名前の列)/7 を最小〜最大へ。 */
-    fun gridCellDp(availDp: Float, cellMinDp: Float, cellMaxDp: Float): Float =
-        ((availDp - gridNameDp(availDp, cellMinDp)) / 7f).coerceIn(cellMinDp, cellMaxDp)
+    /** 名前の列が 80dp で 7 日（読みやすいセルの幅）が収まる幅なら 80、収まらなければ 56（D4）。[availDp]＝表に使える幅（端末−左の余白）。 */
+    fun gridNameDp(availDp: Float): Float = if (availDp - 80f >= CELL_COMFORT_DP * 7) 80f else 56f
+    /** セルの幅＝(使える幅−名前の列)/7＝1 週間がいつも収まる。最大で止め、広い端末はより多くの日が見える。 */
+    fun gridCellDp(availDp: Float, cellMaxDp: Float): Float =
+        ((availDp - gridNameDp(availDp)) / 7f).coerceIn(CELL_MIN_DP.toFloat(), cellMaxDp)
 
-    /** タブ本体の縦スクロールが先頭のとき、日ヘッダの上にあるもの。after＝画面名・状態の行・道具の 1 行、
+    /** タブ本体の縦スクロールが先頭のとき、日ヘッダの上にあるもの。after＝道具の 1 行（画面名と必須の数は上部バー）、
      *  before＝旧フィルタ＋検索の 2 枚と旧タイトル/ヒント（3.481.0 前。3.481.0〜3.647.0 の 2 枚構成は 264）。 */
     fun bodyAboveAtTop(after: Boolean): Int {
-        if (after) return SPACER_SMALL_DP + GAP_DP + SCREEN_TITLE_DP + GAP_DP + STATE_ROW_DP + GAP_DP + TOOLS_ROW_DP + GAP_DP + SPACER_GRID_TOP_DP
+        if (after) return SPACER_SMALL_DP + GAP_DP + TOOLS_ROW_DP + GAP_DP + SPACER_GRID_TOP_DP
         return SPACER_SMALL_DP + FILTER_BAR_DP + GAP_DP + SEARCH_BAR_DP + GAP_DP + CARD_PAD_DP + SPACER_GRID_TOP_DP +
             SECTION_TITLE_DP + SPACER_BELOW_TITLE_DP + OLD_HINT_DP + SPACER_BELOW_TITLE_DP
     }
@@ -87,7 +85,7 @@ internal enum class BottomBarMode { NONE, COMMAND, MERGED_WEEK, HIDDEN }
 /**
  * 勤務表タブ以外＝従来の BottomCommandBar。勤務表タブ＝週送り・元に戻す・つくるを 1 本に統合。
  * シートを開いていて最適化中でなければバーごと隠す（シートが代わる）。実行中は「やめる」を必ず残す。
- * 違反の前後はバーに置かない（UI-S4、2026-10-28）＝問題は上部の「必須 N ▼」の一覧とシートの「次の違反 ▶」から。
+ * 違反の前後はバーに置かない（UI-S4、2026-10-28）＝問題は上部の札で開く一覧とシートの「次の違反 ▶」から。
  */
 internal fun bottomBarMode(loaded: Boolean, scheduleTab: Boolean, sheetOpen: Boolean, busy: Boolean): BottomBarMode = when {
     !loaded -> BottomBarMode.NONE
