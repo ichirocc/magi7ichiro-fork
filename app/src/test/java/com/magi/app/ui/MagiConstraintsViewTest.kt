@@ -158,4 +158,46 @@ class MagiConstraintsViewTest {
         assertFalse("別の族とは比べない", cv.rowDuplicate("cons2", listOf("5", "休", "1")))
         assertEquals(st.dayCount, cv.dayCount)
     }
+
+    /** 2026-06-01 は月曜＝30 日で第5週まで。 */
+    @Test
+    fun periodWeeksAreToggledAndEveryWeekIsExclusiveWithNumberedWeeks() {
+        assertEquals(listOf("毎週", "第1週", "第2週", "第3週", "第4週", "第5週"), periodWeekChoices("2026-06-01", 30))
+        assertEquals("第3週", periodToggleWeek("毎週", "第3週"))
+        assertEquals("第3週,第1週", periodToggleWeek("第3週", "第1週"))
+        assertEquals("第1週", periodToggleWeek("第3週,第1週", "第3週"))
+        assertEquals("日の指定は残す", "14-20,毎週", periodToggleWeek("第3週,14-20", "毎週"))
+        assertTrue(periodHasWeek("第３週、14", "第3週"))
+    }
+
+    @Test
+    fun periodDaysBecomeARangeAndPressingInsideRemovesIt() {
+        val s = "2026-06-01"; val t = 30
+        assertEquals("14", periodToggleDay("毎週", 13, s, t))
+        assertEquals("14-20", periodToggleDay("14", 19, s, t))
+        assertEquals("14-20,25", periodToggleDay("14-20", 24, s, t))
+        assertEquals("25", periodToggleDay("14-20,25", 15, s, t))
+        assertEquals("前の日を押したら別の 1 日", "14,5", periodToggleDay("14", 4, s, t))
+        assertEquals("", periodToggleDay("14", 13, s, t))
+        assertEquals("第N週の中の日は外さずに足す", "第3週,16", periodToggleDay("第3週", 15, s, t))
+        assertEquals((13..19).toSet() + 24, periodPickedDays("14-20,25,第1週", s, t))
+        assertEquals("月/日で書かれた範囲も読む", "", periodToggleDay("6/14-6/20", 15, s, t))
+    }
+
+    /** 月をまたぐ期間・同じ日付が 2 回ある期間でも、押した日と読み取る日が一致する。 */
+    @Test
+    fun periodDayTextIsReadBackAsThePressedDay() {
+        for ((s, t) in listOf("2026-06-01" to 30, "2026-06-16" to 40, "" to 30)) for (j in 0 until t) {
+            assertEquals("$s $j", setOf(j), periodPickedDays(periodToggleDay("", j, s, t), s, t))
+        }
+    }
+
+    @Test
+    fun steppedNumberStaysInRange() {
+        assertEquals("空欄からは最小", "3", steppedNumber("", 1, 3, 30, false))
+        assertEquals("30", steppedNumber("30", 1, 1, 30, false))
+        assertEquals("1", steppedNumber("1", -1, 1, 30, false))
+        assertEquals("範囲外は寄せる", "30", steppedNumber("99", -1, 1, 30, false))
+        assertEquals("空欄に意味がある欄は戻せる", "", steppedNumber("0", -1, 0, 30, true))
+    }
 }
