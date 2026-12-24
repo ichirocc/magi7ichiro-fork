@@ -86,9 +86,13 @@ class DeltaEvaluator(private val p: Problem) {
     }
     // previewMove は旧/新シフトを参照する規則だけを測る。参照しない規則は (i,j) の old→nw 書換えで値が変わらない＝差分 0。
     private val c3Lists = arrayOf(p.cons3, p.cons3n, p.cons3m, p.cons3mn)
-    private val c3Index = Array(4) { f -> val l = c3Lists[f]; shiftIndex(l.size) { l[it].seq } }
     private val c3Single = Array(4) { f -> val l = c3Lists[f]; BooleanArray(l.size) { C3Run.isSingleShiftSeq(l[it].seq) } }
-    private val c3InRange = Array(4) { f -> val l = c3Lists[f]; BooleanArray(l.size) { e -> l[e].seq.all { it in 0 until K } } }
+    // 推奨の並び（複数シフト）の件数は、同じシフトで始まる別の並びが完成したかにもよる（[C3Run.wantFires]）＝その並びのシフトでも引く。
+    private val c3Covers = Array(4) { f -> val l = c3Lists[f]
+        Array(l.size) { if (f == 1 || f == 3 || c3Single[f][it] || l[it].seq.isEmpty()) IntArray(0) else C3Run.coverRules(l, l[it].seq) } }
+    private val c3Index = Array(4) { f -> val l = c3Lists[f]
+        shiftIndex(l.size) { e -> c3Covers[f][e].fold(l[e].seq) { acc, q -> acc + l[q].seq } } }
+    private val c3InRange = Array(4) { f -> val l = c3Lists[f]; BooleanArray(l.size) { e -> l[e].seq.all { it in 0 until K } && c3Covers[f][e].all { q -> l[q].seq.all { it in 0 until K } } } }
     private val c1Index = shiftIndex(p.cons1.size) { intArrayOf(p.cons1[it].shiftIdx) }
     // [fairCur] g*K+k＝群 g・シフト k の公平化偏差の現在値（rebuild が全件、commit が動いた 2 件を更新）。
     private val fairCur = LongArray(p.G * K)
@@ -661,11 +665,23 @@ class DeltaEvaluator(private val p: Problem) {
         if (D == 0) return 0L
         if (!fbd && c3Single[f][e]) return rowDeficitBits(bits[i][seq[0]], D)
         if (D > T) return 0L
-        val first = bits[i][seq[0]]
-        var full = first
-        for (l in 1 until D) full = full and (bits[i][seq[l]] ushr l)
         val range = (-1L) ushr (63 - (T - D))
-        return java.lang.Long.bitCount((if (fbd) full else C3Run.wantFireMask(first, full, D)) and range).toLong()
+        return java.lang.Long.bitCount((if (fbd) c3FullMask(i, seq) else c3WantMask(i, f, e)) and range).toLong()
+    }
+
+    /** 職員 i の行で、並び [seq] がそのまま始まる日の集合（ビット経路・seq は [0,K)）。 */
+    private fun c3FullMask(i: Int, seq: IntArray): Long {
+        var full = bits[i][seq[0]]
+        for (l in 1 until seq.size) full = full and (bits[i][seq[l]] ushr l)
+        return full
+    }
+
+    /** [C3Run.wantFires] を満たす開始日の集合（窓の範囲で絞るのは呼び出し側）。 */
+    private fun c3WantMask(i: Int, f: Int, e: Int): Long {
+        val l = c3Lists[f]
+        var covered = 0L
+        for (q in c3Covers[f][e]) covered = covered or C3Run.coverMask(c3FullMask(i, l[q].seq), l[q].seq.size)
+        return bits[i][l[e].seq[0]] and covered.inv()
     }
 
     /** c3 族 [f]（0=c3, 1=c3n, 2=c3m, 3=c3mn）のうち old か nw を参照する規則の、セル (i,j) を含む窓の寄与。 */
@@ -687,20 +703,19 @@ class DeltaEvaluator(private val p: Problem) {
         if (!fbd && c3Single[f][e]) {
             return if (useBits && seq[0] in 0 until K) rowDeficitBits(bits[i][seq[0]], D) else C3Run.rowDeficit(a, i, seq[0], D)
         }
-        // 推奨の並びは前に始まって一致した窓の中を数えない（[C3Run.wantFires]）＝セル j は j+D−1 に始まる窓まで影響する。
-        val js0 = maxOf(0, j - D + 1); val js1 = minOf(T - D, if (fbd) j else j + D - 1)
+        // 推奨の並びは完成した窓の中を数えない（[C3Run.wantFires]）＝セル j は、いちばん長い相手の長さ m で j±(m−1) に始まる窓まで影響する。
+        var m = D
+        for (q in c3Covers[f][e]) m = maxOf(m, c3Lists[f][q].seq.size)
+        val js0 = maxOf(0, j - m + 1); val js1 = minOf(T - D, if (fbd) j else j + m - 1)
         if (useBits && js0 <= js1 && c3InRange[f][e]) {
-            // 窓の開始日 js の集合をビットで持つ: first＝js がseq[0]、full＝js から seq 全体が一致。
-            val first = bits[i][seq[0]]
-            var full = first
-            for (l in 1 until D) full = full and (bits[i][seq[l]] ushr l)
+            // 窓の開始日 js の集合をビットで持つ。
             val range = ((-1L) ushr (63 - (js1 - js0))) shl js0
-            return java.lang.Long.bitCount((if (fbd) full else C3Run.wantFireMask(first, full, D)) and range).toLong()
+            return java.lang.Long.bitCount((if (fbd) c3FullMask(i, seq) else c3WantMask(i, f, e)) and range).toLong()
         }
         var sub = 0L
         var js = js0
         while (js <= js1) {
-            val fire = if (fbd) C3Run.matchAt(a[i], js, seq) else C3Run.wantFires(a[i], js, seq)
+            val fire = if (fbd) C3Run.matchAt(a[i], js, seq) else C3Run.wantFires(a[i], js, seq, c3Lists[f])
             if (fire) sub += 1   // [統一] #fire 計上。重みは soft 集約で適用
             js++
         }
@@ -788,7 +803,7 @@ class DeltaEvaluator(private val p: Problem) {
             for (i in 0 until S) {
                 var j = 0
                 while (j <= T - D) {
-                    val fire = if (fbd) C3Run.matchAt(a[i], j, seq) else C3Run.wantFires(a[i], j, seq)
+                    val fire = if (fbd) C3Run.matchAt(a[i], j, seq) else C3Run.wantFires(a[i], j, seq, list)
                     if (fire) sub += 1   // [統一] #fire 計上。重みは soft 集約で適用
                     j++
                 }

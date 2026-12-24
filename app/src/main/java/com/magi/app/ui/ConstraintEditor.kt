@@ -135,9 +135,9 @@ private fun seqFamilyRows(
                 // [3.483.0 E-11] 見出しに族の意味（禁止/必須/推奨/回避）を含める。[3.515.4] 本文サイズの太字（DESIGN.md §3.3）。
                 Text(seqStartHeading(fam.key, first), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface)
-                // 守る/推奨は行ごとに別に数える＝同じ起点に2本あると、どちらかは必ず崩れる。
-                if (pairIdxs.size >= 2 && (fam.key == "cons3" || fam.key == "cons3m")) {
-                    Text("それぞれ別に数えます（どれか1つでよい、ではありません）", style = MaterialTheme.typography.bodySmall,
+                // 守る/推奨で同じ起点の並び（複数シフト）は、1 本が完成した日をほかの行の違反に数えない（C3Run.wantFires）。
+                if (idxs.count { pats[it].distinct().size > 1 } >= 2 && (fam.key == "cons3" || fam.key == "cons3m")) {
+                    Text("どれか1つができていれば、その日は違反になりません", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (pairIdxs.isNotEmpty()) {

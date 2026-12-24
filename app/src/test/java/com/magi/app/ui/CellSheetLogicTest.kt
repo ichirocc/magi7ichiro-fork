@@ -369,7 +369,7 @@ class CellSheetLogicTest {
         assertEquals(soft, withHiddenMarkNote(soft, listOf("covO", "c3"), allVioBucketKeys - "seq"))
     }
 
-    /** 同じシフトで始まる並びが 2 つあるとき、できている並びでなく、途切れている並びと途切れた日を言う（2026-12-24 実機）。 */
+    /** 同じシフトで始まる並びが 2 つあるとき、途切れている並びと途切れた日を言う。どれかができている日は何も言わない（2026-12-24 実機）。 */
     @Test fun wantPatternLineNamesTheBrokenRuleNotTheFirstOne() {
         val rest = p.restIdx!!
         val n = st.shifts[rest].kigou
@@ -379,9 +379,10 @@ class CellSheetLogicTest {
         val b = Array(s.size) { s[it].copyOf() }
         listOf(k, k, rest, rest, rest).forEachIndexed { j, x -> b[0][j] = x }
         val p2 = cachedProblem(st2)
-        assertEquals("⚠ 要調整：推奨の並び $d→$d→$d→$n→$n がこの日から続かない（${DayText.short(st2.startDate, 2)}は$n）", cellStatusLine(st2, p2, b, 0, 0, listOf("c3m")).text)
-        assertEquals(4, brokenWantAt(p2, b[0], 0, p2.cons3m)!!.second)
-        assertNull(brokenWantAt(p2, b[0], 0, p2.cons3m.take(1)))
+        assertNull(brokenWantAt(p2, b[0], 0, p2.cons3m))
+        listOf(k, k, rest, k, rest).forEachIndexed { j, x -> b[0][j] = x }
+        assertEquals("⚠ 要調整：推奨の並び $d→$d→$n→$n がこの日から続かない（${DayText.short(st2.startDate, 3)}は$d）", cellStatusLine(st2, p2, b, 0, 0, listOf("c3m")).text)
+        assertEquals(3, brokenWantAt(p2, b[0], 0, p2.cons3m)!!.second)
     }
 
     /** 休→休 が真ん中の勤務で切れているとき、両側は「1日だけ」、真ん中は「この日で途切れています」と、同じ事実を言う（2026-12-24 実機）。 */

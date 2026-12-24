@@ -438,13 +438,13 @@ internal object C3FamilyPolish {
         // アンカー: 各規則(seq,d)で数える窓（[C3Run.wantFires]）の先頭(i,j,seq[0])。checkC3Familyの非forbidden複数シフト分岐と同一の意味論。
         fun collectAnchors(): List<Triple<Int, Int, Int>> {
             val out = ArrayList<Triple<Int, Int, Int>>()
-            for (c in rules) {
+            for (list in listOf(p.cons3, p.cons3m)) for (c in list) {
                 val seq = c.seq; val d = seq.size
-                if (d > p.T) continue
+                if (d < 2 || d > p.T || C3Run.isSingleShiftSeq(seq)) continue
                 for (i in 0 until p.S) {
                     var j = 0
                     while (j <= p.T - d) {
-                        if (C3Run.wantFires(work[i], j, seq)) out.add(Triple(i, j, seq[0]))
+                        if (C3Run.wantFires(work[i], j, seq, list)) out.add(Triple(i, j, seq[0]))
                         j++
                     }
                 }

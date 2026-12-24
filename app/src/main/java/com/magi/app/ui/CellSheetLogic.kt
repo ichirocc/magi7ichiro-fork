@@ -154,8 +154,8 @@ private fun familyDetail(state: MagiState, p: Problem, s: Array<IntArray>, i: In
 }
 
 /** 職員の行 [row] の日 [j] を先頭に数えられている推奨の並び（チェッカーと同じ判定、最初の 1 つ）と、強調する終わりの日。同じシフトで始まる別の並びは取り違えない。 */
-internal fun brokenWantAt(p: Problem, row: IntArray, j: Int, list: List<com.magi.app.v6.C3>): Pair<IntArray, Int>? {
-    for (c in list) {
+internal fun brokenWantAt(p: Problem, row: IntArray, j: Int, list: List<com.magi.app.v6.C3>, rules: List<com.magi.app.v6.C3> = list): Pair<IntArray, Int>? {
+    for (c in rules) {
         val seq = c.seq
         if (seq.isEmpty() || row[j] != seq[0]) continue
         if (com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) {
@@ -163,7 +163,7 @@ internal fun brokenWantAt(p: Problem, row: IntArray, j: Int, list: List<com.magi
             var end = j
             while (end + 1 < p.T && row[end + 1] == seq[0]) end++
             if (end - j + 1 < seq.size) return seq to end
-        } else if (j + seq.size <= p.T && com.magi.app.v6.C3Run.wantFires(row, j, seq)) return seq to j + seq.size - 1
+        } else if (j + seq.size <= p.T && com.magi.app.v6.C3Run.wantFires(row, j, seq, list)) return seq to j + seq.size - 1
     }
     return null
 }
@@ -176,7 +176,7 @@ internal fun wantBreakLine(state: MagiState, p: Problem, row: IntArray, j: Int):
         if (seq.size < 2 || row[j] == seq[0] && com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) continue
         val one = listOf(c)
         val starts = (0 until p.T).filter { h ->
-            val end = brokenWantAt(p, row, h, one)?.second ?: return@filter false
+            val end = brokenWantAt(p, row, h, list, one)?.second ?: return@filter false
             if (com.magi.app.v6.C3Run.isSingleShiftSeq(seq)) end == j - 1 || h == j + 1
             else h < j && seq.indices.first { row[h + it] != seq[it] } == j - h
         }

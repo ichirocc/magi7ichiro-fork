@@ -299,7 +299,7 @@ class Evaluator(private val p: Problem) {
             for (i in 0 until S) {
                 var j = 0
                 while (j <= T - D) {
-                    val fire = if (forbidden) C3Run.matchAt(a[i], j, seq) else C3Run.wantFires(a[i], j, seq)
+                    val fire = if (forbidden) C3Run.matchAt(a[i], j, seq) else C3Run.wantFires(a[i], j, seq, list)
                     if (fire) sub += 1   // [統一] #fire 計上(チェッカー inc(key,1) と一致)。重みは呼び出し側で適用
                     j++
                 }

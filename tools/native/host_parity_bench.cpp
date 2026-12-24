@@ -232,6 +232,8 @@ static MagiProblem buildProblem(int S, int T, int K, int G, uint64_t seed, bool 
     //   これらは singleRun=false の窓マッチ経路＝新しい popcount パスの主対象。
     if (K >= 4) {
         p.cons3.push_back(mkC3({ri(1, K - 1), ri(1, K - 1), ri(1, K - 1)}));                       // 非forbidden 多シフト D=3
+        // 同じシフトで始まる長さ違いの推奨の並び（完成した窓の中を互いに数えない）
+        { int x = ri(1, K - 1), y = ri(0, K - 1); p.cons3m.push_back(mkC3({x, x, y})); p.cons3m.push_back(mkC3({x, x, x, y})); p.cons3m.push_back(mkC3({x, y})); }
         p.cons3mn.push_back(mkC3({ri(1, K - 1), ri(1, K - 1), ri(1, K - 1), ri(1, K - 1)}));       // forbidden 多シフト D=4
     }
     finalizeProblem(p);

@@ -659,17 +659,26 @@ object UnifiedViolationChecker {
             }
             // 窓の照合は職員×シフトの勤務日ビットの AND と popcount で（T≤64・シフトが範囲内のとき）。窓の開始日の昇順に
             //   inc/mark を呼ぶので、数も印の順もスカラーの走査と同じ。`C3FamilyBitTest` が両者の一致を固定する。
-            if (masks != null && seq.all { it in 0 until p.K }) {
+            if (masks != null && list.all { c0 -> c0.seq.all { it in 0 until p.K } }) {
                 val kk = p.K
                 val n = p.T - d + 1
                 val starts = if (n >= 64) -1L else (1L shl n) - 1
+                val covers = if (forbidden) IntArray(0) else C3Run.coverRules(list, seq)
                 for (i in 0 until p.S) {
                     val base = i * kk
                     var rest = -1L
-                    for (l in 1 until d) rest = rest and (masks[base + seq[l]] ushr l)
+                    if (forbidden) for (l in 1 until d) rest = rest and (masks[base + seq[l]] ushr l)
                     val first = masks[base + seq[0]] and starts
-                    val full = first and rest
-                    var fires = if (forbidden) full else C3Run.wantFireMask(first, full, d) and starts
+                    var fires = if (forbidden) first and rest else {
+                        var covered = 0L
+                        for (e in covers) {
+                            val q = list[e].seq
+                            var full = -1L
+                            for (l in q.indices) full = full and (masks[base + q[l]] ushr l)
+                            covered = covered or C3Run.coverMask(full, q.size)
+                        }
+                        first and covered.inv()
+                    }
                     while (fires != 0L) {
                         val j = java.lang.Long.numberOfTrailingZeros(fires)
                         fires = fires and (fires - 1)
@@ -685,7 +694,7 @@ object UnifiedViolationChecker {
                     if (schedule[i][j] == seq[0]) {
                         var z = 0
                         for (l in 1 until d) if (schedule[i][j + l] == seq[l]) z++
-                        val fire = if (forbidden) z == d - 1 else C3Run.wantFires(schedule[i], j, seq)
+                        val fire = if (forbidden) z == d - 1 else C3Run.wantFires(schedule[i], j, seq, list)
                         if (fire) {
                             inc(key, 1)
                             // [視認性] SOFT want窓は先頭1セルへアンカー。forbidden(c3n=HARD/c3mn)は禁止パターン
