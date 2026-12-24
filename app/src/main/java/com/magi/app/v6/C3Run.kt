@@ -46,21 +46,32 @@ object C3Run {
         return true
     }
 
-    /**
-     * 複数シフトの推奨の並び（c3・c3m）で、日 [js] の窓を 1 件と数えるか: 先頭が一致して並び全体は一致しない窓。
-     * ただし、前の日に始まって並び全体が一致した窓の中（2 つ目以降のセル）は数えない（3.727.102、
-     * 完成した「DﾃDﾃ休休」の 2 つ目の Dﾃ を未完成の書き出しと数えていた）。[js] ≤ 月の日数 − 長さ。
-     */
-    fun wantFires(row: IntArray, js: Int, seq: IntArray): Boolean {
-        if (row[js] != seq[0] || matchAt(row, js, seq)) return false
-        for (l in 1 until seq.size) if (js - l >= 0 && matchAt(row, js - l, seq)) return false
-        return true
+    /** [list] のうち、[seq] と同じシフトで始まる複数シフトの並び（[seq] 自身を含む）の添字。完成した窓の中を互いに数えない相手。 */
+    fun coverRules(list: List<C3>, seq: IntArray): IntArray =
+        list.indices.filter { val s = list[it].seq; s.isNotEmpty() && s[0] == seq[0] && !isSingleShiftSeq(s) }.toIntArray()
+
+    /** 日 [js] が、[list] の「シフト [first] で始まる複数シフトの並び」のどれかが完成した窓の中（先頭の日を含む）にあるか。 */
+    private fun covered(row: IntArray, js: Int, first: Int, list: List<C3>): Boolean {
+        for (c in list) {
+            val s = c.seq
+            if (s.isEmpty() || s[0] != first || isSingleShiftSeq(s)) continue
+            for (l in s.indices) { val st = js - l; if (st >= 0 && st + s.size <= row.size && matchAt(row, st, s)) return true }
+        }
+        return false
     }
 
-    /** [wantFires] のビット版。[first]＝先頭が一致する開始日、[full]＝並び全体が一致する開始日。窓の範囲で絞るのは呼び出し側。 */
-    fun wantFireMask(first: Long, full: Long, d: Int): Long {
+    /**
+     * 複数シフトの推奨の並び（c3・c3m）で、日 [js] の窓を 1 件と数えるか: 先頭が一致して並び全体は一致しない窓。
+     * ただし、同じ族 [list]（[seq] を含む）で同じシフトから始まる並びが完成した窓の中は数えない
+     * （自分の並び＝3.727.102、別の並び＝3.727.177）。[js] ≤ 月の日数 − 長さ。
+     */
+    fun wantFires(row: IntArray, js: Int, seq: IntArray, list: List<C3>): Boolean =
+        row[js] == seq[0] && !covered(row, js, seq[0], list)
+
+    /** [wantFires] のビット版の部品: 開始日の集合 [full] で完成した長さ [d] の窓に入る日の集合（先頭の日を含む）。 */
+    fun coverMask(full: Long, d: Int): Long {
         var covered = 0L
-        for (l in 1 until d) covered = covered or (full shl l)
-        return first and full.inv() and covered.inv()
+        for (l in 0 until d) covered = covered or (full shl l)
+        return covered
     }
 }

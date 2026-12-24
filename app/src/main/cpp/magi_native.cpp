@@ -380,21 +380,26 @@ inline long long rowDeficitBitsN(uint64_t m, int L) {
     return sub;
 }
 
-// C3Run.matchAt / wantFires / wantFireMask と同式。推奨の並び（非forbidden 多シフト）は先頭が一致して全体が一致しない窓を数え、
-//   前の日に始まって全体が一致した窓の中（2 つ目以降のセル）は数えない（3.727.102）。
+// C3Run.matchAt / wantFires / coverMask と同式。推奨の並び（非forbidden 多シフト）は先頭が一致して全体が一致しない窓を数え、
+//   同じ族で同じシフトから始まる並び（自分を含む）が完成した窓の中は数えない（3.727.102 / 3.727.177）。
 static inline bool c3MatchAt(const int* row, int js, const std::vector<int>& seq) {
     for (size_t l = 0; l < seq.size(); l++) if (row[js + (int)l] != seq[l]) return false;
     return true;
 }
-static inline bool c3WantFires(const int* row, int js, const std::vector<int>& seq) {
-    if (row[js] != seq[0] || c3MatchAt(row, js, seq)) return false;
-    for (int l = 1; l < (int)seq.size(); l++) if (js - l >= 0 && c3MatchAt(row, js - l, seq)) return false;
+static inline bool c3Covers(const C3r& q, int first) { return !q.seq.empty() && !q.singleRun && q.seq[0] == first; }
+static inline bool c3WantFires(const int* row, int T, int js, int first, const std::vector<C3r>& list) {
+    if (row[js] != first) return false;
+    for (const auto& q : list) {
+        if (!c3Covers(q, first)) continue;
+        const int D = (int)q.seq.size();
+        for (int l = 0; l < D; l++) { const int st = js - l; if (st >= 0 && st + D <= T && c3MatchAt(row, st, q.seq)) return false; }
+    }
     return true;
 }
-static inline uint64_t c3WantFireMask(uint64_t first, uint64_t full, int D) {
+static inline uint64_t c3CoverMask(uint64_t full, int D) {
     uint64_t covered = 0;
-    for (int l = 1; l < D; l++) covered |= full << l;
-    return first & ~full & ~covered;
+    for (int l = 0; l < D; l++) covered |= full << l;
+    return covered;
 }
 
 // Evaluator.c3check と同式（forbidden=窓マッチ#fire / 非forbidden単一連=run-deficit）。
@@ -411,7 +416,7 @@ long long c3check(const MagiProblem& p, const int* a, const std::vector<C3r>& li
         for (int i = 0; i < p.S; i++) {
             const int* row = a + (size_t)i * p.T;
             for (int j = 0; j <= p.T - D; j++) {
-                const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, j, c.seq);
+                const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, p.T, j, first, list);
                 if (fire) sub += 1;
             }
         }
@@ -752,6 +757,7 @@ struct SaChunk {
     //   参照しない規則は (i,j) の old→nw 書換えで寄与が変わらない＝差分 0 なので、測らなくてもスコアは同じ。
     struct ShiftIndex { std::vector<std::vector<int>> byK; std::vector<uint8_t> has; };
     ShiftIndex ix3[4], ix1, ix41, ix42, ix41s, ix42s, ixGap, ixFree, ixAll;
+    std::vector<std::vector<int>> c3Cov[4];   // 推奨の並びの規則ごと、同じシフトで始まる並びの添字（自分を含む。C3Run.coverRules）
     std::vector<uint8_t> c3SeqOk[4];   // 規則の並びが全部 [0,K) か（ビット経路の可否。盤面非依存なので 1 回だけ数える）
     // 規則ごとの現在の寄与（resetBoard が全件、deltaApply が書き換えた行・日の該当規則を更新）。変更前の値を測り直さないため。
     std::vector<long long> c1Cur, c3Cur[4], gapCur, freeCur;    // S*件数（職員 i・規則 e）
@@ -794,10 +800,16 @@ struct SaChunk {
         const std::vector<C3r>* fams[4] = {&p.cons3, &p.cons3n, &p.cons3m, &p.cons3mn};
         for (int f = 0; f < 4; f++) {
             indexInit(ix3[f], fams[f]->size());
-            for (size_t e = 0; e < fams[f]->size(); e++) for (int v : (*fams[f])[e].seq) indexAdd(ix3[f], (int)e, v);
             c3SeqOk[f].assign(fams[f]->size(), 1);
-            for (size_t e = 0; e < fams[f]->size(); e++)
-                for (int v : (*fams[f])[e].seq) if (v < 0 || v >= K) c3SeqOk[f][e] = 0;
+            c3Cov[f].assign(fams[f]->size(), {});
+            for (size_t e = 0; e < fams[f]->size(); e++) {
+                const C3r& c = (*fams[f])[e];
+                auto add = [&](const C3r& q) { for (int v : q.seq) { indexAdd(ix3[f], (int)e, v); if (v < 0 || v >= K) c3SeqOk[f][e] = 0; } };
+                add(c);
+                // 推奨の並びの件数は、同じシフトで始まる別の並びが完成したかにもよる＝その並びのシフトでも引く。
+                if (!c3Forbidden(f) && !c.seq.empty() && !c.singleRun)
+                    for (size_t q = 0; q < fams[f]->size(); q++) if (c3Covers((*fams[f])[q], c.seq[0])) { c3Cov[f][e].push_back((int)q); add((*fams[f])[q]); }
+            }
         }
         indexInit(ix1, p.cons1.size());
         for (size_t e = 0; e < p.cons1.size(); e++) indexAdd(ix1, (int)e, p.cons1[e].si);
@@ -910,7 +922,7 @@ struct SaChunk {
             auto& cache = c3Cur[f];
             v += visit(ix3[f], n, old, nw, [&](int e) {
                 long long& c = cache[(size_t)i * n + e];
-                if (fresh) { remember(c); c = contribC3(i, list[(size_t)e], fb, w, c3SeqOk[f][(size_t)e] != 0); }
+                if (fresh) { remember(c); c = contribC3(i, f, (size_t)e, fb, w); }
                 return c; });
         }
         return v;
@@ -962,7 +974,10 @@ struct SaChunk {
         }
         return v;
     }
-    long long contribC3(int i, const C3r& c, bool forbidden, long long w, bool seqOk) const {
+    long long contribC3(int i, int f, size_t e, bool forbidden, long long w) const {
+        const std::vector<C3r>& list = c3Fam(f);
+        const C3r& c = list[e];
+        const bool seqOk = c3SeqOk[f][e] != 0;
         long long v = 0;
         const int* row = a.data() + (size_t)i * T;
         const int D = (int)c.seq.size();
@@ -976,19 +991,24 @@ struct SaChunk {
         // [ビット化] 窓マッチ（forbidden 完全一致 / 非forbidden 多シフト部分不一致）を popcount で。
         //   rowMask[i*K+k]=職員 i がシフト k を持つ日ビット集合（deltaApply が維持済＝新規マスク不要）。
         //   (rowMask[seq[l]] >> l) の bit j = (row[j+l]==seq[l])。AND で「窓開始 j に完全一致」の集合を得る。
-        //   forbidden: fire=完全一致数（z==D-1）。非forbidden多シフト: fire=c3WantFireMask（完全一致の窓の中は数えない）。
+        //   forbidden: fire=完全一致数（z==D-1）。非forbidden多シフト: fire=先頭が一致し c3CoverMask（完成した窓の中）に入らない日。
         //   マスク索引の安全のため seq が全て [0,K) のときのみ（範囲外は理論上到達不能だが scalar へ退避）。
         if (useBits && D <= T) {
             if (seqOk) {
-                uint64_t full = rowMask[(size_t)i * K + first];
-                for (int l = 1; l < D; l++) full &= (rowMask[(size_t)i * K + c.seq[l]] >> l);
+                auto fullMask = [&](const std::vector<int>& q) {
+                    uint64_t full = rowMask[(size_t)i * K + q[0]];
+                    for (size_t l = 1; l < q.size(); l++) full &= (rowMask[(size_t)i * K + q[l]] >> l);
+                    return full;
+                };
                 uint64_t range = (T - D + 1 >= 64) ? ~0ULL : ((1ULL << (T - D + 1)) - 1ULL);
-                if (forbidden) return (long long)__builtin_popcountll(full & range) * w;
-                return (long long)__builtin_popcountll(c3WantFireMask(rowMask[(size_t)i * K + first], full, D) & range) * w;
+                if (forbidden) return (long long)__builtin_popcountll(fullMask(c.seq) & range) * w;
+                uint64_t covered = 0;
+                for (int q : c3Cov[f][e]) covered |= c3CoverMask(fullMask(list[(size_t)q].seq), (int)list[(size_t)q].seq.size());
+                return (long long)__builtin_popcountll(rowMask[(size_t)i * K + first] & ~covered & range) * w;
             }
         }
         for (int j = 0; j <= T - D; j++) {
-            const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, j, c.seq);
+            const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, T, j, first, list);
             if (fire) v += w;
         }
         return v;
@@ -1505,7 +1525,7 @@ void collectViolationCells(const MagiProblem& p, const int* a, std::vector<int>&
                 const int* row = a + (size_t)i * T;
                 for (int j = 0; j <= T - D; j++) {
                     {
-                        const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, j, c.seq);
+                        const bool fire = forbidden ? c3MatchAt(row, j, c.seq) : c3WantFires(row, T, j, first, list);
                         if (fire) {
                             if (forbidden) { for (int l = 0; l < D; l++) markCell(i, j + l); }
                             else markCell(i, j);

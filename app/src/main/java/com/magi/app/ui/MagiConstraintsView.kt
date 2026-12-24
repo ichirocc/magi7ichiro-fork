@@ -36,7 +36,7 @@ internal fun seqHasGap(pattern: List<String>): Boolean {
     return cells.take(last.coerceAtLeast(0)).any { it.isEmpty() }
 }
 
-/** 並び族の起点見出し。行は1行ずつ別に数える（同じ起点の行どうしを「どれか」で束ねない）。 */
+/** 並び族の起点見出し（行は束ねずに並べ、同じ起点の数え方の注記は編集画面が添える）。 */
 internal fun seqStartHeading(family: String, first: String): String = when (family) {
     "cons3n" -> "【$first の次の日に禁止】"
     "cons3" -> "【$first の次の日に守るとよい】"

@@ -412,29 +412,31 @@ private:
     // c3 族。forbidden（c3n/c3mn）は窓マッチの #fire、非 forbidden の複数シフト連は C3Run.wantFires の #fire、非 forbidden の単一シフト連は run の不足。
     void addC3Fam(const std::vector<C3r>& list, bool forbidden, long long w, bool hard) {
         auto add = [&](const sat::LinearExpr& e) { if (hard) addHard(e, hw_.c3n); else addSoft(e, w); };
+        // 推奨の並び: 規則 q の窓 s が全体一致なら 1 になり得る変数 M(q,i,s)（各セル以下＝一致していなければ 0）。同じシフトで始まる
+        //   並びが完成した窓の中は数えない（C3Run.wantFires、3.727.177）＝fire の下限からその日を含む M を引く（最小化で M は一致時に 1 へ寄る）。
+        std::vector<std::vector<sat::LinearExpr>> full(list.size());
+        if (!forbidden) for (size_t q = 0; q < list.size(); q++) {
+            const std::vector<int>& seq = list[q].seq; const int D = (int)seq.size();
+            if (D == 0 || list[q].singleRun) continue;
+            full[q].assign((size_t)S * T, sat::LinearExpr(0));
+            for (int i = 0; i < S; i++) for (int st = 0; st + D <= T; st++) {
+                bool possible = true, allOne = true;
+                for (int l = 0; l < D && possible; l++) {
+                    if (!mayBe(i, st + l, seq[l])) { possible = false; break; }
+                    long long v; if (!(isConst(X(i, st + l, seq[l]), v) && v == 1)) allOne = false;
+                }
+                if (!possible) continue;
+                if (allOne) { full[q][(size_t)i * T + st] = sat::LinearExpr(1); continue; }
+                auto m = cp_.NewBoolVar();
+                for (int l = 0; l < D; l++) cp_.AddLessOrEqual(m, X(i, st + l, seq[l]));
+                full[q][(size_t)i * T + st] = sat::LinearExpr(m);
+            }
+        }
         for (const auto& c : list) {
             const int D = (int)c.seq.size();
             if (D == 0) continue;
             if (!forbidden && c.singleRun) { addRunDeficit(c.seq[0], D, add); continue; }
-            // 推奨の並び: 窓 s が全体一致なら 1 になり得る変数 M(s)（各セル以下＝一致していなければ 0）。前の日に始まって
-            //   一致した窓の中は数えない（C3Run.wantFires、3.727.102）＝fire の下限から Σ M(j−l) を引く（最小化で M は一致時に 1 へ寄る）。
-            std::vector<sat::LinearExpr> full;
             for (int i = 0; i < S; i++) for (int j = 0; j + D <= T; j++) {
-                if (!forbidden && j == 0) {
-                    full.assign((size_t)T, sat::LinearExpr(0));
-                    for (int st = 0; st + D <= T; st++) {
-                        bool possible = true, allOne = true;
-                        for (int l = 0; l < D && possible; l++) {
-                            if (!mayBe(i, st + l, c.seq[l])) { possible = false; break; }
-                            long long v; if (!(isConst(X(i, st + l, c.seq[l]), v) && v == 1)) allOne = false;
-                        }
-                        if (!possible) continue;
-                        if (allOne) { full[(size_t)st] = sat::LinearExpr(1); continue; }
-                        auto m = cp_.NewBoolVar();
-                        for (int l = 0; l < D; l++) cp_.AddLessOrEqual(m, X(i, st + l, c.seq[l]));
-                        full[(size_t)st] = sat::LinearExpr(m);
-                    }
-                }
                 if (!mayBe(i, j, c.seq[0])) continue;
                 if (forbidden) {
                     sat::LinearExpr m; bool possible = true;
@@ -451,7 +453,11 @@ private:
                     bool restAll = true; std::vector<sat::LinearExpr> rest;
                     for (int l = 1; l < D; l++) { if (!mayBe(i, j + l, c.seq[l])) restAll = false; rest.push_back(X(i, j + l, c.seq[l])); }
                     sat::LinearExpr cover(0);
-                    for (int l = 1; l < D && j - l >= 0; l++) cover += full[(size_t)(j - l)];
+                    for (size_t q = 0; q < list.size(); q++) {
+                        if (full[q].empty() || list[q].seq[0] != c.seq[0]) continue;
+                        const int Dq = (int)list[q].seq.size();
+                        for (int l = &list[q] == &c ? 1 : 0; l < Dq && j - l >= 0; l++) cover += full[q][(size_t)i * T + (j - l)];
+                    }
                     long long cv;
                     if (!(isConst(cover, cv) && cv == 0)) {
                         if (isConst(cover, cv) && cv >= 1) continue;
