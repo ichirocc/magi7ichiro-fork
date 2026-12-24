@@ -427,20 +427,11 @@ internal fun ScheduleGrid(
     // 表は画面の左端から右端までの白い面。タブ本体の左右 16dp の余白の外へ広げ、左の 16dp は名前の列の内側の余白にする
     //   （7 日が収まる幅の計算は、左の 16dp を除いた幅のまま）。
     val gutter = ScheduleLayoutMetrics.GRID_GUTTER_START_DP.dp
-    Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
-        val extra = gutter.roundToPx()
-        val w = constraints.maxWidth + 2 * extra
-        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
-        layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
-    }) {
+    Box(Modifier.edgeToEdge(gutter)) {
         BoxWithConstraints {
         // [7日間表示] セル幅＝端末の幅から左 16dp と名前の列を引いた残りの 7 分の 1＝文字の拡大や画面の拡大に関わらず 1 週間が収まる。
         //   px へ丸めると 7 列で数 px はみ出すので、px に切り捨ててから dp へ戻す。週ページングのスクロール量(cellWpx)も同じ値。
-        val fontScale = LocalDensity.current.fontScale
-        val gridAvail = (this.maxWidth - gutter).value
-        val gridNameW = ScheduleLayoutMetrics.gridNameDp(gridAvail).dp
-        val cellWpx = with(LocalDensity.current) { ScheduleLayoutMetrics.gridCellDp(gridAvail, ScheduleLayoutMetrics.cellMaxDp(fontScale).toFloat()).dp.toPx().toInt() }
-        val gridCellW = with(LocalDensity.current) { cellWpx.toDp() }
+        val (gridNameW, gridCellW, cellWpx) = gridWidths(this.maxWidth - gutter)
         // [3.481.0] 現在週の導出は ScheduleCommandBar（Scaffold 下部、旧 ScheduleNavBar）へ、日の範囲は名前列の左上（WeekCornerLabel）へ移動。ここはバーが必要とする
         //   セル幅(px)と週分割を共有状態へ書くだけ（SideEffect＝この合成が確定してから書く＝描画中の書換なし）。
         SideEffect {
@@ -1064,7 +1055,7 @@ internal fun dayMD(startDate: String, j: Int): String = try {
 // 片手一本指: 横スクロール（rememberScrollState）でシフト列/日列を送る。
 // ============================================================================
 @Composable
-internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, vs: MagiViewState, onFix: (Int?, Int?) -> Unit = { _, _ -> }, vioEnabled: Set<String> = allVioBucketKeys, nav: FixNav = FixNav(), stickyTopPx: Float = -1f) {
+internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, vs: MagiViewState, onFix: (Int?, Int?) -> Unit = { _, _ -> }, vioEnabled: Set<String> = allVioBucketKeys, nav: FixNav = FixNav(), stickyTopPx: Float = -1f, dayScroll: ScrollState = rememberScrollState()) {
     val k = ui.shiftSymbols.size
     val s = ui.schedule.size
     val t = ui.days
@@ -1098,148 +1089,101 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
     //   （2026-10-09 利用者「推奨で」＝外部レビューの撤回）。開閉トグル自体は残す。開閉は回転/復元でも保持。
     var open by rememberSaveable { mutableStateOf(true) }
     // [シンプルデザイン融合②] 集計期間の read-only ラベル。月スナップショットモデルのため <> ナビは付けない（集計は常に現在の全期間）。
-    val periodLabel = remember(ui.startDate, ui.days) { "集計期間 ${DayText.range(ui.startDate, 0, ui.days - 1)}" }
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp)) {
+    val periodLabel = remember(ui.startDate, ui.days) { DayText.range(ui.startDate, 0, ui.days - 1) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MagiCardHeader("シフト集計",
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { open = !open }
                     .semantics { contentDescription = if (open) "シフト集計を閉じる" else "シフト集計を開く" },
-                trailing = { DisclosureText(if (open) "閉じる" else "開く", open, style = MaterialTheme.typography.labelMedium, color = cs.primary) })
+                trailing = {
+                    Text(periodLabel, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+                    DisclosureText(if (open) "閉じる" else "開く", open, style = MaterialTheme.typography.labelMedium, color = cs.primary)
+                })
             if (open) {
-            Spacer(Modifier.height(8.dp))
             MagiSegmentedControl(options = listOf("職員別", "日別"), selected = mode, onSelect = { mode = it })
-            Spacer(Modifier.height(8.dp))
-            Text(periodLabel, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            Spacer(Modifier.height(8.dp))
-            if (mode == 0) {
-                // [3.397.0 形が語る] 「ⓘ タップで内訳と直し方」の貼り紙は剥がした。押せるセル（違反セル）は
-                //   右端の「›」が形で示す＝このアプリが行で使ってきた「›＝押せる」と同じ語彙。
-                // [一括修正] 職員別の赤/橙は low/high(上下限)だけでなく aptLow/aptHigh(適切回数=目標)も同色マーク
-                //   のため、凡例に「目標」を含める（旧「上限超過」だけでは 美幸B4=目標超過 の橙が読めなかった）。
-                TallyLegend(shortBg, overBg)
-                Spacer(Modifier.height(8.dp))
-                val labW = 100.dp; val cw = 48.dp; val rh = 48.dp // [a11y] 集計セル 40x34 -> 48x48（違反セルはタップ可のため）
-                val hs = rememberScrollState()
-                StickyHeaderTable(stickyTopPx, rh, header = {
-                    Row {
-                        TallyBox(labW, rh, cs.surfaceVariant, false) {
-                            Text("職員", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+            Text(tallyLegendText(staff = mode == 0), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            // 表は勤務表と同じ寸法・同じ線。日別は横の位置も勤務表と共有する＝上の表と同じ日が真下に並ぶ。
+            val gutter = ScheduleLayoutMetrics.GRID_GUTTER_START_DP.dp
+            Box(Modifier.edgeToEdge(gutter)) { BoxWithConstraints {
+                val (gridNameW, dayW, _) = gridWidths(this.maxWidth - gutter)
+                val nameW = gridNameW + gutter
+                val fontScale = LocalDensity.current.fontScale
+                val rowH = ScheduleLayoutMetrics.rowDp(fontScale).dp
+                val white = cs.surface
+                if (mode == 0) {
+                    // シフトが 7 つより少なければ列を広げて幅を使う。
+                    val colW = maxOf(dayW, minOf((this.maxWidth - nameW) / k, ScheduleLayoutMetrics.cellMaxDp(fontScale).dp))
+                    val groupOrder = remember(ui.staffGroupSymbols) { ui.staffGroupSymbols.distinct() }
+                    fun rowLine(i: Int): Color? = if (i == 0) null else if (ui.staffGroupSymbols.getOrNull(i) != ui.staffGroupSymbols.getOrNull(i - 1)) cs.outline else cs.outlineVariant
+                    TallyTable(stickyTopPx, nameW, rowH, rememberScrollState(), "職員", heads = {
+                        for (kk in 0 until k) TallyShiftTile(ui, kk, colW, rowH)
+                    }, names = {
+                        for (i in 0 until s) Row(Modifier.width(nameW).height(rowH).gridRowLine(rowLine(i)).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            val gi = groupOrder.indexOf(ui.staffGroupSymbols.getOrNull(i) ?: "").coerceAtLeast(0)
+                            Box(Modifier.width(4.dp).fillMaxHeight().background(groupBandColor(gi)))
+                            Spacer(Modifier.width(GRID_NAME_INSET - 4.dp))
+                            Text(ui.staffNames.getOrNull(i) ?: "$i", style = MaterialTheme.typography.bodySmall, color = cs.onSurface, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis)
                         }
-                        Row(Modifier.horizontalScroll(hs)) {
-                            for (kk in 0 until k) {
-                                val bg = tallyHex(ui.shiftColorHex.getOrNull(kk))?.let { shiftTile(it) } ?: cs.surfaceVariant
-                                val fg = ensureReadable(bg, tallyHex(ui.shiftTextHex.getOrNull(kk)) ?: cs.onSurfaceVariant)
-                                TallyBox(cw, rh, bg, false) {
-                                    Text(ui.shiftSymbols[kk], style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
-                                }
-                            }
+                        Box(Modifier.width(nameW).height(rowH).gridRowLine(cs.outline).padding(start = GRID_NAME_INSET), contentAlignment = Alignment.CenterStart) {
+                            Text("計", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1)
                         }
-                    }
-                }) {
-                Row {
-                    Column {
-                        for (i in 0 until s) TallyBox(labW, rh, cs.surfaceVariant, true) {
-                            val nm = ui.staffNames.getOrNull(i) ?: "$i"
-                            val gp = ui.staffGroupSymbols.getOrNull(i) ?: ""
-                            Text(if (gp.isBlank()) nm else "$nm·$gp", style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        // [D1] 期間合計の見出し（勤務表グリッドの「シフト別の合計」をここへ一本化）。
-                        TallyBox(labW, rh, cs.surfaceVariant, true) {
-                            Text("計（期間）", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
-                        }
-                    }
-                    Row(Modifier.horizontalScroll(hs)) {
+                    }) {
                         for (kk in 0 until k) Column {
+                            val sym = ui.shiftSymbols.getOrNull(kk) ?: "$kk"
                             for (i in 0 until s) {
                                 val v = perStaff[i][kk]
-                                // [E7] 回数(low/high/apt/c2)バケツOFF時はこのセルの違反表示を抑止（値は表示・色/枠だけ消す）。
+                                // [E7] 回数(low/high/apt/c2)バケツOFF時はこのセルの違反表示を抑止（値は表示・塗りだけ消す）。
                                 val vio = ui.countViolations["$i,$kk"]?.takeIf { vioVisible(it, vioEnabled) }
-                                // [レイアウト/実機指摘] 0セルは旧 cs.surface(UDで真っ白)＝表に白い穴が空いて見えた。
-                                //   淡い同系色に沈めて「数字のあるセルが浮かぶ」市松を解消。
-                                val cbg = when (vio) { "vio-low" -> shortBg; "vio-aptLow" -> shortSoftBg; "vio-high" -> overBg; "vio-aptHigh" -> overSoftBg; else -> if (v == 0) cs.surfaceVariant.copy(alpha = 0.35f) else cs.surfaceVariant }
-                                // [M3 色覚安全] 向きと種類を数字に前置＝色に依らず判る（▼▲＝個人の下限・上限、▽△＝目安の回数との差）。
-                                val glyph = tallyCountGlyph(vio)
-                                val cellCd = if (vio != null) {
-                                    "${ui.staffNames.getOrNull(i) ?: i} 「${ui.shiftSymbols.getOrNull(kk) ?: kk}」 ${v}回 ${tallyCountWord(vio)}・タップで詳細"
-                                } else null
-                                TallyBox(cw, rh, cbg, false, onClick = if (vio != null) ({ detail = staffViolDetail(cv, ui, i, kk, v, vio) }) else null, cd = cellCd) {
-                                    if (v != 0 || vio != null) Text("$glyph$v", style = MaterialTheme.typography.bodySmall, color = cs.onSurface, fontWeight = if (vio != null) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-                                }
+                                val tint = when (vio) { "vio-low" -> shortBg; "vio-aptLow", "vio-c2" -> shortSoftBg; "vio-high" -> overBg; "vio-aptHigh" -> overSoftBg; else -> null }
+                                TallyCell(colW, rowH, white, rowLine(i), tint, if (v != 0 || vio != null) "${tallyCountGlyph(vio)}$v" else "",
+                                    cd = vio?.let { "${ui.staffNames.getOrNull(i) ?: i} 「$sym」 ${v}回 ${tallyCountWord(it)}・タップで詳細" },
+                                    onClick = if (vio != null) ({ detail = staffViolDetail(cv, ui, i, kk, v, vio) }) else null)
                             }
-                            // [D1] シフト別の期間合計（列合計）。グリッドの重複行を廃止しここへ集約。
-                            // そのシフトに人員不足▼・過剰▲の日があれば日数を添える（職員別セルと同じ字形。タップで日の一覧）。
+                            // シフト別の期間合計。人員不足▼・過剰▲の日があれば日数を 2 段目に添える（タップで日の一覧）。
                             val ct = covTotals[kk]
-                            val totalBg = when { ct == null -> cs.surfaceVariant; ct.underDays.isNotEmpty() -> shortBg; else -> overBg }
-                            TallyBox(cw, rh, totalBg, false, onClick = if (ct != null) ({ totalSheet = kk }) else null,
-                                cd = ct?.let { "「${ui.shiftSymbols.getOrNull(kk) ?: kk}」 人員 ${it.glyph}日・タップで詳細" }) {
-                                // 合計と人員の日数（▲1 等）を 2 段に分ける（1 行だと「32 ▲1 ›」が 48dp に収まらず欠けた）。
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("${vs.counts.staffTotal(kk)}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1, softWrap = false)
-                                    ct?.glyph?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = cs.onSurface, maxLines = 1, softWrap = false) }
-                                }
-                            }
+                            TallyCell(colW, rowH, white, cs.outline, ct?.let { if (it.underDays.isNotEmpty()) shortBg else overBg }, "${vs.counts.staffTotal(kk)}", bold = true, sub = ct?.glyph,
+                                cd = ct?.let { "「$sym」 人員 ${it.glyph}日・タップで詳細" }, onClick = if (ct != null) ({ totalSheet = kk }) else null)
                         }
                     }
-                }
-                }
-            } else {
-                // [3.396.0] 「左右スワイプで他の日」は剥がした。列は 84dp + 48dp×31日 = 1572dp あり、
-                //   どの対象端末（幅390dp以上=D4）でも**右端が必ず見切れる**＝横に続くことは形が語っている。
-                // [3.397.0] 「タップで内訳」も剥がした（押せるセルは右端の「›」が形で示す）。
-                TallyLegend(shortBg, overBg)
-                Spacer(Modifier.height(8.dp))
-                val labW = 84.dp; val cw = 48.dp; val rh = 48.dp // [a11y] 日別集計セル 34x34 -> 48x48
-                val hs = rememberScrollState()
-                StickyHeaderTable(stickyTopPx, rh, header = {
-                    Row {
-                        TallyBox(labW, rh, cs.surfaceVariant, false) {
-                            Text("シフト", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
-                        }
-                        Row(Modifier.horizontalScroll(hs)) {
-                            for (j in 0 until t) TallyBox(cw, rh, cs.surfaceVariant, false) {
-                                Text("${j + 1}", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+                } else {
+                    val sdow = startDowMonFirst(ui.startDate)
+                    val holiday = rememberHolidayNames(ui.startDate, t)
+                    val headFont = with(LocalDensity.current) { minOf((dayW - 4.dp) / 2.5f, 12.dp * fontScale).toSp() }
+                    val dayFont = with(LocalDensity.current) { minOf((dayW - 4.dp) / 2f, 16.dp * fontScale).toSp() }
+                    fun rowLine(kk: Int): Color? = if (kk == 0) null else cs.outlineVariant
+                    TallyTable(stickyTopPx, nameW, rowH, dayScroll, "シフト", heads = {
+                        for (j in 0 until t) {
+                            val dow = (sdow + j) % 7
+                            val accent = dayAccentColor(dow, holiday[j] != null)
+                            val wash = dayWashColor(accent, white)
+                            val c = accent?.let { ensureReadable(wash, it) } ?: cs.onSurface
+                            Column(Modifier.width(dayW).height(rowH).background(wash).semantics(mergeDescendants = true) { contentDescription = DayText.full(ui.startDate, j) },
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Text(WEEKDAY_JA[dow], fontSize = headFont, lineHeight = headFont * 1.2f, color = c, maxLines = 1)
+                                Text("${j + 1}", fontSize = dayFont, lineHeight = dayFont * 1.15f, fontWeight = FontWeight.SemiBold, color = c, maxLines = 1, style = MaterialTheme.typography.labelMedium.tabular())
                             }
                         }
-                    }
-                }) {
-                Row {
-                    Column {
-                        for (kk in 0 until k) {
-                            // [レイアウト/実機指摘] 全日0のシフト行（未使用シフト）はラベルも淡色に沈め、
-                            //   使っている行の模様を浮かび上がらせる（行は消さない＝存在は読める）。
-                            val rowZero = (0 until t).all { perDay[it][kk] == 0 }
-                            val bg0 = tallyHex(ui.shiftColorHex.getOrNull(kk))?.let { shiftTile(it) } ?: cs.surfaceVariant
-                            val bg = if (rowZero) bg0.copy(alpha = 0.35f) else bg0
-                            val fg = if (rowZero) cs.onSurface else ensureReadable(bg0, tallyHex(ui.shiftTextHex.getOrNull(kk)) ?: cs.onSurfaceVariant)
-                            TallyBox(labW, rh, bg, true) {
-                                Text(ui.shiftSymbols[kk], style = MaterialTheme.typography.bodySmall, fontWeight = if (rowZero) FontWeight.Normal else FontWeight.Bold, color = fg, maxLines = 1)
-                            }
+                    }, names = {
+                        for (kk in 0 until k) Box(Modifier.width(nameW).height(rowH).gridRowLine(rowLine(kk)).padding(start = GRID_NAME_INSET), contentAlignment = Alignment.CenterStart) {
+                            // 期間中だれも就いていないシフトは札を淡くする（行は消さない）。
+                            TallyShiftTile(ui, kk, 48.dp, rowH, unused = (0 until t).all { perDay[it][kk] == 0 })
                         }
-                    }
-                    Row(Modifier.horizontalScroll(hs)) {
+                    }) {
                         for (j in 0 until t) Column {
+                            val wash = dayWashColor(dayAccentColor((sdow + j) % 7, holiday[j] != null), white)
                             for (kk in 0 until k) {
                                 val v = perDay[j][kk]
-                                // [E7] 人員(covU/covO)バケツOFF時はこの日セルの違反表示を抑止（値は表示・色/枠だけ消す）。
+                                // [E7] 人員(covU/covO)バケツOFF時はこの日セルの違反表示を抑止（値は表示・塗りだけ消す）。
                                 val vio = coverageVioAt(ui, kk, j, vioEnabled)
-                                // [レイアウト/実機指摘] 0セルは白い穴に見えるため淡色へ（職員別と同じ）。
-                                val cbg = when (vio) { "vio-covU" -> shortBg; "vio-covO" -> overBg; else -> if (v == 0) cs.surfaceVariant.copy(alpha = 0.35f) else cs.surfaceVariant }
-                                // [M3 色覚安全] 人員不足=▼ / 過剰=▲ を数字に前置。色に依らず方向が判る。
+                                val under = vio == "vio-covU"
                                 val glyph = when (vio) { "vio-covU" -> "▼"; "vio-covO" -> "▲"; else -> "" }
-                                val cellCd = if (vio != null) {
-                                    val dir = if (vio == "vio-covU") "人員不足" else "人員過剰"
-                                    "${DayText.full(ui.startDate, j)} 「${ui.shiftSymbols.getOrNull(kk) ?: kk}」 ${v}人 $dir・タップで詳細"
-                                } else null
-                                TallyBox(cw, rh, cbg, false, onClick = if (vio != null) ({ detail = dayViolDetail(cv, ui, kk, j, v, vio) }) else null, cd = cellCd) {
-                                    if (v != 0 || vio != null) Text("$glyph$v", style = MaterialTheme.typography.bodySmall, color = cs.onSurface, fontWeight = if (vio != null) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-                                }
+                                TallyCell(dayW, rowH, wash, rowLine(kk), when (vio) { "vio-covU" -> shortBg; "vio-covO" -> overBg; else -> null }, if (v != 0 || vio != null) "$glyph$v" else "",
+                                    cd = vio?.let { "${DayText.full(ui.startDate, j)} 「${ui.shiftSymbols.getOrNull(kk) ?: kk}」 ${v}人 ${if (under) "人員不足" else "人員過剰"}・タップで詳細" },
+                                    onClick = if (vio != null) ({ detail = dayViolDetail(cv, ui, kk, j, v, vio) }) else null)
                             }
                         }
                     }
                 }
-                }
-            }
+            } }
             }   // if (open)
             totalSheet?.let { kk ->
                 // 過不足のある日が 2 日以上なら、どの日を直すかを選んでから探す（2026-10-14 利用者レビュー: 先頭の日だけで探し、
@@ -1322,7 +1266,6 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                     confirmButton = { DialogDismissButton(onClick = { detail = null }, text = "閉じる") },
                 )
             }
-        }
     }
 }
 
@@ -1379,24 +1322,6 @@ private fun dayViolDetail(cv: ConditionsView, ui: UiState, k: Int, j: Int, count
 
 private fun tallyHex(hex: String?): Color? = if (hex.isNullOrBlank()) null else hexToColor(hex)
 
-/** シフト集計の違反ハイライト凡例（不足=赤 / 過剰=橙）。 */
-@Composable
-private fun TallyLegend(shortBg: Color, overBg: Color) {
-    // [シンプルデザイン融合] 1 行の凡例: ▼不足・▲超過と、数字の読み方。
-    //   タブ名（職員別/日別）が不足/超過の意味を文脈で示すため、旧・長文ラベル
-    //   （回数が下限/目標未満 等）は撤去。詳細はセルのタップで出す。色見本＋▼▲＝色覚二重符号化。
-    val cs = MaterialTheme.colorScheme
-    Spacer(Modifier.height(8.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(13.dp).background(shortBg, RoundedCornerShape(3.dp)))
-        Spacer(Modifier.width(4.dp))
-        Spacer(Modifier.width(2.dp))
-        Box(Modifier.size(13.dp).background(overBg, RoundedCornerShape(3.dp)))
-        Spacer(Modifier.width(8.dp))
-        Text(TALLY_LEGEND_TEXT, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-    }
-}
-
 /**
  * [3.651.0/backlog #47・外部レビュー「列名を見失わない」] 集計の見出し行を本体の上端に留める（勤務表の日ヘッダと同じ手＝3.481.0）。
  * 見出しを本体の直上に置き、ビューポート上端（[stickyTopPx]、-1＝測れない）より上へ出る分だけ graphicsLayer で下へ平行移動して、
@@ -1410,48 +1335,65 @@ private fun StickyHeaderTable(stickyTopPx: Float, headH: androidx.compose.ui.uni
     Column {
         Box(Modifier.zIndex(1f).graphicsLayer {
             translationY = if (stickyTopPx >= 0f && bodyHpx > headHpx) (stickyTopPx - (bodyTopPx - headHpx)).coerceIn(0f, bodyHpx - headHpx) else 0f
-        }.background(magiCardColors().containerColor)) { header() }
+        }) { header() }
         Box(Modifier.onGloballyPositioned { c -> bodyTopPx = c.positionInRoot().y; bodyHpx = c.size.height.toFloat() }) { body() }
     }
 }
 
+/** 集計の表（職員別・日別で共通）: 見出しの行と名前の列を固定し、白い面に勤務表と同じ線を引く。 */
 @Composable
-private fun TallyBox(
-    w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, bg: Color, start: Boolean,
-    onClick: (() -> Unit)? = null,
-    cd: String? = null,
-    content: @Composable () -> Unit,
+private fun TallyTable(
+    stickyTopPx: Float, nameW: androidx.compose.ui.unit.Dp, rowH: androidx.compose.ui.unit.Dp, hs: ScrollState, corner: String,
+    heads: @Composable () -> Unit, names: @Composable () -> Unit, cells: @Composable () -> Unit,
 ) {
-    Box(Modifier.width(w).height(h).padding(1.dp)) {
-        // [シフト集計/バッジ視認性] 押せる＝違反セルだけ丸みを強め(extraLarge=24dp、既存トークン)て
-        //   「バッジ」として浮かせる。非違反セルは他の集計セルと同じ extraSmall のまま＝任意値は増やさない。
-        val shape = if (onClick != null) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.extraSmall
-        Box(
-            Modifier.fillMaxSize().background(bg, shape)
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                // [a11y/B1] 違反セルは数字だけでは読み上げが「9」等になり文脈が失われる。渡された時のみ
-                //   「氏名 シフト N回 不足」のような説明を公開（タップ先の詳細と同義）。非違反セルは cd=null で無音のまま。
-                .then(if (cd != null) Modifier.semantics { contentDescription = cd } else Modifier)
-                .then(if (start) Modifier.padding(horizontal = 6.dp) else Modifier),
-            contentAlignment = if (start) Alignment.CenterStart else Alignment.Center,
-        ) {
-            if (onClick == null) {
-                content()
-            } else {
-                // [3.397.0 形が語る] 押せるセルだけに「›」を出す。呼出側でなく TallyBox に置くのは、
-                //   「onClick を渡した＝押せる」と見た目が構造的に一致し、書き忘れが起こらないため。
-                //   数字と「›」を 1 行に並べて中央に置く（旧: 数字の枠を右 10dp 削っており、3 桁で左右が欠けた）。
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxSize()) {
-                    content()
-                    Text(
-                        "›",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        maxLines = 1, softWrap = false,
-                        modifier = Modifier.padding(start = 2.dp),
-                    )
-                }
+    val cs = MaterialTheme.colorScheme
+    val edge = cs.outline
+    StickyHeaderTable(stickyTopPx, rowH, header = {
+        Row(Modifier.fillMaxWidth().background(cs.surface).drawBehind { drawLine(edge, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }) {
+            Box(Modifier.width(nameW).height(rowH).gridEndLine(edge).padding(start = GRID_NAME_INSET), contentAlignment = Alignment.CenterStart) {
+                Text(corner, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
             }
+            Row(Modifier.horizontalScroll(hs)) { heads() }
+        }
+    }) {
+        Row(Modifier.fillMaxWidth().background(cs.surface)) {
+            Column(Modifier.gridEndLine(edge)) { names() }
+            Row(Modifier.horizontalScroll(hs)) { cells() }
+        }
+    }
+}
+
+/** 集計の見出しのシフトの札（勤務表のマスと同じ淡い塗り）。 */
+@Composable
+private fun TallyShiftTile(ui: UiState, k: Int, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, unused: Boolean = false) {
+    val cs = MaterialTheme.colorScheme
+    val full = tallyHex(ui.shiftColorHex.getOrNull(k))?.let { shiftTile(it) } ?: cs.surfaceVariant
+    val bg = if (unused) full.copy(alpha = 0.35f).compositeOver(cs.surface) else full
+    val fg = ensureReadable(bg, tallyHex(ui.shiftTextHex.getOrNull(k)) ?: cs.onSurfaceVariant)
+    val font = with(LocalDensity.current) { minOf((w - 4.dp) / 2, 14.dp * fontScale).toSp() }
+    Box(Modifier.width(w).height(h).padding(horizontal = 2.dp, vertical = 8.dp).background(bg, RoundedCornerShape(GRID_TILE_RADIUS)), contentAlignment = Alignment.Center) {
+        Text(ui.shiftSymbols.getOrNull(k) ?: "$k", fontSize = font, fontWeight = if (unused) FontWeight.Normal else FontWeight.Bold, color = fg, maxLines = 1, softWrap = false)
+    }
+}
+
+/** 集計の 1 マス。違反（[tint]）だけ勤務表のマスと同じ角丸で塗り、塗ったマスだけ押せる。ほかは白地に数字だけ。 */
+@Composable
+private fun TallyCell(
+    w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, bg: Color, line: Color?, tint: Color?, text: String,
+    bold: Boolean = false, sub: String? = null, cd: String? = null, onClick: (() -> Unit)? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    // 印＋2 桁（およそ 2.4 字分）が列の幅に収まる大きさで止める。
+    val font = with(LocalDensity.current) { minOf((w - 4.dp) / 2.4f, 14.dp * fontScale).toSp() }
+    Box(Modifier.width(w).height(h).background(bg).gridRowLine(line)
+        .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        .then(if (cd != null) Modifier.semantics { contentDescription = cd } else Modifier)
+        .padding(2.dp)
+        .then(if (tint != null) Modifier.background(tint, RoundedCornerShape(GRID_TILE_RADIUS)) else Modifier), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (text.isNotEmpty()) Text(text, fontSize = font, lineHeight = font * 1.2f, fontWeight = if (bold || tint != null) FontWeight.Bold else FontWeight.Normal, color = cs.onSurface,
+                maxLines = 1, softWrap = false, style = MaterialTheme.typography.bodySmall.tabular())
+            if (sub != null) Text(sub, fontSize = font, lineHeight = font * 1.2f, color = cs.onSurface, maxLines = 1, softWrap = false)
         }
     }
 }
@@ -1473,16 +1415,9 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
     val shiftColorsC = remember(ui.shiftColorHex, cs.surface) { ui.shiftColorHex.map { shiftTile(hexToColor(it), cs.surface) } }
     val shiftTextC = remember(ui.shiftTextHex) { ui.shiftTextHex.map { hexToColor(it) } }
     val sdow = startDowMonFirst(ui.startDate)
-    val weekdayJa = listOf("月", "火", "水", "木", "金", "土", "日")
     // [レイアウト刷新/祝日色] 祝日法に基づく外部データ(JapanHolidays.kt/tools/generate_japan_holidays.py)を
     //   日付ごとに1回だけ引く（内部キャッシュ済みなのでI/Oは初回のみ）。開始日が解析できなければ全日null（安全側）。
-    val holidayCtx = LocalContext.current
-    val holidayName = remember(ui.startDate, days) {
-        Array(days) { d ->
-            runCatching { LocalDate.parse(ui.startDate).plusDays(d.toLong()) }.getOrNull()
-                ?.let { JapanHolidays.nameOf(holidayCtx, it) }
-        }
-    }
+    val holidayName = rememberHolidayNames(ui.startDate, days)
     // [E7] 種別フィルタ: バケツOFFのセル違反は枠を出さない（vioVisible=false→0）。表示のみ・違反自体は不変。
     // [判読性] 0=なし / 1=必須(実線) / 2=重いソフト(破線) / 3=軽いソフト(右上角マーク)。
     //   従来は全ソフトが太い破線枠＝数百件で格子が警告に飽和し、必須違反1件が埋没していた。
@@ -1584,12 +1519,8 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
         else -> rowLine
     }
     // 土日・祝日の列は、日ヘッダから下までごく淡く染める。
-    fun dayAccent(d: Int): Color? = when {
-        holidayName[d] != null || (sdow + d) % 7 == 6 -> MagiAccent.red
-        (sdow + d) % 7 == 5 -> MagiAccent.blue
-        else -> null
-    }
-    fun dayWash(d: Int): Color = dayAccent(d)?.copy(alpha = 0.06f)?.compositeOver(cs.surface) ?: cs.surface
+    fun dayAccent(d: Int): Color? = dayAccentColor((sdow + d) % 7, holidayName[d] != null)
+    fun dayWash(d: Int): Color = dayWashColor(dayAccent(d), cs.surface)
     @Composable
     fun DayHeader(d: Int) {
         val dow = (sdow + d) % 7
@@ -1615,7 +1546,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
             .semantics { heading(); collectionItemInfo = CollectionItemInfo(0, 1, d + 1, 1) },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             // [3.727.83] 曜日 → 数字の順（カレンダー）。
-            Text(weekdayJa[dow], fontSize = headFontSize, lineHeight = headFontSize * 1.3f, color = dcol, maxLines = 1)
+            Text(WEEKDAY_JA[dow], fontSize = headFontSize, lineHeight = headFontSize * 1.3f, color = dcol, maxLines = 1)
             Text("${d + 1}", fontSize = dayFontSize, lineHeight = dayFontSize * 1.15f, fontWeight = FontWeight.SemiBold, color = dcol, maxLines = 1,
                 style = MaterialTheme.typography.labelMedium.tabular())
             // 人員の印はシフトを名指す札（「休▲」＝休の人員過剰、2 つ目以降は「+N」）。不足＝塗り、過剰＝枠。人員チップが OFF なら空。
@@ -1689,7 +1620,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                         // [グループ色帯] 画面の左端 4dp=所属グループ色（出現順に黄金角で自動割当）。同じグループが続く行はつながって見える。
                         val gi = groupOrder.indexOf(ui.staffGroupSymbols.getOrNull(i) ?: "").coerceAtLeast(0)
                         Box(Modifier.width(4.dp).fillMaxHeight()
-                            .background(Color.hsv(((gi * 137) % 360).toFloat(), 0.40f, 0.72f)))
+                            .background(groupBandColor(gi)))
                         Spacer(Modifier.width(GRID_NAME_INSET - 4.dp))
                         // [検索] 一致する職員名を太字＋主色で強調（行は隠さず＝被覆の文脈を保つ）。
                         val nm = ui.staffNames.getOrNull(i) ?: "$i"
@@ -1899,6 +1830,24 @@ private fun StaffCountDialog(title: String, sheet: StaffCountSheet, onDismiss: (
     )
 }
 
+/** 名前の列の左端のグループの帯の色（出現順に黄金角で割り当てる）。 */
+private fun groupBandColor(order: Int): Color = Color.hsv(((order * 137) % 360).toFloat(), 0.40f, 0.72f)
+
+private val WEEKDAY_JA = listOf("月", "火", "水", "木", "金", "土", "日")
+
+/** 期間の各日の祝日名（祝日でなければ null。開始日が読めなければ全日 null）。 */
+@Composable
+private fun rememberHolidayNames(startDate: String, days: Int): Array<String?> {
+    val ctx = LocalContext.current
+    return remember(startDate, days) {
+        Array(days) { d -> runCatching { LocalDate.parse(startDate).plusDays(d.toLong()) }.getOrNull()?.let { JapanHolidays.nameOf(ctx, it) } }
+    }
+}
+
+/** 日曜・祝日＝赤、土曜＝青、ほかは無し。[dow]＝月曜始まりの曜日。 */
+private fun dayAccentColor(dow: Int, holiday: Boolean): Color? = if (holiday || dow == 6) MagiAccent.red else if (dow == 5) MagiAccent.blue else null
+private fun dayWashColor(accent: Color?, surface: Color): Color = accent?.copy(alpha = 0.06f)?.compositeOver(surface) ?: surface
+
 private val GRID_TILE_RADIUS = CornerMetrics.INNER_DP.dp
 private val GRID_NAME_INSET = 16.dp
 
@@ -1907,6 +1856,25 @@ internal fun shiftTile(color: Color, surface: Color): Color = color.copy(alpha =
 
 @Composable
 internal fun shiftTile(color: Color): Color = shiftTile(color, MaterialTheme.colorScheme.surface)
+
+/** タブ本体の左右の余白の外（画面の左端から右端）まで広げる。 */
+private fun Modifier.edgeToEdge(gutter: androidx.compose.ui.unit.Dp): Modifier = fillMaxWidth().layout { measurable, constraints ->
+    val extra = gutter.roundToPx()
+    val w = constraints.maxWidth + 2 * extra
+    val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+}
+
+/** 勤務表と集計の列の幅（名前の列・日の列・日の列の px）。[avail]＝左の余白を除いた幅。 */
+@Composable
+private fun gridWidths(avail: androidx.compose.ui.unit.Dp): Triple<androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp, Int> = with(LocalDensity.current) {
+    val px = ScheduleLayoutMetrics.gridCellDp(avail.value, ScheduleLayoutMetrics.cellMaxDp(fontScale).toFloat()).dp.toPx().toInt()
+    Triple(ScheduleLayoutMetrics.gridNameDp(avail.value).dp, px.toDp(), px)
+}
+
+/** 固定した名前の列の右端の線。 */
+private fun Modifier.gridEndLine(color: Color): Modifier =
+    drawBehind { drawLine(color, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) }
 
 /** 行の上端の線（名前の列とセルが同じ位置に引く）。 */
 private fun Modifier.gridRowLine(color: Color?): Modifier =
