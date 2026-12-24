@@ -1,0 +1,44 @@
+--- a/magi_cpsat.h	2026-12-24 09:43:45.190887580 +0000
++++ b/magi_cpsat.h	2026-12-24 09:43:45.200749513 +0000
+@@ -1274,6 +1274,9 @@
+         for (size_t c = 0; c < all.size(); c++) { order[c] = c; for (int i : all[c]) sum[c] += load[(size_t)i]; }
+         std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return sum[a] > sum[b]; });
+     };
++    const bool aCont = getenv("A_CONT") && atoi(getenv("A_CONT")); const bool aBan = getenv("A_BANDIT") && atoi(getenv("A_BANDIT"));
++    
++    double bs[6], bg[6]; for (int q = 0; q < 6; q++) { bs[q] = 0; bg[q] = 0; }
+     restart();
+     std::mt19937_64 rng((unsigned long long)io.randomSeed * 1000003ULL + 1ULL);
+     double spent[2] = {0, 0};                        // 組・窓に使った秒
+@@ -1281,8 +1284,14 @@
+     while (!(io.stop && io.stop->load()) && elapsed() < io.maxSeconds) {
+         const bool groupLeft = next < order.size(), windowLeft = skipRun < 200;
+         if (!groupLeft && !windowLeft) break;
+-        const bool window = windowLeft && (!groupLeft || spent[1] * (100 - windowPct) < spent[0] * windowPct);
+-        const double begin = elapsed();
++        bool window = windowLeft && (!groupLeft || spent[1] * (100 - windowPct) < spent[0] * windowPct);
++        if (aBan && elapsed() < 20.0 && groupLeft && windowLeft) {
++            // カテゴリ 0..4=窓の種類, 5=組。各 2 回試すまで順に、その後は 25% 無作為・75% は時間あたりの改善が最大のもの。
++            int pick = -1; for (int q = 0; q < 6; q++) if (bs[q] < 2.0 && (pick < 0 || bs[q] < bs[pick])) pick = q;
++            if (pick < 0) { if (rng() % 4 == 0) pick = (int)(rng() % 6); else { pick = 0; for (int q = 1; q < 6; q++) if (bg[q] / bs[q] > bg[pick] / bs[pick]) pick = q; } }
++            window = pick < 5; if (window) kind = pick;
++        }
++        const double begin = elapsed(); const int cat = window ? kind : 5; const long long wBefore = bestScore.w;
+         Options o;
+         o.workers = std::max(1, io.threads); o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = window;
+         unsigned long long key = 0;
+@@ -1319,11 +1328,13 @@
+             const Score ns = scoreOf(p, hw, nb);
+             if (better(ns, bestScore) && pinsKept(p, start, nb)) {
+                 best = std::move(nb); bestScore = ns; res.accepted++;
+-                restart();
++                { const size_t pos = next; auto oldOrder = order; restart(); if (aCont && !window) { /* 試した組は後ろへ回し、まだの組から続ける */ std::vector<char> done(all.size(), 0); for (size_t q = 0; q < pos; q++) done[oldOrder[q]] = 1; std::stable_partition(order.begin(), order.end(), [&](size_t c) { return !done[c]; }); } else if (aCont) { next = pos; order = oldOrder; } }
++                printf("S %d %.2f %lld %d\n", cat, elapsed() - begin, wBefore - bestScore.w, (int)optimal); { bs[cat] = bs[cat] * 0.9 + elapsed() - begin; bg[cat] = bg[cat] * 0.9 + (double)(wBefore - bestScore.w); }
+                 if (io.onBest) io.onBest(best, bestScore.hard, bestScore.w);
+                 continue;
+             }
+         }
++        printf("S %d %.2f 0 %d\n", cat, elapsed() - begin, (int)optimal); { bs[cat] = bs[cat] * 0.9 + elapsed() - begin; bg[cat] *= 0.9; }
+         if (window && optimal) provenWindow.insert(key);
+     }
+     res.board = best; res.hard = bestScore.hard; res.weighted = bestScore.w;

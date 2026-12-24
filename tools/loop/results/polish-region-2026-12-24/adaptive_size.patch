@@ -1,0 +1,112 @@
+diff --git a/app/src/main/cpp/magi_cpsat.h b/app/src/main/cpp/magi_cpsat.h
+index 6b1716f..755976f 100644
+--- a/app/src/main/cpp/magi_cpsat.h
++++ b/app/src/main/cpp/magi_cpsat.h
+@@ -1000,6 +1000,8 @@ struct ImproveOptions {
+     bool skipProven = false;
+     // 「職員 2〜3 人×全日」の区間を「4〜5 人×全日」にする（解き直しだけ。5 人の行を同時に回す連鎖に届く、2026-11-27 の 12 月の実データ）。
+     bool wideCohort = false;
++    // 窓の大きさを種類ごとに変える（polishBoard だけ、測定用。Hendel 2022 の固定率の調整と同じ向き）: 最適と証明して改善なし＝広げる、時間切れで改善なし＝狭める。
++    bool adaptiveSize = false;
+     // Options::fixCounts と同じ（部分ごとのモデルへ渡す）。開始の盤面がこの回数を満たしていること。
+     std::vector<int> fixCounts;
+     // 個人の下限・上限からの外れ量を、どの (職員, シフト) でも開始の盤面より増やさない（3.727.167、［そろえて組み直す］。
+@@ -1100,7 +1102,8 @@ inline bool pinsKept(const MagiProblem& p, const std::vector<int>& ref, const st
+ // 自由にするマスを決める（force＝固定する値、自由なマスは -1）。無作為 3 種＋狙う 2 種を順に回す。
+ //   0 日の窓×職員（多い職場は 14 人まで）／1 職員 2〜3 人×全日（wide＝4〜5 人）／2 職員 4〜5 人×日の窓
+ //   3 T1 の量が多い職員＋同じグループの 1〜2 人×全日／4 fair の偏りが大きいグループ×日の窓
+-template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, const std::vector<int>& b, int kind, Rng& rng, bool wide = false) {
++//   scale＝職員の人数と日の窓の長さに掛ける倍率（1 で従来と同じ）。
++template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, const std::vector<int>& b, int kind, Rng& rng, bool wide = false, double scale = 1.0) {
+     const int S = p.S, T = p.T, K = p.K;
+     std::vector<int> force(b);
+     auto ri = [&](int lo, int hi) { return lo + (int)(rng() % (unsigned long long)(hi - lo + 1)); };
+@@ -1109,7 +1112,8 @@ template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, co
+     };
+     auto shuffled = [&](std::vector<int> v) { std::shuffle(v.begin(), v.end(), rng); return v; };
+     std::vector<int> all((size_t)S); for (int i = 0; i < S; i++) all[i] = i;
+-    auto window = [&](int lo, int hi, int& j0, int& len) { len = std::min(T, ri(lo, hi)); j0 = ri(0, T - len); };
++    auto sized = [&](int n) { return std::max(1, (int)std::lround(n * scale)); };
++    auto window = [&](int lo, int hi, int& j0, int& len) { len = std::min(T, sized(ri(lo, hi))); j0 = ri(0, T - len); };
+     int j0 = 0, len = T;
+     if (kind == 3) {
+         std::vector<long long> load((size_t)S); for (int i = 0; i < S; i++) load[i] = rowLoad(p, b, i);
+@@ -1119,7 +1123,7 @@ template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, co
+             for (int x : all) if (x != i0 && p.sgrp[x] == p.sgrp[i0]) mates.push_back(x);
+             if (mates.empty()) for (int x : all) if (x != i0) mates.push_back(x);
+             mates = shuffled(mates);
+-            const int n = std::min<int>((int)mates.size(), ri(1, 2));
++            const int n = std::min<int>((int)mates.size(), sized(ri(1, 2)));
+             staff.insert(staff.end(), mates.begin(), mates.begin() + n);
+             freeCells(staff, 0, T);
+             return force;
+@@ -1138,7 +1142,7 @@ template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, co
+         const int g = pickWeighted(dev, rng);
+         if (g >= 0) {
+             auto staff = shuffled(p.members[g]);
+-            if (staff.size() > 6) staff.resize(6);
++            if ((int)staff.size() > sized(6)) staff.resize((size_t)sized(6));
+             if (staff.size() <= 3) { freeCells(staff, 0, T); return force; }
+             window(12, 16, j0, len);
+             freeCells(staff, j0, len);
+@@ -1153,11 +1157,11 @@ template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, co
+         freeCells(staff, j0, len);
+     } else if (kind == 1) {
+         auto staff = shuffled(all);
+-        staff.resize((size_t)std::min(S, wide ? ri(4, 5) : ri(2, 3)));
++        staff.resize((size_t)std::min(S, sized(wide ? ri(4, 5) : ri(2, 3))));
+         freeCells(staff, 0, T);
+     } else {
+         auto staff = shuffled(all);
+-        staff.resize((size_t)std::min(S, ri(4, 5)));
++        staff.resize((size_t)std::min(S, sized(ri(4, 5))));
+         window(10, 14, j0, len);
+         freeCells(staff, j0, len);
+     }
+@@ -1277,6 +1281,7 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+     restart();
+     std::mt19937_64 rng((unsigned long long)io.randomSeed * 1000003ULL + 1ULL);
+     double spent[2] = {0, 0};                        // 組・窓に使った秒
++    double scale[5] = {1, 1, 1, 1, 1};               // 窓の種類ごとの大きさの倍率（adaptiveSize のときだけ動く）
+     int kind = 0, skipRun = 0;                       // skipRun: 証明済みの窓を続けて引いた回数。200 で「窓は尽きた」とみなす
+     while (!(io.stop && io.stop->load()) && elapsed() < io.maxSeconds) {
+         const bool groupLeft = next < order.size(), windowLeft = skipRun < 200;
+@@ -1286,8 +1291,9 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+         Options o;
+         o.workers = std::max(1, io.threads); o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = window;
+         unsigned long long key = 0;
++        const int usedKind = kind;
+         if (window) {
+-            o.force = pickRegion(p, best, kind, rng, io.wideCohort);
++            o.force = pickRegion(p, best, kind, rng, io.wideCohort, scale[kind]);
+             kind = (kind + 1) % 5;
+             key = regionKey(o.force);
+             if (provenWindow.count(key)) { res.skipped++; skipRun++; continue; }
+@@ -1325,6 +1331,7 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+             }
+         }
+         if (window && optimal) provenWindow.insert(key);
++        if (window && io.adaptiveSize) scale[usedKind] = optimal ? std::min(3.0, scale[usedKind] * 1.15) : std::max(0.7, scale[usedKind] / 1.15);
+     }
+     res.board = best; res.hard = bestScore.hard; res.weighted = bestScore.w;
+     res.wallSeconds = elapsed();
+diff --git a/tools/native/cpsat_cohort_greedy.cpp b/tools/native/cpsat_cohort_greedy.cpp
+index ea8316a..53bcaee 100644
+--- a/tools/native/cpsat_cohort_greedy.cpp
++++ b/tools/native/cpsat_cohort_greedy.cpp
+@@ -1,6 +1,6 @@
+ // 出来上がった盤面の磨き直し（製品の magi_cpsat::polishBoard＝3 人の組×全日と窓）を、入力 1 件に本物の CP-SAT で動かす（TOOL）。
+ //   改善した時刻と重み、解いた部分の数（最適まで解けた数）、持ち時間どおりに終わったかを見る。
+-//   cpsat_cohort_greedy <flat> [K=3] [持ち時間秒=30] [1 部分の上限秒=3] [workers=4] [書き出し先（無ければ -）] [窓の割合 %=50] [種=1]
++//   cpsat_cohort_greedy <flat> [K=3] [持ち時間秒=30] [1 部分の上限秒=3] [workers=4] [書き出し先（無ければ -）] [窓の割合 %=50] [種=1] [窓の大きさを自動で変える=0]
+ #define main parity_main
+ #include "host_parity_bench.cpp"
+ #undef main
+@@ -24,6 +24,7 @@ int main(int argc, char** argv) {
+     o.threads = argc > 5 ? atoi(argv[5]) : 4;
+     o.randomSeed = argc > 8 ? atoll(argv[8]) : 1;
+     o.wideCohort = true;
++    o.adaptiveSize = argc > 9 && atoi(argv[9]) != 0;
+     const auto t0 = std::chrono::steady_clock::now();
+     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+     o.onBest = [&](const std::vector<int>&, long long h, long long w) { printf("  %.1fs 必須%lld 重み%lld\n", elapsed(), h, w); };
