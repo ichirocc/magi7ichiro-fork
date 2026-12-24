@@ -1,0 +1,5 @@
+seconds,data,seed,required_now,weight_now,required_multi,weight_multi
+240,golden_state,3,0,42237,0,39728
+240,sept2026_state,3,0,63009,0,61103
+600,golden_state,3,0,40486,0,38933
+600,sept2026_state,3,0,67432,0,60234
