@@ -748,7 +748,8 @@ internal const val TOP_BAR_NARROW_DP = 396
 /** 上部の巡回の入口。省略されても数が残るよう、数を前に置く。人員不足は巡回に入らない（日の印から）が必須の件数には入るので、
  *  人数を並べる（か所と人は足さない）。旧: か所だけで、隣の「必須違反 4」と数が合わなかった（2026-10-25 実機）。 */
 internal fun topBarTourLabel(n: Int, covU: Int = 0): String =
-    if (covU > 0) "必須${n}か所・不足${covU}人を見る" else "必須違反${n}か所を見る"
+    if (n == 0) (if (covU > 0) "人員不足${covU}人を見る" else "必須違反を見る")
+    else if (covU > 0) "必須${n}か所・不足${covU}人を見る" else "必須違反${n}か所を見る"
 
 /** 下の主ボタンの停止の語。作成が終わったあとに動いているのが代行・案探しだけなら、何を止めるかを言う。 */
 internal fun stopButtonLabel(running: Boolean, fixSearching: Boolean, agentRunning: Boolean): String = when {
@@ -2156,32 +2157,6 @@ internal fun contestCard(target: FixTarget, label: String, main: List<com.magi.a
     val b = picks.getOrNull(1)?.let { ContestOption("案B: ${name(it)}", null, it) }
     return ContestCard("${label}の${target.gapWord}", a, b)
 }
-
-/** 勤務表タブの状態の 1 行の上限（D4 の幅で 1 行に収まる字数）。超えたら末尾を「…」にする。 */
-internal const val SCHEDULE_STATE_MAX = 23
-
-/** 勤務表タブの状態の 1 行。[tourFirst]＝押すと巡回の先頭を開く（必須違反があり、セルで辿れるときだけ）。 */
-internal data class ScheduleStateLine(val text: String, val hard: Boolean, val tourFirst: Boolean)
-
-/**
- * 状態の 1 行（G2-1）。未作成・組んでいます・必須あり（巡回の先頭を添える）・必須は人員不足だけ・必須 0 の 5 通り。
- * [next] は巡回の先頭の「M/D 名」（無ければ人員不足だけ）。必須の数は単位ごと（INV-07）の [hardText] をそのまま使う。
- */
-internal fun scheduleStateLine(hasResult: Boolean, running: Boolean, bestHard: Long, hardText: String, softText: String, next: String?,
-                               equalizing: Boolean = false): ScheduleStateLine {
-    val (text, hard, tour) = when {
-        running && equalizing -> Triple(EQUALIZE_RUNNING_WORD, false, false)
-        running -> Triple("組んでいます", false, false)
-        !hasResult -> Triple("まだ作っていません", false, false)
-        bestHard > 0L && next != null -> Triple("必須違反 $hardText（次：${next}さん）", true, true)
-        bestHard > 0L -> Triple("必須違反 $hardText（日の印から開けます）", true, false)
-        else -> Triple("必須違反はありません · 要調整 $softText", false, false)
-    }
-    return ScheduleStateLine(capStateLine(text), hard, tour)
-}
-
-internal fun capStateLine(text: String, max: Int = SCHEDULE_STATE_MAX): String =
-    if (text.length <= max) text else text.take(max - 1) + "…"
 
 /** 必須違反の一覧の見出し（単位ごとの件数を添える）と、先頭の主ボタンの語（G2-3）。 */
 internal fun hardListTitle(hardText: String): String = "残っている問題 $hardText"

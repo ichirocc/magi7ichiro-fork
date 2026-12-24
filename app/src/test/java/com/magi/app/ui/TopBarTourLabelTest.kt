@@ -9,5 +9,7 @@ class TopBarTourLabelTest {
         assertEquals("必須1か所・不足3人を見る", topBarTourLabel(1, 3))
         assertEquals("必須違反2か所を見る", topBarTourLabel(2, 0))
         assertEquals("必須違反2か所を見る", topBarTourLabel(2))
+        assertEquals("人員不足3人を見る", topBarTourLabel(0, 3))
+        assertEquals("必須違反を見る", topBarTourLabel(0, 0))
     }
 }

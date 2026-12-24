@@ -658,7 +658,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         panelOpen = resolvePick(wishPick, ui.staffNames, editPeriodNow).days.isNotEmpty() || resolvePick(needPick, ui.shiftSymbols, editPeriodNow).days.isNotEmpty(),
         ranBeforeEdit = ui.hasResult && (ui.ranBeforeEdit || condEdited), running = ui.running)
     val barMode = bottomBarMode(ui.loaded, tab == 1, panelOpen, ui.running || ui.fixSearching || ui.agentRunning)
-    // [リデザイン A段 手順3] 画面名は本文の先頭（MagiScreenTitle）。上部バーは薄い帯に縮んだときだけ同じ名前を出す（本文の画面名が流れて見えなくなるため）。
+    // [リデザイン A段 手順3] 画面名は本文の先頭（MagiScreenTitle）。上部バーは薄い帯に縮んだときだけ同じ名前を出す（本文の画面名が流れて見えなくなるため）。勤務表タブはいつも薄い帯。
     val tabName = when (tab) { 0 -> "ホーム"; 1 -> "勤務表"; 2 -> "編集"; 3 -> "分析"; else -> "設定" }
     // タブを替えたら本文を 150ms でフェードイン（初回は動かさない。端末の「アニメーションを削除」では即時）。
     //   替えた直後の 1 コマは、動かす仕事がまだ始まっていない＝そのまま描くと「見える → 消える → 現れる」とちらつくので、始まるまで描かない（3.727.168）。
@@ -669,10 +669,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         if (fadedTab != tab) { fadedTab = tab; tabFade.snapTo(0f); tabFade.animateTo(1f, tween(150)) }
     }
     Scaffold(
-        // 巡回できるセルが無い（人員不足だけ）ときは押せない札のまま（押しても何も起きないため）。
+        // 必須の数を出すのはこの札だけ（勤務表タブの表の上には置かない）。人員不足だけでも押せば問題一覧が開く。
         topBar = { MagiTopBar(ui, tabName,
-            onHardTour = if (tourItems.isNotEmpty()) openProblemList else null, onPreDist = { preDist = true }, tourCount = tourItems.size,
-            onSaveWord = { vm.showSaveFailDialog() }, compact = navCollapsed) },
+            onHardTour = openProblemList, onPreDist = { preDist = true }, tourCount = tourItems.size,
+            onSaveWord = { vm.showSaveFailDialog() }, compact = navCollapsed || tab == 1) },
         bottomBar = {
             Column {
                 when (barMode) {
@@ -739,7 +739,8 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
             verticalArrangement = Arrangement.spacedBy(MagiSpacing.section),
         ) {
             Spacer(Modifier.height(4.dp))
-            MagiScreenTitle(tabName)
+            // 勤務表タブは表を高く見せるため、上部バーをいつも薄い帯にして画面名をそこだけに出す。
+            if (tab != 1) MagiScreenTitle(tabName)
             if (!ui.loaded && tab != 4) {
                 // [⛏6] 「新規に作る」→ 最小データで開始し、編集タブ(年次マスター)へ誘導。
                 //   そこで E6 の折りたたみ節＋⛏12 の一括追加でシフト/グループ/スタッフを育てる。
@@ -876,20 +877,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     // [E7] 種別フィルタ行（違反があるときだけ表示）。グリッド/カレンダー/集計を1つのフィルタで絞る。
                     // [画面修正版 ③] 要確認件数＝違反ロケーション数（セル+日+回数の各マップの実箇所数）。
                     val vioLocCount = ui.violationCells.size + ui.needViolations.size + ui.countViolations.size
-                    // [3.648.0 配置見直し] 必須チップ・種別フィルタ・凡例の短い一覧＋検索を道具カード 1 枚に（旧: 必須チップ＋フィルタのカード＋
-                    //   「検索・凡例」のカードの 3 段）。凡例の詳細はシート、集計は折りたたみ＝タブを開いた直後に表がより多く見える。
-                    val hardChip: (@Composable () -> Unit)? = if (!ui.running && ui.hasResult && ui.bestHard > 0L) {
-                        { HardListChip(displayHardText(ui), onOpen = openProblemList) }
-                    } else null
-                    // 状態の 1 行。必須違反があれば押すと巡回の先頭を開く。
-                    val stateLine = scheduleStateLine(ui.hasResult, ui.running, ui.bestHard, displayHardText(ui),
-                        ui.display?.takeIf { it.freshFor(ui) }?.softText ?: (unitTotals(ui.breakdown, MirrorKeys.soft) ?: "なし"),
-                        tourItems.firstOrNull()?.let { "${dayMD(ui.startDate, it.days.first())} ${ui.staffNames.getOrNull(it.staff) ?: "職員${it.staff + 1}"}" },
-                        equalizing = ui.equalizing)
-                    ScheduleStateRow(stateLine, onTour = { goTourItem(0) })
+                    // [3.648.0 配置見直し] 種別フィルタ・凡例・検索を 1 行に。凡例の詳細はシート、集計は折りたたみ＝タブを開いた直後に表がより多く見える。
                     ScheduleToolsCard(ui, vioBucketLocCounts(ui), vioEnabled, onToggle = onToggleVioBucket, locCount = vioLocCount,
                         focusMode = focusMode, onFocusMode = { focusMode = it },
-                        query = searchQuery, onQuery = { searchQuery = it }, hardChip = hardChip)
+                        query = searchQuery, onQuery = { searchQuery = it })
                     Box(Modifier.onGloballyPositioned {
                         if (viewportTopPx >= 0f) gridTopInContent = (it.positionInRoot().y - viewportTopPx + tabScrolls[1].value).toInt()
                         gridHInContent = it.size.height
@@ -1648,35 +1639,9 @@ internal fun EmptyStateCard(onOpen: () -> Unit, onSample: () -> Unit, onNew: () 
 }
 
 
-
-
-/** 勤務表タブの状態の 1 行（G2-1）。必須違反は error 色、巡回の先頭へ行けるときだけ押せる。 */
-@Composable
-internal fun ScheduleStateRow(line: ScheduleStateLine, onTour: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val color = if (line.hard) cs.error else cs.onSurfaceVariant
-    val mod = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-    Box(if (line.tourFirst) mod.clickable(onClick = onTour) else mod, contentAlignment = Alignment.CenterStart) {
-        Text(line.text, color = color, style = MaterialTheme.typography.bodyMedium, maxLines = a11yMaxLines(LocalDensity.current.fontScale), overflow = TextOverflow.Ellipsis)
-    }
-}
-
 /** 必須違反の一覧の人員不足の 1 行。巡回できる行が 1 つも無いときは「ほかに」と言わず、開く場所を添える。 */
 internal fun hardListCovULine(noRows: Boolean, covU: Int): String? =
     if (noRows && covU > 0) "人員不足 ${covU}人（日の印から開けます）" else tourCovULine(covU)
-
-/** 勤務表タブ上部の「必須 N ▼」。押すと下のパネルを問題一覧で開く（[ProblemListPanel]。旧: ModalBottomSheet、3.718.0）。 */
-@Composable
-internal fun HardListChip(hard: String, onOpen: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Surface(onClick = onOpen, color = cs.errorContainer, shape = MagiCorners.capsule,
-        modifier = Modifier.heightIn(min = 48.dp)) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.heightIn(min = 48.dp)) {
-            Text("必須 $hard ▼", color = cs.onErrorContainer, style = MaterialTheme.typography.labelLarge, maxLines = 1,
-                modifier = Modifier.padding(horizontal = 16.dp))
-        }
-    }
-}
 
 /**
  * [3.718.0] 下 1/3 のパネルの問題一覧（2026-10-18 ユーザー指示「制約違反を見ながら勤務表を修正したい」）。必須 1 件 1 行に続けて要調整。

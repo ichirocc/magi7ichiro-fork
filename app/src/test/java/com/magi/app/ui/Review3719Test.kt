@@ -28,18 +28,14 @@ class Review3719Test {
         assertEquals("直し方を見る", homeTargetLabel("直し方を見る", null, "10/8", 2.0f))   // 9 字まで
     }
 
-    @Test fun scheduleMetricsKeepSevenDaysUntilLargeScale() {
+    @Test fun scheduleMetricsGrowInHeightAtLargeScale() {
         assertEquals(1f, ScheduleLayoutMetrics.growth(1.0f))
         assertEquals(1f, ScheduleLayoutMetrics.growth(1.3f))
         assertEquals(48, ScheduleLayoutMetrics.rowDp(1.3f))
-        assertEquals(36, ScheduleLayoutMetrics.cellMinDp(1.3f))
-        // 2.0× は 1.3× からの比率（≈1.54）で広がる＝390dp の端末（内容幅 326−56）に 7 日は収まらず、見える日が減る。
+        // 2.0× は 1.3× からの比率（≈1.54）で高くなる。セルの幅は 7 日が収まる幅のまま（上限だけ広がる）。
         assertEquals(74, ScheduleLayoutMetrics.rowDp(2.0f))
         assertEquals(111, ScheduleLayoutMetrics.dayHeaderDp(2.0f))
-        assertEquals(55, ScheduleLayoutMetrics.cellMinDp(2.0f))
         assertEquals(74, ScheduleLayoutMetrics.cellMaxDp(2.0f))
-        assertTrue((326 - 56) / 7 < ScheduleLayoutMetrics.cellMinDp(2.0f))
-        assertTrue((326 - 56) / 7 >= ScheduleLayoutMetrics.cellMinDp(1.3f))
         // 3.0× でも 2.0× で止める。
         assertEquals(ScheduleLayoutMetrics.rowDp(2.0f), ScheduleLayoutMetrics.rowDp(3.0f))
         assertTrue(ScheduleLayoutMetrics.visibleRows(915, 140, 144, 60, fontScale = 2.0f) < ScheduleLayoutMetrics.visibleRows(915, 140, 144, 60))

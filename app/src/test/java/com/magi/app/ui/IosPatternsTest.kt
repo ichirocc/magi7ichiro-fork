@@ -19,7 +19,6 @@ class IosPatternsTest {
         assertEquals("必須違反 残り2人（開始5人）  ・  残り 5:08", progressSummary(build))
         assertEquals(runProgressFraction(300, 12_000L), runProgressFraction(build), 0f)
         assertEquals("組んでいます 必須2人", runningBadgeLabel(build.breakdown, build.bestHard, build.equalizing))
-        assertEquals("組んでいます", scheduleStateLine(true, true, 2, "2人", "なし", null, build.equalizing).text)
         // ［そろえて組み直す］の実行中: 見出しは既存の文、数字は経過だけ（作成の枠の「残り」も前の作成の「開始」も出さない）。
         val eq = build.copy(equalizing = true)
         assertEquals("$GROUP_EQUALIZE_RESOLVING ・ 経過 0:12", progressLine(eq))
@@ -27,10 +26,6 @@ class IosPatternsTest {
         assertEquals(0.2f, runProgressFraction(eq), 1e-6f)   // 12 秒／組み直しの 60 秒
         assertEquals(1f, runProgressFraction(eq.copy(elapsedMs = 90_000L)), 0f)
         assertEquals(EQUALIZE_RUNNING_WORD, runningBadgeLabel(eq.breakdown, eq.bestHard, eq.equalizing))
-        assertEquals(EQUALIZE_RUNNING_WORD, scheduleStateLine(true, true, 2, "2人", "なし", null, eq.equalizing).text)
-        assertEquals(capStateLine(EQUALIZE_RUNNING_WORD), EQUALIZE_RUNNING_WORD)   // 状態の 1 行の字数に収まる
-        // 走っていないときは印が残っていても状態の 1 行は変わらない。
-        assertEquals(scheduleStateLine(true, false, 0, "0件", "なし", null).text, scheduleStateLine(true, false, 0, "0件", "なし", null, equalizing = true).text)
     }
 
     @Test fun dayMarksShowShortageAndHardCellsPerDay() {

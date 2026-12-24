@@ -96,21 +96,29 @@ class ScheduleLayoutMetricsTest {
         assertEquals("10/25" to "〜31", weekRangeCaption("2026-10-01", end.first, end.last))      // 旧: 最終週「10/26」「〜31」
     }
 
-    /** グリッドの上は画面名・状態の行・道具の 1 行だけ＝タブ先頭でも 915dp の画面で 8 行見える（旧: 道具カードで 6 行）。 */
+    /** グリッドの上は道具の 1 行だけ（画面名と必須の数は上部バー）＝タブ先頭でも 915dp の画面で 11 行見える。 */
     @Test fun `one tools row above the grid`() {
-        assertEquals(226, m.bodyAboveAtTop(after = true))   // 画面名・状態の行・道具の 1 行（旧: 道具カード 136dp で 314）
+        assertEquals(104, m.bodyAboveAtTop(after = true))
         assertEquals(340, m.bodyAboveAtTop(after = false))
-        assertEquals(8, rows(915, true, 0, true))
+        assertEquals(11, rows(915, true, 0, true))
         assertEquals(7, (915 - m.TOP_BAR_DP - m.bottomStackDp(true, false) - m.DAY_HEADER_DP - 264) / m.ROW_DP)
     }
 
     /** [3.727.83] 表はカードの外（左 16dp だけ空けて右は端まで）。名前の列とセルが広がり、360dp でも 7 日が収まる。 */
     @Test fun `grid outside the card widens the name column and cells`() {
-        fun widths(screen: Int) = (screen - m.GRID_GUTTER_START_DP).toFloat().let { a -> m.gridNameDp(a, 36f) to m.gridCellDp(a, 36f, 48f) }
+        fun widths(screen: Int) = (screen - m.GRID_GUTTER_START_DP).toFloat().let { a -> m.gridNameDp(a) to m.gridCellDp(a, 48f) }
         assertEquals(80f, widths(360).first); assertEquals(37.71f, widths(360).second, 0.01f)
         assertEquals(80f, widths(390).first); assertEquals(42.0f, widths(390).second, 0.01f)
         assertEquals(80f, widths(412).first); assertEquals(45.14f, widths(412).second, 0.01f)
         assertEquals(56f, widths(320).first)   // 320dp は 80dp だと 7 日が入らない
+    }
+
+    @Test fun `seven days always fit whatever the width and the font scale`() {
+        for (screen in 270..600) for (fs in listOf(1f, 1.3f, 1.5f, 2f)) {
+            val a = (screen - m.GRID_GUTTER_START_DP).toFloat()
+            val used = m.gridNameDp(a) + 7 * m.gridCellDp(a, m.cellMaxDp(fs).toFloat())
+            assertTrue("$screen dp x$fs: $used", used <= a + 0.01f)
+        }
     }
 
     @Test fun bottomNavCollapsesOnScrollDownAndExpandsOnScrollUpOrTop() {
