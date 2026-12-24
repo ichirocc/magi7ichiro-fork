@@ -32,7 +32,7 @@
 | 破壊・修復 | ALNS | destroy/repair、Tabu、GLS、受理戦略（SA / GreatDeluge / Lam）を組み合わせる探索。 |
 | 重点修復 | RSI / RSI+ | 最も重い違反族へ探索資源を寄せる。RSI+ は seed → 仮説 → refine を連結。 |
 | 適応ポートフォリオ | PORTFOLIO | 複数仮説を epoch ごとに再配属し、エリートと多様性を保持。 |
-| 自動選択 | AUTO | 予算に応じて上記を選ぶ（`V6FinalPort.optimizationPlan`）。 |
+| 自動選択 | AUTO | 予算に応じて上記を選ぶ（`V6FinalPort.optimizationPlan`）。211 秒以上は RSI→ALNS の短い作成を 3 回して一番良い表を選び、残りの時間で CP-SAT の解き直しをする（`MultiStart`、3.727.179。旧: PORTFOLIO。PORTFOLIO は手で選んだときだけ）。 |
 
 評価の真実は `Evaluator` / `DeltaEvaluator` と `UnifiedViolationChecker` の共通重み。
 各探索器が独自の採否順を持たないよう、最終採否は `betterReport` に統一されている。

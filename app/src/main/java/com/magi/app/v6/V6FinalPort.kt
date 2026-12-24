@@ -90,11 +90,6 @@ object V6FinalPort {
         data class V5(val seconds: Int) : OptimizationPlan()
         data class ALNS(val seconds: Int, val restarts: Int) : OptimizationPlan()
         data class RSIThenALNS(val rsiSec: Int, val alnsSec: Int, val alnsRestarts: Int) : OptimizationPlan()
-        // [3.266.0] 旧RSIPlusから改称。211秒以上はRSI++クローン群でなく、ALNS/RSI/RSI++の異種
-        //   非同期適応ポートフォリオ(V6Algorithm.PORTFOLIO)を使う（HypothesisDiversityPolicy.
-        //   autoAlgorithmForBudget と同じ閾値・同じ意図。旧実装はここが独立した別ロジックのままで、
-        //   SelectionHeuristics.chooseAlgorithm側だけを直しても実際のAUTOフローには反映されなかった）。
-        data class Portfolio(val seconds: Int) : OptimizationPlan()
     }
 
     data class ImpossibleWishGate(
@@ -237,12 +232,8 @@ object V6FinalPort {
             // [実機指摘「60秒予算を1つだけのアルゴリズムで使用」] 旧: 31〜90s は ALNS 単発で、詰まった
             //   HARD 族（c3n 等）を狙う RSI フェーズが一度も走らなかった。短予算でも複合
             //   （RSI=違反集中 2/3 → ALNS=研磨 1/3）へ。各段は入力比 keep-best 番兵つき＝退化なし。
-            s <= 210 -> { val rsi = (s * 2) / 3; OptimizationPlan.RSIThenALNS(rsi, s - rsi, 2) }
-            // [3.266.0] 211秒以上は同型RSI++クローン8本でなく、ALNS/RSI/RSI++の異種非同期適応
-            //   ポートフォリオ(V6Algorithm.PORTFOLIO)を使う。旧実装はここが一貫してRSIPlusを返すため、
-            //   SelectionHeuristics.chooseAlgorithm側の同種の変更だけでは実際のAUTOフローに反映されず、
-            //   本来の狙い（長時間AUTOでの基盤/役割多様化）が発現しない欠陥があった。
-            else -> OptimizationPlan.Portfolio(s)
+            // 211 秒以上は、この複合を短く何回か走らせて選ぶ（[MultiStart]）。
+            else -> { val rsi = (s * 2) / 3; OptimizationPlan.RSIThenALNS(rsi, s - rsi, 2) }
         }
     }
 
@@ -427,11 +418,8 @@ object V6FinalPort {
         seconds <= 30 -> AlgorithmLabel("★", "高速", "速さと品質のバランス", "v5")
         // [実機指摘] 31〜210s は複合（違反集中→研磨）に統一。表示ラベルもプランと同期。
         // [3.551.0] desc は設定画面に出る利用者向け文（内部名 RSI/ALNS を出さない）。tech は内部用・テスト固定。
-        seconds <= 210 -> AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS")
-        // [3.266.0] 表示ラベルもプラン(Portfolio)と同期。同型RSI++クローン8本でなく、ALNS/RSI/RSI++が
-        //   異なる基盤・役割から非同期に探索し、停滞/重複を検知して再配属する。
-        seconds <= 300 -> AlgorithmLabel("🌈", "方式ミックス", "複数の方式を同時に走らせて最良を採用", "PORTFOLIO")
-        else -> AlgorithmLabel("🌈", "方式ミックス", "最大限の品質 (${seconds / 60}分)", "PORTFOLIO拡張")
+        seconds < MultiStart.MIN_SEC -> AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS")
+        else -> AlgorithmLabel("🧬", "${MultiStart.RUNS}回つくって選ぶ", "短い作成を${MultiStart.RUNS}回して、一番良い表を仕上げる", "MULTI_START")
     }
 
     /** 実際に動かす方式の名前（手で方式を選んだら選んだ方式。おまかせは予算で決まる [getAlgorithmLabel]）。
@@ -517,6 +505,20 @@ object V6FinalPort {
         /** 既定は呼び出し時の [PolishGate] の写し＝この実行の間は変わらない。 */
         config: EngineConfig = EngineConfig.snapshot(),
         onProgress: (String, ViolationReport?, Long, Long) -> Unit = { _, _, _, _ -> },
+    ): ActionResult {
+        OptimizerRuntime.keepBest(null)
+        suspend fun once(sec: Int, runSeed: Long?, tell: (String, ViolationReport?, Long, Long) -> Unit) = optimizeOnce(state, schedule, sec, workers,
+            softPolish, requestedAlgorithm, allowImpossible, extraRefineRequirePostHardDrop, wishFloorMode, runSeed, config, tell)
+        val seconds = secondsRaw.coerceIn(1, MAX_OPTIMIZE_SEC)
+        if (requestedAlgorithm != V6Algorithm.AUTO || seconds < MultiStart.MIN_SEC) return once(seconds, seed, onProgress)
+        return MultiStart.run(state, seconds, seed, config, getAlgorithmLabel(seconds), onProgress, ::once)
+    }
+
+    /** 1 回の作成（探索 → 後処理 → 最後の解き直し）。引数は [handleOptimize] と同じ。 */
+    private suspend fun optimizeOnce(
+        state: MagiState, schedule: Array<IntArray>, secondsRaw: Int, workers: Int, softPolish: Boolean, requestedAlgorithm: V6Algorithm,
+        allowImpossible: Boolean, extraRefineRequirePostHardDrop: Boolean, wishFloorMode: WishFloorMode, seed: Long?, config: EngineConfig,
+        onProgress: (String, ViolationReport?, Long, Long) -> Unit,
     ): ActionResult = withContext(Dispatchers.Default) {
         // [3.388.0/外部レビュー] 計測は**この1回の「つくる」ぶん**。旧実装は optimize() の入口で
         //   落としていたため、AUTO の 31〜210秒帯（RSI → ALNS → ExtraRefine で optimize() を最大3回）では
@@ -568,7 +570,6 @@ object V6FinalPort {
             is OptimizationPlan.V5 -> V6OptimizerOptions(V6Algorithm.V5, plan.seconds, workers, softPolish, restarts = 1, postPolish = false)
             is OptimizationPlan.ALNS -> V6OptimizerOptions(V6Algorithm.ALNS, plan.seconds, workers, softPolish, restarts = plan.restarts, postPolish = false)
             is OptimizationPlan.RSIThenALNS -> V6OptimizerOptions(V6Algorithm.RSI, plan.rsiSec, workers, softPolish, restarts = plan.alnsRestarts, postPolish = false)
-            is OptimizationPlan.Portfolio -> V6OptimizerOptions(V6Algorithm.PORTFOLIO, plan.seconds, workers, softPolish, restarts = 2, postPolish = false)
         }
         val optsR = opts.copy(rectSwap = V6LateOperators.optFlagBool(state, "rectSwap", true),   // [HF532移植] optFlags.rectSwap 既定ON
             seed = seed ?: opts.seed, config = config)
@@ -734,7 +735,7 @@ object V6FinalPort {
                 val now = EngineClock.nowMs()
                 if (now - wishStaleCheckAtMs.get() < 200L) return false
                 wishStaleCheckAtMs.set(now)
-                val board = OptimizerRuntime.liveBest?.let { b -> Array(b.size) { r -> IntArray(b[r].size) { c -> b[r][c] } } }
+                val board = OptimizerRuntime.liveBestSnapshot?.board?.let { b -> Array(b.size) { r -> IntArray(b[r].size) { c -> b[r][c] } } }
                 val hb = wd.bestHard.get()
                 val ok = wishReachedOn(board, hb)
                 // liveBest は best 報告より遅れて届く経路がある。盤面が最良の報告と同じ（必須・重み・合計が一致）と
@@ -823,7 +824,8 @@ object V6FinalPort {
 
         val cpsatOn = cpsat?.start(cappedInput, ((searchDeadlineMs - EngineClock.nowMs()) / 1000.0).coerceAtLeast(1.0), CPSAT_WORKERS, optsR.seed) ?: false
         val tFirst0 = EngineClock.nowMs()
-        val first = V6NativeOptimizer.optimize(state, schedule, optsR, shouldStop, progressWatch, stopIsFinal)
+        // 日の上限 0 のセルを外した盤面から始める（元の表のまま渡すと、上限 0 の日の勤務が必要な数より多く残る）。
+        val first = V6NativeOptimizer.optimize(state, cappedInput, optsR, shouldStop, progressWatch, stopIsFinal)
         val tFirst1 = EngineClock.nowMs()
         // [review #5] RSIThenALNS は RSI(first)→ALNS(chained) を同一予算内で直列実行する。各段は
         //   postPolish=false（optsR で統一）なので段内 polish は走らない。最終 polish は段ではなく
@@ -1149,13 +1151,7 @@ object V6FinalPort {
         val safeStages = extSafeStages.filter { baseProblem.keepsWishPins(cappedInput, it.sched) }
         val wishLog = (extSafeStages - safeStages.toSet()).map { MirrorLog(level = "W", tag = "Sentinel",
             message = "${it.label}の盤面が希望固定のセルを希望でない値へ変えていたため候補から外しました（多重防御）") }
-        // 入力・各段が上限 0 の日に置いて必須を減らした盤面なら、それを残した版も候補に（全部外した版より必須が少ないときだけ）。
-        //   日の上限 0 のセルは [keepsExtBan] では禁止に数えるので、救済と同じく拡張希望の禁止だけで検査する（[keepsExtWishBan]）。
-        val dayCapKept = (listOfNotNull(HardRepairCore.dayCapKeptBaseline(state, normInput, inputReport)
-            ?.let { (s, r) -> StageCandidate("入力（上限0の日を保つ）", s, r) }) +
-            dayCapKeptStages(state, baseProblem, pinSafeStages))
-            .filter { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsExtWishBan(cappedInput, it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
-        val bestStage = pickBestStage(safeStages + dayCapKept)
+        val bestStage = pickBestStage(safeStages)
         // 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減り、回数固定が崩れないときだけ）。
         val tRelief0 = EngineClock.nowMs()
         val relief1 = DayCapHardRelief.apply(state, bestStage.sched, bestStage.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS)
@@ -1172,9 +1168,14 @@ object V6FinalPort {
                 (if (lowered) tReliefCp0 + (DAYCAP_CPSAT_RELIEF_SEC * 1000).toLong() - EngineClock.nowMs() else 0L) + forReliefMs, optsR.seed,
                 onWait = { tellAfterSearch(reliefPhase, reliefCp.report) }) { !isActive }
         // 1〜2 セルの手のあとで盤面が変わったなら、もう一度その手を見る（時間切れの取りこぼしと、残りを止めている回数固定を確かめる）。
-        val relief = if (reliefCp.report.hard >= relief1.report.hard && reliefPolish?.took != true) relief1
+        val reliefLast = if (reliefCp.report.hard >= relief1.report.hard && reliefPolish?.took != true) relief1
             else DayCapHardRelief.apply(state, reliefPolish?.board ?: reliefCp.schedule, reliefPolish?.report ?: reliefCp.report,
                 EngineClock.nowMs() + DAYCAP_RELIEF_MS, pinBase = bestStage.sched)
+        // 救済しても元の表（上限 0 の日の勤務を残した版）より必須が多いときだけ、元の表へ戻る。残すのは必須違反を防ぐ分だけ。
+        val keptInput = HardRepairCore.dayCapKeptBaseline(state, normInput, reliefLast.report)
+            ?.takeIf { (b, _) -> baseProblem.holdsManualPins(b) && baseProblem.keepsExtWishBan(cappedInput, b) && baseProblem.keepsWishPins(cappedInput, b) }
+            ?.let { (b, rep) -> DayCapHardRelief.trim(state, b, rep) }
+        val relief = if (keptInput == null) reliefLast else DayCapHardRelief.Result(keptInput.first, keptInput.second, emptyList())
         val tRelief1 = EngineClock.nowMs()
         val finalSched = relief.schedule
         val finalReport = relief.report
@@ -1198,7 +1199,7 @@ object V6FinalPort {
         )
         val reliefLog = listOfNotNull(
             DayCapHardRelief.logLine(state, bestStage.sched, bestStage.report.hard, finalSched, finalReport.hard,
-                reliefCp.leastPlaced && relief.placed.isEmpty(), reliefCp.leastHard),
+                reliefCp.leastPlaced && relief.placed.isEmpty() && keptInput == null, reliefCp.leastHard && keptInput == null),
             relief.pinHold?.let { DayCapHardRelief.pinHoldLine(finalReport.hard, it) },
         ).map { MirrorLog(level = "W", tag = "上限0の日", message = it) } +
             listOfNotNull(reliefPolish?.let { MirrorLog(level = "I", tag = "上限0の日", message = "救済のあとの磨き直し: ${it.line}") })
@@ -1626,20 +1627,6 @@ object V6FinalPort {
             if (p.capZeroCells(cleared).isNotEmpty() || !p.holdsManualPins(cleared)) null
             else StageCandidate("${st.label}（上限0を外す）", cleared,
                 UnifiedViolationChecker.check(state, cleared))
-        }
-
-    /** 上限 0 のセルを含む段（入力以外）ごとに、日の上限 0 のセルだけ残した盤面（[HardRepairCore.dayCapKeptBaseline]）を、
-     *  全部外した盤面より必須が少ないときだけ候補に足す。外した盤面を土台に [DayCapHardRelief] が同じセルを置き直すと、土台が
-     *  探索の段に偏り後処理の良い盤面を取りこぼしていた（sept2026: 後処理 w21,773 でなく探索 w24,718 を採用）。入力は呼び出し側の
-     *  dayCapKept が扱う。手動固定・拡張希望の禁止（日の上限 0 は除く）・希望固定の検査は呼び出し側。 */
-    internal fun dayCapKeptStages(
-        state: MagiState, p: Problem, stages: List<StageCandidate>,
-    ): List<StageCandidate> =
-        stages.drop(1).filter { p.capZeroCells(it.sched).isNotEmpty() }.mapNotNull { st ->
-            val cleared = HardRepairCore.clearCappedCells(state, st.sched).first
-            HardRepairCore.dayCapKeptBaseline(state, st.sched, UnifiedViolationChecker.check(state, cleared))
-                ?.takeIf { (s, _) -> p.holdsManualPins(s) }
-                ?.let { (s, r) -> StageCandidate("${st.label}（上限0の日を保つ）", s, r) }
         }
 
     /** [excludeCapZeroStages] で外した段ごとの W ログ（違反セルは先頭 5 件）。 */

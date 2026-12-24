@@ -70,7 +70,16 @@ object OptimizerRuntime {
      *  最良でも有効な解」としていたが、実際には各仮説/チェーンが**自分のローカル最良**を無条件に書くため、
      *  劣った仮説が後から書き込むと途中結果(kill復旧用)の品質が非単調に退行し得た）。[liveBestReport]で
      *  CAS管理する真のグローバル最良のときだけ更新する（[publishLiveBest]経由。better()と同一基準）。 */
-    val liveBest: List<List<Int>>? get() = liveBestRef.get()?.board
+    val liveBest: List<List<Int>>? get() {
+        val cur = liveBestRef.get(); val kept = keptBest
+        return (if (cur != null && (kept == null || betterReport(cur.report, kept.report))) cur else kept)?.board
+    }
+
+    /** 何回かつくる作成（[MultiStart]）の、前の回までの最良。次の回の途中経過がこれより悪い間は、こちらを見せる（停止・復旧で前の回の表を失わない）。 */
+    @Volatile private var keptBest: LiveBestSnapshot? = null
+    internal fun keepBest(result: V6FinalPort.ActionResult?) {
+        keptBest = result?.let { r -> LiveBestSnapshot(r.report, r.schedule.map { it.toList() }) }
+    }
 
     /**
      * [like] と同じ形（職員×日）のときだけ途中最良を返す。`liveBest` は実行をまたぐ 1 つの置き場で、置き換え（REPLACE）で
