@@ -79,6 +79,29 @@ object DayCapHardRelief {
         return Result(cur, best, placed, pinHold = hold, pinBlocks = blocks.takeIf { !it.isEmpty })
     }
 
+    /** 上限 0 の日に在る勤務のうち、必須違反を増やさずに外せるものを 1 つずつ別のシフトへ変える（いちばん良い手から。回数固定は離さない）。
+     *  元の表を使うときに、必須違反を防ぐ分だけを残すため（2026-12-25 利用者「必須違反を防ぐ分だけにする」）。 */
+    fun trim(state: MagiState, schedule: Array<IntArray>, report: ViolationReport): Pair<Array<IntArray>, ViolationReport> {
+        val p = cachedProblem(state)
+        var cur = schedule.copy2D()
+        var rep = report
+        while (true) {
+            var pick: Pair<Array<IntArray>, ViolationReport>? = null
+            for ((i, j) in p.capZeroCells(cur)) {
+                if (!p.dayCapBanned(i, j, cur[i][j])) continue
+                for (k in p.allowedShiftsForStaff(i)) {
+                    if (!p.mayPlaceAt(i, j, k)) continue
+                    val cand = cur.copy2D().also { it[i][j] = k }
+                    val r = UnifiedViolationChecker.check(state, cand)
+                    if (r.hard > rep.hard || exactPinRegression(p, schedule, cand)) continue
+                    if (pick == null || betterReport(r, pick.second)) pick = cand to r
+                }
+            }
+            val got = pick ?: return cur to rep
+            cur = got.first; rep = got.second
+        }
+    }
+
     /** 救済で必須が減る盤面か（[apply] を 1 秒・[applyCpsat] を 4 秒まで試すだけ。盤面は変えない）。 */
     fun lowers(state: MagiState, schedule: Array<IntArray>, report: ViolationReport, seed: Long, shouldStop: () -> Boolean): Boolean {
         if (report.hard <= 0 || cachedProblem(state).dayCapZero == null) return false

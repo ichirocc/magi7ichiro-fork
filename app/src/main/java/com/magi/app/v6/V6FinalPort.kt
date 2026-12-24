@@ -823,7 +823,8 @@ object V6FinalPort {
 
         val cpsatOn = cpsat?.start(cappedInput, ((searchDeadlineMs - EngineClock.nowMs()) / 1000.0).coerceAtLeast(1.0), CPSAT_WORKERS, optsR.seed) ?: false
         val tFirst0 = EngineClock.nowMs()
-        val first = V6NativeOptimizer.optimize(state, schedule, optsR, shouldStop, progressWatch, stopIsFinal)
+        // 日の上限 0 のセルを外した盤面から始める（元の表のまま渡すと、上限 0 の日の勤務が必要な数より多く残る）。
+        val first = V6NativeOptimizer.optimize(state, cappedInput, optsR, shouldStop, progressWatch, stopIsFinal)
         val tFirst1 = EngineClock.nowMs()
         // [review #5] RSIThenALNS は RSI(first)→ALNS(chained) を同一予算内で直列実行する。各段は
         //   postPolish=false（optsR で統一）なので段内 polish は走らない。最終 polish は段ではなく
@@ -1149,13 +1150,7 @@ object V6FinalPort {
         val safeStages = extSafeStages.filter { baseProblem.keepsWishPins(cappedInput, it.sched) }
         val wishLog = (extSafeStages - safeStages.toSet()).map { MirrorLog(level = "W", tag = "Sentinel",
             message = "${it.label}の盤面が希望固定のセルを希望でない値へ変えていたため候補から外しました（多重防御）") }
-        // 入力・各段が上限 0 の日に置いて必須を減らした盤面なら、それを残した版も候補に（全部外した版より必須が少ないときだけ）。
-        //   日の上限 0 のセルは [keepsExtBan] では禁止に数えるので、救済と同じく拡張希望の禁止だけで検査する（[keepsExtWishBan]）。
-        val dayCapKept = (listOfNotNull(HardRepairCore.dayCapKeptBaseline(state, normInput, inputReport)
-            ?.let { (s, r) -> StageCandidate("入力（上限0の日を保つ）", s, r) }) +
-            dayCapKeptStages(state, baseProblem, pinSafeStages))
-            .filter { baseProblem.holdsManualPins(it.sched) && baseProblem.keepsExtWishBan(cappedInput, it.sched) && baseProblem.keepsWishPins(cappedInput, it.sched) }
-        val bestStage = pickBestStage(safeStages + dayCapKept)
+        val bestStage = pickBestStage(safeStages)
         // 上限 0 の日を守るせいで残る必須違反は、その日に置いて減らす（必須が減り、回数固定が崩れないときだけ）。
         val tRelief0 = EngineClock.nowMs()
         val relief1 = DayCapHardRelief.apply(state, bestStage.sched, bestStage.report, EngineClock.nowMs() + DAYCAP_RELIEF_MS)
@@ -1172,9 +1167,14 @@ object V6FinalPort {
                 (if (lowered) tReliefCp0 + (DAYCAP_CPSAT_RELIEF_SEC * 1000).toLong() - EngineClock.nowMs() else 0L) + forReliefMs, optsR.seed,
                 onWait = { tellAfterSearch(reliefPhase, reliefCp.report) }) { !isActive }
         // 1〜2 セルの手のあとで盤面が変わったなら、もう一度その手を見る（時間切れの取りこぼしと、残りを止めている回数固定を確かめる）。
-        val relief = if (reliefCp.report.hard >= relief1.report.hard && reliefPolish?.took != true) relief1
+        val reliefLast = if (reliefCp.report.hard >= relief1.report.hard && reliefPolish?.took != true) relief1
             else DayCapHardRelief.apply(state, reliefPolish?.board ?: reliefCp.schedule, reliefPolish?.report ?: reliefCp.report,
                 EngineClock.nowMs() + DAYCAP_RELIEF_MS, pinBase = bestStage.sched)
+        // 救済しても元の表（上限 0 の日の勤務を残した版）より必須が多いときだけ、元の表へ戻る。残すのは必須違反を防ぐ分だけ。
+        val keptInput = HardRepairCore.dayCapKeptBaseline(state, normInput, reliefLast.report)
+            ?.takeIf { (b, _) -> baseProblem.holdsManualPins(b) && baseProblem.keepsExtWishBan(cappedInput, b) && baseProblem.keepsWishPins(cappedInput, b) }
+            ?.let { (b, rep) -> DayCapHardRelief.trim(state, b, rep) }
+        val relief = if (keptInput == null) reliefLast else DayCapHardRelief.Result(keptInput.first, keptInput.second, emptyList())
         val tRelief1 = EngineClock.nowMs()
         val finalSched = relief.schedule
         val finalReport = relief.report
@@ -1198,7 +1198,7 @@ object V6FinalPort {
         )
         val reliefLog = listOfNotNull(
             DayCapHardRelief.logLine(state, bestStage.sched, bestStage.report.hard, finalSched, finalReport.hard,
-                reliefCp.leastPlaced && relief.placed.isEmpty(), reliefCp.leastHard),
+                reliefCp.leastPlaced && relief.placed.isEmpty() && keptInput == null, reliefCp.leastHard && keptInput == null),
             relief.pinHold?.let { DayCapHardRelief.pinHoldLine(finalReport.hard, it) },
         ).map { MirrorLog(level = "W", tag = "上限0の日", message = it) } +
             listOfNotNull(reliefPolish?.let { MirrorLog(level = "I", tag = "上限0の日", message = "救済のあとの磨き直し: ${it.line}") })
@@ -1626,20 +1626,6 @@ object V6FinalPort {
             if (p.capZeroCells(cleared).isNotEmpty() || !p.holdsManualPins(cleared)) null
             else StageCandidate("${st.label}（上限0を外す）", cleared,
                 UnifiedViolationChecker.check(state, cleared))
-        }
-
-    /** 上限 0 のセルを含む段（入力以外）ごとに、日の上限 0 のセルだけ残した盤面（[HardRepairCore.dayCapKeptBaseline]）を、
-     *  全部外した盤面より必須が少ないときだけ候補に足す。外した盤面を土台に [DayCapHardRelief] が同じセルを置き直すと、土台が
-     *  探索の段に偏り後処理の良い盤面を取りこぼしていた（sept2026: 後処理 w21,773 でなく探索 w24,718 を採用）。入力は呼び出し側の
-     *  dayCapKept が扱う。手動固定・拡張希望の禁止（日の上限 0 は除く）・希望固定の検査は呼び出し側。 */
-    internal fun dayCapKeptStages(
-        state: MagiState, p: Problem, stages: List<StageCandidate>,
-    ): List<StageCandidate> =
-        stages.drop(1).filter { p.capZeroCells(it.sched).isNotEmpty() }.mapNotNull { st ->
-            val cleared = HardRepairCore.clearCappedCells(state, st.sched).first
-            HardRepairCore.dayCapKeptBaseline(state, st.sched, UnifiedViolationChecker.check(state, cleared))
-                ?.takeIf { (s, _) -> p.holdsManualPins(s) }
-                ?.let { (s, r) -> StageCandidate("${st.label}（上限0の日を保つ）", s, r) }
         }
 
     /** [excludeCapZeroStages] で外した段ごとの W ログ（違反セルは先頭 5 件）。 */
