@@ -523,7 +523,7 @@ private fun GroupShiftMatrix(
         // 固定列: 左上の角＋行ヘッダ（群名＝タップで行一括）
         Column(Modifier.width(nameW)) {
             Box(Modifier.width(nameW).height(cellH).padding(end = 4.dp), contentAlignment = Alignment.CenterStart) {
-                Text("グループ＼シフト", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                Text("グループ＼\nシフト", fontSize = 14.sp, lineHeight = 18.sp, color = cs.onSurfaceVariant)
             }
             groups.forEachIndexed { g, gr ->
                 val row = groupShift.getOrNull(g).orEmpty()
@@ -537,7 +537,7 @@ private fun GroupShiftMatrix(
                         .padding(horizontal = 6.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text("${toHankakuKigou(gr.kigou)} ${gr.name}", fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    Text("${toHankakuKigou(gr.kigou)} ${gr.name}", fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
                         color = cs.onSecondaryContainer, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -555,7 +555,7 @@ private fun GroupShiftMatrix(
                             .semantics { contentDescription = "シフト ${s.kigou}: タップで全グループを${if (anyOff) "担当できる" else "担当しない"}に一括" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(toHankakuKigou(s.kigou), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                        Text(toHankakuKigou(s.kigou), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace, color = cs.onSecondaryContainer)
                     }
                 }

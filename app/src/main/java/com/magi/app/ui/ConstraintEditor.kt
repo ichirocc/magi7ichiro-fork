@@ -1,17 +1,19 @@
 package com.magi.app.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.magi.app.v6.V6SanityPort
+import com.magi.app.v6.formatDay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,10 +34,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import java.time.LocalDate
 
 /**
  * ws3-5 constraint editor, rendered as a card in the single-scroll layout. Adding or
@@ -270,9 +278,9 @@ private fun ConstraintDialog(
             val isDup = dup(listOf(d1, sk, d2))
             Shell("期間の制約$mode", okLabel, onClose, { commit(listOf(d1, sk, d2)) { onEvent(MagiEvent.Constraint.AddCons1(d1, sk, d2)) } },
                 d1.isNotBlank() && sk.isNotBlank() && d2.isNotBlank() && err == null && !isDup, dirty = listOf(d1, sk, d2) != remember { listOf(d1, sk, d2) }) {
-                NumField("何日間", d1, isError = err != null) { d1 = it }
+                NumField("何日間", d1, 1..cv.dayCount, isError = err != null) { d1 = it }
                 Picker("シフト", shifts, sk) { sk = it }
-                NumField("必要数(以上)", d2, isError = err != null) { d2 = it }
+                NumField("必要数(以上)", d2, 1..cv.dayCount, isError = err != null) { d2 = it }
                 InputHint(err ?: DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
@@ -284,7 +292,7 @@ private fun ConstraintDialog(
             Shell("シフトの間隔$mode", okLabel, onClose, { commit(listOf(sk, d)) { onEvent(MagiEvent.Constraint.AddConsGap(sk, d)) } },
                 sk.isNotBlank() && d.isNotBlank() && err == null && !isDup, dirty = listOf(sk, d) != remember { listOf(sk, d) }) {
                 Picker("シフト", shifts, sk) { sk = it }
-                NumField("次まで何日以上空ける", d, isError = err != null) { d = it }
+                NumField("次まで何日以上空ける", d, 3..cv.dayCount, isError = err != null) { d = it }
                 InputHint(err ?: DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
@@ -308,9 +316,8 @@ private fun ConstraintDialog(
                             label = { Text(k) }, modifier = Modifier.heightIn(min = 48.dp))
                     }
                 }
-                OutlinedTextField(value = per, onValueChange = { per = it }, singleLine = true, isError = err != null,
-                    label = { Text("期間（毎週・第3週・14-20）", style = MaterialTheme.typography.labelSmall) }, modifier = Modifier.fillMaxWidth())
-                NumField("日数(以上)", n, isError = err != null) { n = it }
+                PeriodPicker(per, cv.startDate, cv.dayCount) { per = it }
+                NumField("日数(以上)", n, 1..cv.dayCount, isError = err != null) { n = it }
                 InputHint(err ?: DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
@@ -334,9 +341,8 @@ private fun ConstraintDialog(
                             label = { Text(k) }, modifier = Modifier.heightIn(min = 48.dp))
                     }
                 }
-                OutlinedTextField(value = per, onValueChange = { per = it }, singleLine = true, isError = err != null,
-                    label = { Text("期間（毎週・第3週・14-20）", style = MaterialTheme.typography.labelSmall) }, modifier = Modifier.fillMaxWidth())
-                NumField("全員がそろう日数(以上)", n, isError = err != null) { n = it }
+                PeriodPicker(per, cv.startDate, cv.dayCount) { per = it }
+                NumField("日数(以上)", n, 1..cv.dayCount, isError = err != null) { n = it }
                 InputHint(err ?: DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
@@ -348,7 +354,7 @@ private fun ConstraintDialog(
             Shell("個人の合計$mode", okLabel, onClose, { commit(listOf(sk, c)) { onEvent(MagiEvent.Constraint.AddCons2(sk, c)) } },
                 sk.isNotBlank() && c.isNotBlank() && err == null && !isDup, dirty = listOf(sk, c) != remember { listOf(sk, c) }) {
                 Picker("シフト", shifts, sk) { sk = it }
-                NumField("合計(以上)", c, isError = err != null) { c = it }
+                NumField("合計(以上)", c, 1..cv.dayCount, isError = err != null) { c = it }
                 InputHint(err ?: DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
@@ -366,10 +372,8 @@ private fun ConstraintDialog(
                 gk.isNotBlank() && sk.isNotBlank() && !bad && !blank && !isDup, dirty = listOf(gk, sk, l, u) != remember { listOf(gk, sk, l, u) }) {
                 Picker("グループ", groups, gk) { gk = it }
                 Picker("シフト", shifts, sk) { sk = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumField("下限(空=0)", l, Modifier.weight(1f), isError = bad) { l = it }
-                    NumField("上限(空=無制限)", u, Modifier.weight(1f), isError = bad) { u = it }
-                }
+                NumField("下限(空=0)", l, 0..MAX_PEOPLE, isError = bad, blankable = true) { l = it }
+                NumField("上限(空=無制限)", u, 0..MAX_PEOPLE, isError = bad, blankable = true) { u = it }
                 InputHint(if (bad) RANGE_ORDER_HINT else if (blank) RANGE_BOTH_BLANK_HINT else DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
@@ -400,10 +404,8 @@ private fun ConstraintDialog(
                 gk.isNotBlank() && sk.isNotBlank() && !bad && !blank && !isDup, dirty = listOf(gk, sk, l, u) != remember { listOf(gk, sk, l, u) }) {
                 Picker("スキルグループ", skills, gk) { gk = it }
                 Picker("シフト", shifts, sk) { sk = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumField("下限(空=0)", l, Modifier.weight(1f), isError = bad) { l = it }
-                    NumField("上限(空=無制限)", u, Modifier.weight(1f), isError = bad) { u = it }
-                }
+                NumField("下限(空=0)", l, 0..MAX_PEOPLE, isError = bad, blankable = true) { l = it }
+                NumField("上限(空=無制限)", u, 0..MAX_PEOPLE, isError = bad, blankable = true) { u = it }
                 InputHint(if (bad) RANGE_ORDER_HINT else if (blank) RANGE_BOTH_BLANK_HINT else DUPLICATE_ROW_HINT.takeIf { isDup })
             }
         }
@@ -501,19 +503,87 @@ private fun Shell(
     if (confirmDiscard) DiscardConfirmDialog(onDiscard = { confirmDiscard = false; onClose() }, onContinue = { confirmDiscard = false })
 }
 
+/** 1 日の人数の欄で ＋ を押せる上限（職員は 30 名まで）。 */
+private const val MAX_PEOPLE = 30
+
+/** 数の欄。−／＋ で 1 ずつ変え、大きな数は欄を押して打つ。 */
 @Composable
-private fun NumField(label: String, value: String, modifier: Modifier = Modifier.width(150.dp), isError: Boolean = false, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it.filter { c -> c.isDigit() }) },
-        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
-        singleLine = true,
-        // [3.403.0] 入力エラーは枠の色そのもので示す（OutlinedTextField の組み込み）。説明文で補わない。
-        isError = isError,
-        // [レイアウト整合] 既定は width(150)。Row 内2連で並べる箇所は weight(1f) を渡してダイアログ幅からの溢れ(欠け)を防ぐ。
-        modifier = modifier,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    )
+private fun NumField(label: String, value: String, range: IntRange, isError: Boolean = false, blankable: Boolean = false, onChange: (String) -> Unit) {
+    fun step(delta: Int) = onChange(steppedNumber(value, delta, range.first, range.last, blankable))
+    val n = value.trim().toIntOrNull()
+    val pad = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { onChange(it.filter { c -> c.isDigit() }) },
+            label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+            singleLine = true,
+            // [3.403.0] 入力エラーは枠の色そのもので示す（OutlinedTextField の組み込み）。説明文で補わない。
+            isError = isError,
+            modifier = Modifier.weight(1f),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        )
+        MagiOutlinedButton(onClick = { step(-1) }, enabled = n == null || n > range.first || blankable, contentPadding = pad,
+            modifier = Modifier.height(48.dp).semantics { contentDescription = "$label を減らす" }) {
+            Text("−", style = MaterialTheme.typography.titleLarge)
+        }
+        MagiOutlinedButton(onClick = { step(1) }, enabled = n == null || n < range.last, contentPadding = pad,
+            modifier = Modifier.height(48.dp).semantics { contentDescription = "$label を増やす" }) {
+            Text("＋", style = MaterialTheme.typography.titleLarge)
+        }
+    }
+}
+
+/** 期間の欄。週の札と、月曜始まりの日の表（行＝第N週）を押して選ぶ。選んだ値は上に文字で出す。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PeriodPicker(value: String, startDate: String, dayCount: Int, onChange: (String) -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val days = periodPickedDays(value, startDate, dayCount)
+    var showDays by remember { mutableStateOf(days.isNotEmpty()) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("期間", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            Text(value.ifBlank { "(なし)" }, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        }
+        if (value.isNotBlank()) MagiTextButton(onClick = { onChange("") }) { Text("空にする") }
+    }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        periodWeekChoices(startDate, dayCount).forEach { w ->
+            MagiFilterChip(selected = periodHasWeek(value, w), onClick = { onChange(periodToggleWeek(value, w)) },
+                label = { Text(w) }, modifier = Modifier.heightIn(min = 48.dp))
+        }
+    }
+    MagiTextButton(onClick = { showDays = !showDays }) { Text(if (showDays) "日の表を閉じる" else "日で選ぶ") }
+    if (!showDays) return
+    Text("始まりの日、終わりの日の順に押します", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+    val start = remember(startDate) { runCatching { LocalDate.parse(startDate) }.getOrNull() }
+    val lead = start?.let { it.dayOfWeek.value - 1 } ?: 0
+    Column {
+        if (start != null) Row {
+            "月火水木金土日".forEach { d ->
+                Text("$d", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, textAlign = TextAlign.Center)
+            }
+        }
+        for (first in -lead until dayCount step 7) Row {
+            for (j in first until first + 7) {
+                if (j !in 0 until dayCount) Box(Modifier.weight(1f)) else {
+                    val on = j in days
+                    Box(
+                        Modifier.weight(1f).height(48.dp).padding(1.dp)
+                            .clip(MaterialTheme.shapes.extraSmall)
+                            .background(if (on) cs.primary else cs.surfaceVariant)
+                            .clickable { onChange(periodToggleDay(value, j, startDate, dayCount)) }
+                            .semantics { contentDescription = formatDay(startDate, j); selected = on },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("${start?.plusDays(j.toLong())?.dayOfMonth ?: (j + 1)}", style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (on) FontWeight.Bold else null, color = if (on) cs.onPrimary else cs.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

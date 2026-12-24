@@ -85,6 +85,70 @@ internal fun consFreeDayInputError(period: String, min: String, startDate: Strin
     }
 }
 
+private const val EVERY_WEEK = "毎週"
+
+private fun periodParts(period: String): List<String> =
+    period.split(Regex("""[,、，\s]+""")).filter { it.isNotBlank() }
+        .map { java.text.Normalizer.normalize(it, java.text.Normalizer.Form.NFKC) }
+
+private fun isWeekPart(part: String): Boolean = part == EVERY_WEEK || Regex("""第\d+週""").matches(part)
+
+/** 期間の欄で押せる週（「毎週」と、勤務表にある「第N週」）。 */
+internal fun periodWeekChoices(startDate: String, dayCount: Int): List<String> =
+    listOf(EVERY_WEEK) + generateSequence(1) { it + 1 }.map { "第${it}週" }
+        .takeWhile { com.magi.app.v6.FreeDayRule.windows(it, startDate, dayCount) != null }
+
+internal fun periodHasWeek(period: String, week: String): Boolean = week in periodParts(period)
+
+/** 週を押したとき。「毎週」と「第N週」は、あとから押したほうだけを残す。日の指定は残す。 */
+internal fun periodToggleWeek(period: String, week: String): String {
+    val parts = periodParts(period)
+    val kept = when {
+        week in parts -> parts - week
+        week == EVERY_WEEK -> parts.filterNot(::isWeekPart) + week
+        else -> parts - EVERY_WEEK + week
+    }
+    return kept.joinToString(",")
+}
+
+private fun dayPartWindow(part: String, startDate: String, dayCount: Int): IntArray? =
+    if (isWeekPart(part)) null else com.magi.app.v6.FreeDayRule.windows(part, startDate, dayCount)?.singleOrNull()
+
+/** 日の指定（「14」「14-20」）に入っている日（0 始まり）。週の指定は含めない。 */
+internal fun periodPickedDays(period: String, startDate: String, dayCount: Int): Set<Int> =
+    periodParts(period).mapNotNull { dayPartWindow(it, startDate, dayCount) }.flatMap { it[0]..it[1] }.toSet()
+
+/** 日の書き方。同じ日付が 2 回ある長い期間の 2 回目は「月/日」。 */
+private fun periodDayText(day: Int, startDate: String, dayCount: Int): String {
+    val d = runCatching { java.time.LocalDate.parse(startDate).plusDays(day.toLong()) }.getOrNull() ?: return "${day + 1}"
+    val short = "${d.dayOfMonth}"
+    val first = com.magi.app.v6.FreeDayRule.windows(short, startDate, dayCount)?.first()?.get(0)
+    return if (first == day) short else "${d.monthValue}/$short"
+}
+
+/**
+ * 日（0 始まり）を押したとき。選んだ範囲の中の日＝その範囲を外す。直前に 1 日だけ選んでいて、あとの日を押す＝「始まり-終わり」にする。
+ * ほかは 1 日を足す。「毎週」は最初から入っている値なので、日を選んだら外す（両方要るときは「毎週」をもう一度押す）。
+ */
+internal fun periodToggleDay(period: String, day: Int, startDate: String, dayCount: Int): String {
+    val parts = periodParts(period)
+    val kept = parts.filterNot { p -> dayPartWindow(p, startDate, dayCount)?.let { day in it[0]..it[1] } == true }
+    if (kept.size < parts.size) return kept.joinToString(",")
+    val text = periodDayText(day, startDate, dayCount)
+    val last = parts.lastOrNull()?.let { dayPartWindow(it, startDate, dayCount) }
+    if (last != null && last[0] == last[1] && last[0] < day) {
+        return (parts.dropLast(1) + "${periodDayText(last[0], startDate, dayCount)}-$text").joinToString(",")
+    }
+    return (parts - EVERY_WEEK + text).joinToString(",")
+}
+
+/** 数の欄の −／＋。空欄からは [min]、範囲の外の値は [min]〜[max] へ寄せる。空欄に意味がある欄（[blankable]）は [min] からの − で空欄に戻る。 */
+internal fun steppedNumber(value: String, delta: Int, min: Int, max: Int, blankable: Boolean): String {
+    val n = value.trim().toIntOrNull() ?: return min.toString()
+    if (blankable && delta < 0 && n <= min) return ""
+    return (n + delta).coerceIn(min, maxOf(min, max)).toString()
+}
+
 internal fun cons2InputError(count: String, dayCount: Int = 0): String? =
     count.trim().toIntOrNull()?.let {
         when {
