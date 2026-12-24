@@ -680,7 +680,7 @@ private fun SlotButton(
     val cs = MaterialTheme.colorScheme
     val symbol = ui.shiftSymbols.getOrNull(k) ?: k.toString()
     val live = canDo && enabled
-    val bg = if (live) hexToColor(ui.shiftColorHex.getOrNull(k) ?: "") else cs.surfaceVariant
+    val bg = if (live) shiftTile(hexToColor(ui.shiftColorHex.getOrNull(k) ?: "")) else cs.surfaceVariant
     val fg = if (live) ensureReadable(bg, hexToColor(ui.shiftTextHex.getOrNull(k) ?: "")) else cs.onSurfaceVariant
     val shape = MaterialTheme.shapes.small
     Box(

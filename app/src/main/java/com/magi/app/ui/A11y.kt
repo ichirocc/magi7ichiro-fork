@@ -26,11 +26,6 @@ internal fun contrastRatio(lumA: Float, lumB: Float): Float = (maxOf(lumA, lumB)
 
 internal fun contrastRatio(hexA: String, hexB: String): Float = contrastRatio(wcagLuminance(hexA), wcagLuminance(hexB))
 
-/** セル地と、勤務表を描く地（background、紙色）のコントラストがこれ未満なら、違反の無いセルにも 1dp の輪郭を引く（地に溶けるセルを切り分ける）。 */
-internal const val OUTLINE_CONTRAST_MIN = 1.5f
-
-internal fun lowContrastOutline(lumCell: Float, lumGround: Float): Boolean = contrastRatio(lumCell, lumGround) < OUTLINE_CONTRAST_MIN
-
 /** `MagiAccent.orange`（要調整の札・バッジ）と要調整の既定の違反色。白地 3.99:1・#E5E5E5 で 3.16:1（UI 部品の 3:1 を満たす）。
  *  旧 #E08A1E（2.68:1）/#F59E0B（2.15:1）は白地の文字・枠として足りなかった。表示のみ＝保存済みのユーザー指定色は不変。 */
 internal const val ACCENT_ORANGE_HEX = "#B86E00"

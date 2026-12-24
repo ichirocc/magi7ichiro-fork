@@ -96,11 +96,11 @@ class ScheduleLayoutMetricsTest {
         assertEquals("10/25" to "〜31", weekRangeCaption("2026-10-01", end.first, end.last))      // 旧: 最終週「10/26」「〜31」
     }
 
-    /** [3.648.0] グリッドの上は道具カード 1 枚（3.481.0〜3.647.0 の 2 枚構成は 7 行）。3.727.161 で上に画面名と状態の行が付いた＝タブ先頭では 6 行（開いた直後は表の上端へ寄せる）。 */
-    @Test fun `one tools card above the grid`() {
-        assertEquals(314, m.bodyAboveAtTop(after = true))   // 172（3.727.83 で表のカードの余白 16 が無くなった）＋画面名 34・状態の行 48・間 20×3
+    /** グリッドの上は画面名・状態の行・道具の 1 行だけ＝タブ先頭でも 915dp の画面で 8 行見える（旧: 道具カードで 6 行）。 */
+    @Test fun `one tools row above the grid`() {
+        assertEquals(226, m.bodyAboveAtTop(after = true))   // 画面名・状態の行・道具の 1 行（旧: 道具カード 136dp で 314）
         assertEquals(340, m.bodyAboveAtTop(after = false))
-        assertEquals(6, rows(915, true, 0, true))
+        assertEquals(8, rows(915, true, 0, true))
         assertEquals(7, (915 - m.TOP_BAR_DP - m.bottomStackDp(true, false) - m.DAY_HEADER_DP - 264) / m.ROW_DP)
     }
 
