@@ -6,6 +6,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.magi.app.ai.OnDeviceAi
+import com.magi.app.ai.PhotoText
 import com.magi.app.model.MagiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -83,12 +84,13 @@ suspend fun MagiViewModel.aiReadRules(text: String): AiRead<AiInput.RuleDraft> {
     return aiReadText({ AiInput.rulePrompt(st, text) }) { AiInput.parseRules(st, it, AiInput.Heard(st, text)) }
 }
 
-/** 画像を開く（大きさは [aiImageTargetSize]）。開けなければ理由（例外）を返す。 */
-private suspend fun loadBitmap(context: Context, uri: Uri): Pair<Bitmap?, Throwable?> = withContext(Dispatchers.IO) {
+/** 画像を開く（大きさは [aiImageTargetSize]、[longMax] を渡せば長辺だけをそれ以下に）。開けなければ理由（例外）を返す。 */
+private suspend fun loadBitmap(context: Context, uri: Uri, longMax: Int? = null): Pair<Bitmap?, Throwable?> = withContext(Dispatchers.IO) {
     try {
         ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            val (w, h) = aiImageTargetSize(info.size.width, info.size.height)
+            val (w, h) = if (longMax != null) aiImageTargetSize(info.size.width, info.size.height, shortEdge = Int.MAX_VALUE, longMax = longMax)
+                else aiImageTargetSize(info.size.width, info.size.height)
             if (w != info.size.width || h != info.size.height) decoder.setTargetSize(w, h)
         } to null
     } catch (e: CancellationException) { throw e } catch (e: Throwable) { null to e }
@@ -105,7 +107,7 @@ fun MagiViewModel.startAiImage(uri: Uri) {
             aiImage.value = AiImage.Session(null, error = AI_IMAGE_LOAD_FAILED)
             return@launch
         }
-        val (read, error) = aiReadImage(bitmap) { done, total -> aiImage.update { it?.copy(progress = AiImage.progressText(done, total)) } }
+        val (read, error) = aiReadImage(bitmap, uri) { done, total -> aiImage.update { it?.copy(progress = AiImage.progressText(done, total)) } }
         aiImage.value = AiImage.Session(null, read, error ?: AI_IMAGE_NOTHING.takeIf { read != null && read.rows.isEmpty() && read.bad.isEmpty() })
     }
 }
@@ -122,7 +124,35 @@ fun MagiViewModel.closeAiImage() {
  * 生成が失敗したら、そこまでに読めた行と理由を返す。答えなし・方針検査は 1 人だけならその職員を飛ばして続け、[AI_IMAGE_SILENT_STOP] 人続いたら止める。
  * 同じ名前の職員は読まない。読ませる日数は [AiImage.askDays]。期間が月の 1 日から始まらないデータでは読まない（[AiImage.periodProblem]）。
  */
-private suspend fun MagiViewModel.aiReadImage(image: Bitmap, onProgress: (Int, Int) -> Unit): Pair<AiImage.Read?, String?> {
+/**
+ * 写真の罫線から升目を出し、氏名を文字の読み取り（[PhotoText]）で探した職員ごとの各日の色（[PhotoGrid]）。罫線・氏名・日の列が
+ * 見つからない職員は入らない（その職員の色は AI の答えのまま）。写真は [PhotoGrid.FLAT_MAX] で開き直す。
+ */
+private suspend fun MagiViewModel.photoColours(uri: Uri, st: MagiState, days: Int, skip: Set<Int>): Map<Int, BooleanArray> = try {
+    photoColoursOrThrow(uri, st, days, skip)
+} catch (e: CancellationException) { throw e } catch (e: Throwable) {
+    logOp("W", "写真の色の判定を飛ばした（${e.javaClass.simpleName}）")
+    emptyMap()
+}
+
+private suspend fun MagiViewModel.photoColoursOrThrow(uri: Uri, st: MagiState, days: Int, skip: Set<Int>): Map<Int, BooleanArray> {
+    val (photo, _) = loadBitmap(getApplication(), uri, longMax = PhotoGrid.FLAT_MAX)
+    photo ?: return emptyMap()
+    val grid = withContext(Dispatchers.Default) {
+        aiGuard {
+            val px = IntArray(photo.width * photo.height).also { photo.getPixels(it, 0, photo.width, 0, 0, photo.width, photo.height) }
+            PhotoGrid.find(PhotoGrid.Picture(px, photo.width, photo.height))
+        }
+    }
+    photo.recycle()
+    grid ?: return emptyMap()
+    val flat = Bitmap.createBitmap(grid.flat.px, grid.flat.w, grid.flat.h, Bitmap.Config.ARGB_8888)
+    val texts = PhotoText.lines(flat)
+    flat.recycle()
+    return withContext(Dispatchers.Default) { aiGuard { PhotoGrid.wishes(grid, texts, st.staff.map { it.name }, days, skip) } }.orEmpty()
+}
+
+private suspend fun MagiViewModel.aiReadImage(image: Bitmap, uri: Uri, onProgress: (Int, Int) -> Unit): Pair<AiImage.Read?, String?> {
     val st = state ?: return null to AI_FAILED
     AiImage.periodProblem(st)?.let { return null to it }
     onProgress(AiImage.PREPARING, st.staff.size)
@@ -134,6 +164,7 @@ private suspend fun MagiViewModel.aiReadImage(image: Bitmap, onProgress: (Int, I
     val month = if (monthAnswer is OnDeviceAi.Result.Ok) AiImage.readMonth(st, monthAnswer.text) else { aiFailure(monthAnswer, image = true); AiImage.MonthRead(null, null) }
     val days = AiImage.askDays(st, month.month)
     val sameNamed = AiImage.sameNamed(st)
+    val colours = photoColours(uri, st, days, sameNamed)
     var silent = 0
     for (i in st.staff.indices) {
         onProgress(i, st.staff.size)
@@ -148,13 +179,14 @@ private suspend fun MagiViewModel.aiReadImage(image: Bitmap, onProgress: (Int, I
         }
         silent = 0
         when (val row = AiImage.parseRow(st, i, r.text, days)) {
-            is AiImage.RowRead.Ok -> rows += row.row
+            is AiImage.RowRead.Ok -> rows += colours[i]?.let { AiImage.withPhotoColours(st, row.row, it) } ?: row.row
             AiImage.RowRead.Absent -> absent += i
             is AiImage.RowRead.Bad -> { bad += i to row.reason; logOp("W", "AI 画像: ${st.staff[i].name} は取り込まない（${row.reason}）: ${r.text.trim().take(120)}") }
         }
     }
-    logOp("I", "AI 画像の読み取り: ${rows.size}/${st.staff.size}名・行なし ${absent.size}名・取り込まない ${bad.size}名・年月 ${month.month ?: "不明"}（表記 ${month.written ?: "なし"}）・読む日数 $days")
-    return (if (rows.isEmpty() && bad.isEmpty() && error != null) null else AiImage.Read(rows, bad, absent, month.month, month.written)) to error
+    val colourRows = rows.count { it.staff in colours }
+    logOp("I", "AI 画像の読み取り: ${rows.size}/${st.staff.size}名・行なし ${absent.size}名・取り込まない ${bad.size}名・年月 ${month.month ?: "不明"}（表記 ${month.written ?: "なし"}）・読む日数 $days・色を写真から ${colours.size}名")
+    return (if (rows.isEmpty() && bad.isEmpty() && error != null) null else AiImage.Read(rows, bad, absent, month.month, month.written, colourRows)) to error
 }
 
 /** 画像から読んだ行を入れる: 勤務表は CSV（重ね合わせ）と同じ経路＝同じ確認を通る。希望（[withWishes]）はその確認で［取り込む］を押したときに勤務表と同じ段で入る（先に入れると、確認でやめても希望だけが残る）。 */
