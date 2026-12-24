@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -61,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -309,9 +311,8 @@ private fun BucketChip(key: String, label: String, n: Int, on: Boolean, onToggle
 }
 
 /**
- * [3.648.0 配置見直し] グリッドの上の道具を 1 枚に: 必須チップ（任意）と「要確認 Nか所」、種別フィルタのチップ段（違反があるときだけ）、
- * 凡例の短い一覧（シフトの色）＋［凡例 ▸］のシート＋検索。旧: 必須チップ＋フィルタのカード（見出し＋チップ＋48dp のボタン）＋「検索・凡例」の
- * カードの 3 段＝約 340dp → 約 140dp。タブを開いた直後に職員と日付がより多く見える（まず凡例を別表示にし、集計は必要時に開く）。
+ * グリッドの上の道具（カードの箱を持たない 1 行）: 必須チップ（任意）・「要確認 Nか所」（押すと種別の絞り込み）・検索・凡例。
+ * 枠と印の意味は［凡例］のパネルにまとめる（表の上に見本を並べない）。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -320,70 +321,54 @@ internal fun ScheduleToolsCard(
     focusMode: Boolean, onFocusMode: (Boolean) -> Unit,
     query: String, onQuery: (String) -> Unit, hardChip: (@Composable () -> Unit)? = null,
 ) {
-    val cs = MaterialTheme.colorScheme
     var legendOpen by rememberSaveable { mutableStateOf(false) }
     var searchOpen by rememberSaveable { mutableStateOf(query.isNotBlank()) }
-    val vioColor = ui.violationColorHex.takeIf { it.isNotBlank() }?.let { hexToColor(it) } ?: cs.error
-    val vioSoftColor = ui.violationSoftColorHex.takeIf { it.isNotBlank() }?.let { hexToColor(it) } ?: MagiAccent.orange
     val anyViol = bucketCounts.values.any { it > 0 }
     // 種別のチップは既定で畳む（表を上げる）。絞り込み中・集中中は開いたまま＝いまの状態が見える。
     var filterOpen by rememberSaveable { mutableStateOf(false) }
     val filterShown = filterOpen || enabled != allVioBucketKeys || focusMode
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (hardChip != null || anyViol) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    hardChip?.invoke()
-                    if (anyViol) {
-                        // 「要確認 N」は違反ロケーション数（セル/日/回数の実箇所）。上部バッジ「必須違反 N」と単位が違うので「か所」と明示。
-                        Text("要確認 ${locCount}か所", style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-                        if (enabled != allVioBucketKeys) {
-                            MagiTextButton(onClick = { vioBuckets.forEach { if (it.key !in enabled) onToggle(it.key) } }) {
-                                Text("すべて表示", style = MaterialTheme.typography.labelLarge)
-                            }
-                        } else if (!focusMode) {
-                            MagiTextButton(onClick = { filterOpen = !filterOpen }, modifier = Modifier.heightIn(min = 48.dp)) {
-                                DisclosureText(VIO_FILTER_LABEL, filterOpen, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                            }
-                        }
-                    } else {
-                        Spacer(Modifier.weight(1f))
+    val pad = PaddingValues(horizontal = 12.dp)
+    val tap = Modifier.heightIn(min = 48.dp)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            hardChip?.invoke()
+            if (anyViol) {
+                // 「要確認 N」は違反ロケーション数（セル/日/回数の実箇所）。上部バッジ「必須違反 N」と単位が違うので「か所」と明示。
+                MagiTextButton(onClick = { filterOpen = !filterOpen }, contentPadding = pad,
+                    modifier = tap.semantics { contentDescription = "$VIO_FILTER_LABEL（要確認 ${locCount}か所）" }) {
+                    DisclosureText("要確認 ${locCount}か所", filterShown, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+            MagiTextButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) onQuery("") }, contentPadding = pad, modifier = tap) {
+                Text(if (query.isNotBlank()) "検索中: $query" else "検索", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            MagiTextButton(onClick = { legendOpen = true }, contentPadding = pad,
+                modifier = tap.semantics { contentDescription = "凡例を開く（枠・バッジ・印の見方とシフトの色）" }) {
+                Text("凡例", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            }
+        }
+        if (anyViol && filterShown) {
+            var moreOpen by rememberSaveable { mutableStateOf(false) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                visibleVioBuckets(moreOpen, enabled).forEach { b -> BucketChip(b.key, b.label, bucketCounts[b.key] ?: 0, b.key in enabled, onToggle) }
+                MoreBucketsChip(moreOpen) { moreOpen = !moreOpen }
+                // [集中モード] 違反・未反映希望のセルだけを浮かせ、他を淡色に沈める（表示のみ）。
+                MagiFilterChip(selected = focusMode, onClick = { onFocusMode(!focusMode) },
+                    label = { Text("集中", style = MaterialTheme.typography.titleSmall) })
+                if (enabled != allVioBucketKeys) {
+                    MagiTextButton(onClick = { vioBuckets.forEach { if (it.key !in enabled) onToggle(it.key) } }, modifier = tap) {
+                        Text("すべて表示", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
-            if (anyViol && filterShown) {
-                var moreOpen by rememberSaveable { mutableStateOf(false) }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    visibleVioBuckets(moreOpen, enabled).forEach { b -> BucketChip(b.key, b.label, bucketCounts[b.key] ?: 0, b.key in enabled, onToggle) }
-                    MoreBucketsChip(moreOpen) { moreOpen = !moreOpen }
-                    // [集中モード] 違反・未反映希望のセルだけを浮かせ、他を淡色に沈める（表示のみ）。
-                    MagiFilterChip(selected = focusMode, onClick = { onFocusMode(!focusMode) },
-                        label = { Text("集中", style = MaterialTheme.typography.titleSmall) })
-                }
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MagiTextButton(onClick = { legendOpen = true }, contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "凡例を開く（枠・バッジ・印の見方とシフトの色）" }) {
-                    DisclosureText("凡例", open = null, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-                }
-                // [3.650.0] 短い一覧は枠と印（形だけでは意味が分からないもの）。シフトの色はセルに記号が出るので［凡例 ▸］のシートへ。
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CompactMarkLegend(vioColor, vioSoftColor)
-                }
-                MagiTextButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) onQuery("") }, contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(if (query.isNotBlank()) "検索中: $query" else "検索", style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (searchOpen) {
-                OutlinedTextField(
-                    value = query, onValueChange = onQuery,
-                    label = { Text("職員名で検索（該当行を強調）") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = { if (query.isNotEmpty()) MagiTextButton(onClick = { onQuery("") }) { Text("消す") } },
-                )
-            }
+        }
+        if (searchOpen) {
+            OutlinedTextField(
+                value = query, onValueChange = onQuery,
+                label = { Text("職員名で検索（該当行を強調）") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                trailingIcon = { if (query.isNotEmpty()) MagiTextButton(onClick = { onQuery("") }) { Text("消す") } },
+            )
         }
     }
     if (legendOpen) LegendSheet(ui, onDismiss = { legendOpen = false })
@@ -440,14 +425,14 @@ internal fun ScheduleGrid(
     val weeks = remember(ui.startDate, allDays) { mondayWeeks(ui.startDate, allDays) }
     val hScroll = nav.hScroll
     // [E7] グリッドのセル違反は共有フィルタ(vioEnabled)で表示/非表示（[Set化] visibleCellVio で判定）。
-    // [3.727.83] 表はカードの外へ（カレンダーの週表示・Numbers の表）。タブ本体は左右 16dp の余白を持つので、右だけ 16dp 外へ
-    //   広げて画面の右端まで使う（左の 16dp は残す）。旧: カードと画面の余白で左右 64dp を失っていた。
-    val gutterEnd = ScheduleLayoutMetrics.GRID_GUTTER_START_DP.dp
+    // 表は画面の左端から右端までの白い面。タブ本体の左右 16dp の余白の外へ広げ、左の 16dp は名前の列の内側の余白にする
+    //   （7 日が収まる幅の計算は、左の 16dp を除いた幅のまま）。
+    val gutter = ScheduleLayoutMetrics.GRID_GUTTER_START_DP.dp
     Box(Modifier.fillMaxWidth().layout { measurable, constraints ->
-        val extra = gutterEnd.roundToPx()
-        val w = constraints.maxWidth + extra
+        val extra = gutter.roundToPx()
+        val w = constraints.maxWidth + 2 * extra
         val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
-        layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
+        layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
     }) {
         BoxWithConstraints {
         // [7日間表示] セル幅を「利用可能幅から1週間(7日)が名前列と同時に収まる」よう動的計算（旧: 48dp固定＝
@@ -460,8 +445,8 @@ internal fun ScheduleGrid(
         val fontScale = LocalDensity.current.fontScale
         val cellMin = ScheduleLayoutMetrics.cellMinDp(fontScale).dp
         // [3.727.83] 使える幅＝端末−左 16dp（右は端まで）。旧: カードの幅（端末−32dp）からさらに内側の余白 32dp を引いていた。
-        val gridNameW = ScheduleLayoutMetrics.gridNameDp(this.maxWidth.value, cellMin.value).dp
-        val gridCellW = ScheduleLayoutMetrics.gridCellDp(this.maxWidth.value, cellMin.value, ScheduleLayoutMetrics.cellMaxDp(fontScale).toFloat()).dp
+        val gridNameW = ScheduleLayoutMetrics.gridNameDp((this.maxWidth - gutter).value, cellMin.value).dp
+        val gridCellW = ScheduleLayoutMetrics.gridCellDp((this.maxWidth - gutter).value, cellMin.value, ScheduleLayoutMetrics.cellMaxDp(fontScale).toFloat()).dp
         val cellWpx = with(LocalDensity.current) { gridCellW.roundToPx() }
         // [3.481.0] 現在週の導出は ScheduleCommandBar（Scaffold 下部、旧 ScheduleNavBar）へ、日の範囲は名前列の左上（WeekCornerLabel）へ移動。ここはバーが必要とする
         //   セル幅(px)と週分割を共有状態へ書くだけ（SideEffect＝この合成が確定してから書く＝描画中の書換なし）。
@@ -482,7 +467,7 @@ internal fun ScheduleGrid(
         Column {
             // [一括編集] まとめて変更は多数セルを上書きする上級操作のため、プロ表示時のみ。範囲×対象×シフトをダイアログで一括指定。
             if (proMode) {
-                MagiOutlinedButton(onClick = { showBulk = true }, enabled = !ui.running) {
+                MagiOutlinedButton(onClick = { showBulk = true }, enabled = !ui.running, modifier = Modifier.padding(start = gutter)) {
                     Text("まとめて割当")
                 }
             }
@@ -504,7 +489,7 @@ internal fun ScheduleGrid(
                 if (navFlash != null) { kotlinx.coroutines.delay(2_500); nav.navFlash = null }
             }
             Spacer(Modifier.height(12.dp))
-            MagiFlatGrid(ui, vs, onCellClick, vioEnabled, hScroll, nameQuery, cellW = gridCellW, nameW = gridNameW, focusCell = focusCell ?: navFlash, focusRange = focusRange, focusMode = focusMode, canDo = canDo, plainCellBorder = plainCellBorder, stickyTopPx = stickyTopPx, vScroll = vScroll, revealCell = focusCell, cv = cv, onEvent = onEvent, fixNav = fixNav, editCell = editCell, sheetPx = sheetPx, barKey = barKey, corner = { WeekCornerLabel(ui, nav) })   // [円柱やめる] フィッシュアイ→平面グリッドに置換（旧円柱コードは削除済み）
+            MagiFlatGrid(ui, vs, onCellClick, vioEnabled, hScroll, nameQuery, cellW = gridCellW, nameW = gridNameW + gutter, focusCell = focusCell ?: navFlash, focusRange = focusRange, focusMode = focusMode, canDo = canDo, plainCellBorder = plainCellBorder, stickyTopPx = stickyTopPx, vScroll = vScroll, revealCell = focusCell, cv = cv, onEvent = onEvent, fixNav = fixNav, editCell = editCell, sheetPx = sheetPx, barKey = barKey, corner = { WeekCornerLabel(ui, nav) })   // [円柱やめる] フィッシュアイ→平面グリッドに置換（旧円柱コードは削除済み）
             if (showBulk) AssignBulkSheet(ui, onBulkSet, onDismiss = { showBulk = false }, canDo = canDo)
         }
         }
@@ -630,7 +615,7 @@ internal fun startDowMonFirst(startDate: String): Int = try {
     (LocalDate.parse(startDate).dayOfWeek.value - 1).coerceIn(0, 6)
 } catch (_: Exception) { 0 }
 
-/** 凡例の見本（実線・破線・右上の角・希望の桃バッジ・緑リング）。全文の凡例と道具カードの短い一覧が同じ形を使う。 */
+/** 凡例の見本（実線・破線・右上の角・希望の桃バッジ・緑の線）。全文の凡例が同じ形を使う。 */
 @Composable
 private fun SolidFrameSwatch(color: Color) =
     Box(Modifier.size(width = 22.dp, height = 16.dp).border(3.dp, color, RoundedCornerShape(4.dp)))
@@ -652,7 +637,14 @@ private fun CornerSwatch(color: Color) {
 private fun WishPendingSwatch() = Box(Modifier.size(width = 22.dp, height = 16.dp).background(MagiAccent.pink, RoundedCornerShape(4.dp)))
 
 @Composable
-private fun WishMetSwatch() = Box(Modifier.size(width = 22.dp, height = 16.dp).border(2.dp, MaterialTheme.colorScheme.tertiary, RoundedCornerShape(50)))
+private fun WishMetSwatch() = Box(Modifier.size(width = 22.dp, height = 16.dp).border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(4.dp)), contentAlignment = Alignment.BottomCenter) {
+    WishMetLine(Modifier.padding(bottom = 4.dp))
+}
+
+/** 希望が反映済みの印＝マスの下の短い緑の線。 */
+@Composable
+private fun WishMetLine(modifier: Modifier = Modifier) =
+    Box(modifier.size(width = 14.dp, height = 3.dp).background(MaterialTheme.colorScheme.tertiary, RoundedCornerShape(2.dp)))
 
 /** [3.651.0/外部レビュー] 拡張希望の×（セル上端の中央と凡例の見本）。文字の「×」は行の高さと下地の分だけ下へ伸びて記号の上端に接したので、
  *  [MagiMarks.extCross] の枠の中に線で描く（ハローの丸い端も枠の内側に収める）。 */
@@ -672,24 +664,6 @@ private fun ExtCrossMark(color: Color, modifier: Modifier = Modifier) {
 @Composable
 private fun ExtCrossSwatch() = Box(Modifier.size(width = 22.dp, height = 16.dp), contentAlignment = Alignment.Center) {
     ExtCrossMark(MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-/** [3.650.0] 枠と印の短い凡例（道具カードに常駐。語は全文の凡例と同じ「必須／要調整」）。詳しい意味とシフトの色は［凡例 ▸］のシート。 */
-@Composable
-internal fun CompactMarkLegend(vioColor: Color, vioSoftColor: Color) {
-    val cs = MaterialTheme.colorScheme
-    @Composable
-    fun item(label: String, swatch: @Composable () -> Unit) =
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            swatch()
-            Text(label, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
-        }
-    item("必須") { SolidFrameSwatch(vioColor) }
-    item("要調整") { DashedFrameSwatch(vioSoftColor) }
-    item("軽い要調整") { CornerSwatch(vioSoftColor) }
-    item("希望が未反映") { WishPendingSwatch() }
-    item("希望が反映済み") { WishMetSwatch() }
-    item("拡張希望") { ExtCrossSwatch() }
 }
 
 /** 違反セルの凡例（実線=必須 / 破線=要調整）。非色手がかりの意味を必ず示す。 */
@@ -727,7 +701,7 @@ internal fun ViolationLegend(vioColor: Color, vioSoftColor: Color = MagiAccent.o
             style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         Text("個人の上限0のシフトが入った日は破線の枠（要調整）／人員・グループの上限0や適切回数0のシフトが入った日は右上の角", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         Text(legendShapeFamilies(), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
-        // [凡例の抜け] 希望シフトの桃バッジ/緑リングは勤務表グリッドの常時キャプションにしかなく、この
+        // [凡例の抜け] 希望シフトの桃バッジ/緑の線は勤務表グリッドの常時キャプションにしかなく、この
         //   折りたたみ凡例には無かった＝重複解消でキャプションを短縮する前提として、ここへ移す。
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WishPendingSwatch()
@@ -735,7 +709,7 @@ internal fun ViolationLegend(vioColor: Color, vioSoftColor: Color = MagiAccent.o
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             WishMetSwatch()
-            Text("緑リング＝希望が反映済み", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
+            Text("下の緑の線＝希望が反映済み", style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
         }
         // [3.651.0/凡例の抜け] 拡張希望の×はセルにだけあり、どの凡例にも無かった。
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -770,7 +744,7 @@ internal fun ShiftColorLegend(symbols: List<String>, colorHex: List<String>, tex
  *  内在サイズが異なりチップの高さ・形がバラついていた→ 固定サイズ（高さ32dp・最小幅48dp）＋中央寄せで均一に。 */
 @Composable
 internal fun ShiftColorChip(symbol: String, colorHex: String?, textHex: String?) {
-    val bg = hexToColor(colorHex ?: "")
+    val bg = shiftTile(hexToColor(colorHex ?: ""))
     val fg = hexToColor(textHex ?: "")
     Box(
         Modifier.heightIn(min = 32.dp).widthIn(min = 48.dp).background(bg, RoundedCornerShape(6.dp)).padding(horizontal = 10.dp),
@@ -1160,7 +1134,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                         }
                         Row(Modifier.horizontalScroll(hs)) {
                             for (kk in 0 until k) {
-                                val bg = tallyHex(ui.shiftColorHex.getOrNull(kk)) ?: cs.surfaceVariant
+                                val bg = tallyHex(ui.shiftColorHex.getOrNull(kk))?.let { shiftTile(it) } ?: cs.surfaceVariant
                                 val fg = ensureReadable(bg, tallyHex(ui.shiftTextHex.getOrNull(kk)) ?: cs.onSurfaceVariant)
                                 TallyBox(cw, rh, bg, false) {
                                     Text(ui.shiftSymbols[kk], style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = fg, maxLines = 1)
@@ -1242,7 +1216,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                             // [レイアウト/実機指摘] 全日0のシフト行（未使用シフト）はラベルも淡色に沈め、
                             //   使っている行の模様を浮かび上がらせる（行は消さない＝存在は読める）。
                             val rowZero = (0 until t).all { perDay[it][kk] == 0 }
-                            val bg0 = tallyHex(ui.shiftColorHex.getOrNull(kk)) ?: cs.surfaceVariant
+                            val bg0 = tallyHex(ui.shiftColorHex.getOrNull(kk))?.let { shiftTile(it) } ?: cs.surfaceVariant
                             val bg = if (rowZero) bg0.copy(alpha = 0.35f) else bg0
                             val fg = if (rowZero) cs.onSurface else ensureReadable(bg0, tallyHex(ui.shiftTextHex.getOrNull(kk)) ?: cs.onSurfaceVariant)
                             TallyBox(labW, rh, bg, true) {
@@ -1498,12 +1472,12 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
     val cs = MaterialTheme.colorScheme
     val days = ui.days.coerceAtLeast(1)
     val staffCount = ui.schedule.size
-    if (staffCount == 0) { Text("勤務表データがありません。", color = cs.onSurfaceVariant); return }
+    if (staffCount == 0) { Text("勤務表データがありません。", color = cs.onSurfaceVariant, modifier = Modifier.padding(start = GRID_NAME_INSET)); return }
     // [週ページング] 全日を横スクロールで保持しつつ（併用）、外部 hScroll を受けて 前週/次週 でジャンプできる。
     val vioColor = ui.violationColorHex.takeIf { it.isNotBlank() }?.let { hexToColor(it) } ?: cs.error
     // [色変更] 要調整(ソフト)色はトークン __vioSoft__（設定→違反種別の色）から解決。空=既定の橙。
     val vioSoftColor = ui.violationSoftColorHex.takeIf { it.isNotBlank() }?.let { hexToColor(it) } ?: MagiAccent.orange
-    val shiftColorsC = remember(ui.shiftColorHex) { ui.shiftColorHex.map { hexToColor(it) } }
+    val shiftColorsC = remember(ui.shiftColorHex, cs.surface) { ui.shiftColorHex.map { shiftTile(hexToColor(it), cs.surface) } }
     val shiftTextC = remember(ui.shiftTextHex) { ui.shiftTextHex.map { hexToColor(it) } }
     val sdow = startDowMonFirst(ui.startDate)
     val weekdayJa = listOf("月", "火", "水", "木", "金", "土", "日")
@@ -1550,8 +1524,9 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
     //   旧: cellW×0.40・上限 15dp を dp→sp 変換＝拡大しても一切大きくならなかった（3.719.0）。今は 15dp×文字拡大を
     //   目標にし、収まる上限で止める（36dp のセルで 1.3× → 16dp、クリップしない）。可読の代替は contentDescription と編集シート。
     val fontScale = LocalDensity.current.fontScale
-    val symFontSize = with(LocalDensity.current) { minOf((cellW - 4.dp) / 2, 15.dp * fontScale).toSp() }
+    val symFontSize = with(LocalDensity.current) { minOf((cellW - 4.dp) / 2, 16.dp * fontScale).toSp() }
     val headFontSize = with(LocalDensity.current) { minOf((cellW - 4.dp) / 2.5f, 12.dp * fontScale).toSp() }   // 曜日/▼N も同方針で列幅フィット
+    val dayFontSize = with(LocalDensity.current) { minOf((cellW - 4.dp) / 1.6f, 20.dp * fontScale).toSp() }
     // 日ごとの派生値（下線の段階・▼N・▲N）は MagiViewState が唯一の算出元。ここで別に数えると
     //   同じ「その日は過剰か」の別版ができ、片方だけ壊れても誰も気づけない（3.557.0・3.559.0）。
     val dayState = vs.days
@@ -1606,24 +1581,28 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
         val delta = (top + cellHpx) - want
         if (kotlin.math.abs(delta) > 1f) sc.animateScrollBy(delta)
     }
-    // [3.727.83] 表はカードの外＝固定の見出しの地は画面の地。境目の細い線（名前の列の右・日ヘッダの下）は Numbers の固定行・固定列。
-    val headerBg = cs.background
+    // 表は白い面の上。境目の線は日ヘッダの下と名前の列の右、行の間は淡い線、グループの変わり目だけ濃い線。
+    val headerBg = cs.surface
     val edgeLine = cs.outline   // 固定行・固定列の境目＝意味のある線（B段の outlineVariant は装飾用で白地 1.29:1）
+    val rowLine = cs.outlineVariant
+    fun rowLineColor(i: Int): Color? = when {
+        i == 0 -> null
+        ui.staffGroupSymbols.getOrNull(i) != ui.staffGroupSymbols.getOrNull(i - 1) -> edgeLine
+        else -> rowLine
+    }
+    // 土日・祝日の列は、日ヘッダから下までごく淡く染める。
+    fun dayAccent(d: Int): Color? = when {
+        holidayName[d] != null || (sdow + d) % 7 == 6 -> MagiAccent.red
+        (sdow + d) % 7 == 5 -> MagiAccent.blue
+        else -> null
+    }
+    fun dayWash(d: Int): Color = dayAccent(d)?.copy(alpha = 0.06f)?.compositeOver(cs.surface) ?: cs.surface
     @Composable
     fun DayHeader(d: Int) {
         val dow = (sdow + d) % 7
-        // [レイアウト刷新/祝日色] 祝日法に基づく祝日（外部データ, JapanHolidays.kt）は日本の
-        //   慣行どおり日曜と同じ扱い（色も意味も同一）＝曜日を問わず適用（平日祝日も対象）。
-        val isHolidayCol = holidayName[d] != null
-        // [3.727.83] 今日の印は外した（作るのは来月の勤務表＝表の期間に今日は無い。利用者 2026-11-14）。
-        // [3.125.0と同型] 淡い塗り(α0.14)上の生アクセント文字はコントラスト不足になりうるため、
-        //   実効背景（cs.surfaceへ合成後）に対して ensureReadable で保証する。
-        val headerTintColor = when { isHolidayCol || dow == 6 -> MagiAccent.red; dow == 5 -> MagiAccent.blue; else -> null }
-        val headerTint = headerTintColor?.copy(alpha = 0.14f)?.compositeOver(cs.surface)
-        val dcol = when {
-            headerTintColor != null -> ensureReadable(headerTint ?: cs.surface, headerTintColor)
-            else -> cs.onSurfaceVariant
-        }
+        // 祝日は日曜と同じ扱い（色も意味も同じ、平日の祝日も）。
+        val wash = dayWash(d)
+        val dcol = dayAccent(d)?.let { ensureReadable(wash, it) } ?: cs.onSurface
         val dayMark = dayState.getOrNull(d)?.mark ?: DayMark.None
         val dayHard = dayMark == DayMark.Hard
         val hc = when (dayMark) { DayMark.Hard -> vioColor; DayMark.Soft -> vioSoftColor; DayMark.None -> null }
@@ -1634,8 +1613,8 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
             ((editCell ?: tapped)?.second == d)
         val covMarks = vs.coverageMarks.getOrNull(d).orEmpty()
         Column(Modifier.width(cellW).height(headH)
-            .then(if (headerTint != null) Modifier.background(headerTint, RoundedCornerShape(6.dp)) else Modifier)
-            .then(if (dayFocused) Modifier.border(3.dp, cs.primary, RoundedCornerShape(6.dp)) else Modifier)
+            .background(wash)
+            .then(if (dayFocused) Modifier.border(3.dp, cs.primary, RoundedCornerShape(GRID_TILE_RADIUS)) else Modifier)
             // [a11y/祝日色] 祝日名はスクリーンリーダーへ（表示は色のみ＝セル幅の都合で文字は出さない）。
             .then(if (holidayName[d] != null) Modifier.semantics { contentDescription = "${DayText.full(ui.startDate, d)} ${holidayName[d]}" } else Modifier)
             .clickable(onClickLabel = DAY_DETAIL_OPEN) { daySheet = d }
@@ -1643,23 +1622,21 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
             .semantics { heading(); collectionItemInfo = CollectionItemInfo(0, 1, d + 1, 1) },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             // [3.727.83] 曜日 → 数字の順（カレンダー）。
-            Text(weekdayJa[dow], fontSize = headFontSize, color = dcol, maxLines = 1)
-            Text("${d + 1}", style = MaterialTheme.typography.labelMedium, color = dcol, maxLines = 1)
-            // [a11y] 荷重情報の「▼N ▲N」は別行のバッジに分離（曜日と混ざって潰れないように）。
-            // [E7] 「▼N」(人員不足)/「▲N」(人員過剰、3.527.0でユーザー明示指示により追加)は
-            //   covU/covO由来なので 人員バケツON時のみ表示（種別フィルタと整合）。
-            // [悲観検証P2+P7] 旧「不足N」(4文字)はフォント拡大時に38dp列からクリップ。集計凡例と
-            //   同語彙の「▼N」(2-3文字)へ短縮し、サイズも列幅フィット(dp→sp)に。
-            // 人員の印はシフトを名指す（「休▲」＝休の人員過剰、2 つ目以降は「+N」）。旧「▼N ▲N」は人数だけで
-            //   どのシフトかが読めなかった。人員チップが OFF なら vs.coverageMarks が空。
+            Text(weekdayJa[dow], fontSize = headFontSize, lineHeight = headFontSize * 1.3f, color = dcol, maxLines = 1)
+            Text("${d + 1}", fontSize = dayFontSize, lineHeight = dayFontSize * 1.15f, fontWeight = FontWeight.SemiBold, color = dcol, maxLines = 1,
+                style = MaterialTheme.typography.labelMedium.tabular())
+            // 人員の印はシフトを名指す札（「休▲」＝休の人員過剰、2 つ目以降は「+N」）。不足＝塗り、過剰＝枠。人員チップが OFF なら空。
             if (covMarks.isNotEmpty()) {
                 val under = covMarks.first().under
-                Text(coverageHeaderLabel(ui, covMarks), fontSize = headFontSize, maxLines = 1, overflow = TextOverflow.Clip,
-                    color = if (under) cs.error else ensureReadable(headerTint ?: headerBg, vioSoftColor), fontWeight = FontWeight.Bold)
+                val shape = MagiCorners.capsule
+                val c = if (under) hc ?: cs.error else vioSoftColor
+                Text(coverageHeaderLabel(ui, covMarks), fontSize = headFontSize, lineHeight = headFontSize * 1.3f, maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
+                    color = if (under) ensureReadable(c, cs.onError) else ensureReadable(wash, c), fontWeight = FontWeight.Bold,
+                    modifier = Modifier.then(if (under) Modifier.background(c, shape) else Modifier.border(1.dp, c, shape)).padding(horizontal = 4.dp))
             }
             // [色覚配慮/3.543.0] 必須=実線・要調整=破線でセル枠(violationBorder)と同じ形状符号化を
             //   下線にも適用（旧: 色だけの違い＝DESIGN.md §2原則4の唯一の未対応箇所だった）。
-            if (hc != null) {
+            if (hc != null && covMarks.isEmpty()) {
                 Box(
                     Modifier.width(cellW - 10.dp).height(2.5.dp).drawBehind {
                         if (dayHard) {
@@ -1673,7 +1650,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                         }
                     },
                 )
-            } else Spacer(Modifier.height(2.5.dp))
+            } else if (covMarks.isEmpty()) Spacer(Modifier.height(2.5.dp))
         }
     }
     // [a11y/R-02] 表の大きさ（見出し 1 行＋職員の行 × 名前 1 列＋日の列）を読み上げに渡す。
@@ -1692,9 +1669,9 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                 .drawBehind { drawLine(edgeLine, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) },
         ) {
             Box(Modifier.width(nameW).height(headH).drawBehind { drawLine(edgeLine, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) },
-                contentAlignment = Alignment.CenterStart) {
+                contentAlignment = Alignment.CenterStart) { Box(Modifier.padding(start = GRID_NAME_INSET)) {
                 if (corner != null) corner() else Text("職員", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            }
+            } }
             Row(Modifier.horizontalScroll(hScroll)) {
                 for (d in 0 until days) DayHeader(d)
             }
@@ -1705,21 +1682,22 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
             bodyTopPx = c.positionInRoot().y
             bodyHpx = c.size.height.toFloat()
         }.semantics { isTraversalGroup = true }) {
-            Column(Modifier.drawBehind { drawLine(edgeLine, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) }) {
+            Column(Modifier.background(headerBg).drawBehind { drawLine(edgeLine, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) }) {
                 for (i in 0 until staffCount) {
                     // [行クロスハイライト] このセル行が最近タップされた対象なら淡い primary 背景で強調。
                     val rowTapped = (editCell ?: tapped)?.first == i
                     val badge = vs.countBadges[i]
                     Row(Modifier.width(nameW).height(cellH)
                         .then(if (rowTapped) Modifier.background(cs.primary.copy(alpha = 0.12f)) else Modifier)
+                        .gridRowLine(rowLineColor(i))
                         .then(if (badge != null || i in vs.c1Stuck) Modifier.clickable(onClickLabel = "回数・偏りの内訳") { staffSheet = i } else Modifier)
                         .semantics(mergeDescendants = true) { traversalIndex = (i * (days + 1)).toFloat(); collectionItemInfo = CollectionItemInfo(i + 1, 1, 0, 1) }
                         .padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        // [グループ色帯] 左端4dp=所属グループ色（出現順に黄金角で自動割当）。行追跡の視線ガイド兼用。
+                        // [グループ色帯] 画面の左端 4dp=所属グループ色（出現順に黄金角で自動割当）。同じグループが続く行はつながって見える。
                         val gi = groupOrder.indexOf(ui.staffGroupSymbols.getOrNull(i) ?: "").coerceAtLeast(0)
-                        Box(Modifier.width(4.dp).height(cellH - 12.dp)
-                            .background(Color.hsv(((gi * 137) % 360).toFloat(), 0.40f, 0.72f), RoundedCornerShape(2.dp)))
-                        Spacer(Modifier.width(4.dp))
+                        Box(Modifier.width(4.dp).fillMaxHeight()
+                            .background(Color.hsv(((gi * 137) % 360).toFloat(), 0.40f, 0.72f)))
+                        Spacer(Modifier.width(GRID_NAME_INSET - 4.dp))
                         // [検索] 一致する職員名を太字＋主色で強調（行は隠さず＝被覆の文脈を保つ）。
                         val nm = ui.staffNames.getOrNull(i) ?: "$i"
                         val hit = nameQuery.isNotBlank() && nm.contains(nameQuery, ignoreCase = true)
@@ -1735,7 +1713,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
             Row(Modifier.horizontalScroll(hScroll)) {
                 for (d in 0 until days) {
                     // [3.481.0] 日ヘッダは上の固定行（DayHeader）へ移動。ここは本体セルだけ。
-                    Column {
+                    Column(Modifier.background(dayWash(d))) {
                         for (i in 0 until staffCount) {
                             val k = ui.schedule.getOrNull(i)?.getOrNull(d) ?: -1
                             val rawBg = if (k < 0) cs.surfaceVariant else (shiftColorsC.getOrNull(k) ?: cs.surfaceVariant)
@@ -1747,7 +1725,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                                     d >= focusRange.second && d <= focusRange.third)
                             // [集中モード] 違反・未反映希望・注目セル以外を淡色に沈める（非表示にはしない＝被覆の文脈は残す）。
                             val quiet = focusMode && vk == 0 && wkk != 2 && !cellFocused
-                            val bg = if (quiet) rawBg.copy(alpha = 0.30f) else rawBg
+                            val bg = if (quiet) rawBg.copy(alpha = 0.35f) else rawBg
                             // [コントラスト] 淡い背景に沈まないよう記号色をWCAGで保証（色データは不変）。
                             val fg = if (quiet) cs.onSurface else ensureReadable(rawBg, shiftTextC.getOrNull(k) ?: cs.onSurface)
                             // [希望バッジ] 未反映（割付≠希望）のときは希望シフトの記号をバッジでセルに重ねる
@@ -1767,7 +1745,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                             // [違反色/族別] このセルの表示中クラスの族色（未設定は重大度色）。枠・角マークに適用。
                             val cellVioC = vioCls.getOrNull(i)?.getOrNull(d)?.let { resolvedVioColor(ui, it, vioColor, vioSoftColor) }
                             val secondC = vs.cellSecond.getOrNull(i)?.getOrNull(d)?.let { resolvedVioColor(ui, it, vioColor, vioSoftColor) }
-                            FlatCell(cellW, cellH, sym, bg, fg, vk, wkk, cellVioC ?: vioColor, cellVioC ?: vioSoftColor, cd, dim = quiet, symSize = symFontSize, focused = cellFocused, wishSym = wishSym, plainBorder = plainCellBorder, secondDot = secondC, editing = editing, pinned = cellPinned, ext = ext, band = if (inBand) vioSoftColor.copy(alpha = 0.45f) else null, row = i + 1, col = d + 1, order = (i * (days + 1) + d + 1).toFloat()) { tapped = i to d; onCellClick(i, d) }
+                            FlatCell(cellW, cellH, sym, bg, fg, vk, wkk, cellVioC ?: vioColor, cellVioC ?: vioSoftColor, cd, dim = quiet, symSize = symFontSize, focused = cellFocused, wishSym = wishSym, plainBorder = plainCellBorder, secondDot = secondC, editing = editing, pinned = cellPinned, ext = ext, band = if (inBand) vioSoftColor.copy(alpha = 0.45f) else null, line = rowLineColor(i), row = i + 1, col = d + 1, order = (i * (days + 1) + d + 1).toFloat()) { tapped = i to d; onCellClick(i, d) }
                         }
                     }
                 }
@@ -1928,34 +1906,46 @@ private fun StaffCountDialog(title: String, sheet: StaffCountSheet, onDismiss: (
     )
 }
 
+private val GRID_TILE_RADIUS = CornerMetrics.INNER_DP.dp
+private val GRID_NAME_INSET = 16.dp
+
+/** 勤務表のシフトの塗り＝設定の色を面の色へ半分なじませた淡い色（保存している色は変えない）。 */
+internal fun shiftTile(color: Color, surface: Color): Color = color.copy(alpha = 0.5f).compositeOver(surface)
+
+@Composable
+internal fun shiftTile(color: Color): Color = shiftTile(color, MaterialTheme.colorScheme.surface)
+
+/** 行の上端の線（名前の列とセルが同じ位置に引く）。 */
+private fun Modifier.gridRowLine(color: Color?): Modifier =
+    if (color == null) this else drawBehind { val t = 1.dp.toPx(); drawLine(color, Offset(0f, t / 2f), Offset(size.width, t / 2f), t) }
+
 @Composable
 private fun FlatCell(
     w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp, symbol: String,
     bg: Color, fg: Color, vk: Int, wk: Int, vioColor: Color, vioSoftColor: Color, cd: String, dim: Boolean = false,
     symSize: androidx.compose.ui.unit.TextUnit = 15.sp, focused: Boolean = false, wishSym: String = "",
-    plainBorder: Boolean = false, secondDot: Color? = null, editing: Boolean = false, pinned: Boolean = false, ext: Int = 0, band: Color? = null,
+    plainBorder: Boolean = false, secondDot: Color? = null, editing: Boolean = false, pinned: Boolean = false, ext: Int = 0, band: Color? = null, line: Color? = null,
     row: Int = -1, col: Int = -1, order: Float = 0f, onClick: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     // 期間の制約の帯＝セルの下端に細い線。隣の日と途切れないようセルの余白の外まで引く。
-    Box(Modifier.width(w).height(h)
+    Box(Modifier.width(w).height(h).gridRowLine(line)
         .then(if (band != null) Modifier.drawBehind { val t = 2.dp.toPx(); drawRect(band, Offset(0f, size.height - t), Size(size.width, t)) } else Modifier)
-        .padding(1.5.dp)) {
+        .padding(2.dp)) {
         Box(
             Modifier.fillMaxSize()
-                .background(bg, RoundedCornerShape(6.dp))
+                .background(bg, RoundedCornerShape(GRID_TILE_RADIUS))
                 // [分離/選択式] 無違反セルの1dp輪郭は既定=非表示（外観設定でON可）。ONにすると似た明度の
                 //   隣接セル同士を切り分けやすくなるが、格子全体が線で埋まり違反枠が目立ちにくくなるため。
                 // [判読性] 枠は 1=実線(必須)/2=破線(重い調整)のみ。3=軽い調整は右上の角マークに落とし飽和を防ぐ。
                 .then(when {
                     // 編集中・注目も実線枠と同じ描き方（印の下）。旧: Modifier.border の 5dp ハローが 4dp の primary を覆い、白い輪しか見えなかった。
-                    editing -> Modifier.violationBorder(true, cs.primary, 6.dp, halo = cs.surface, strokeDp = 4.dp)
-                    focused -> Modifier.violationBorder(true, cs.primary, 6.dp, halo = cs.surface)   // [ジャンプ] 注目セル
-                    // [枠のハロー] 違反色と同系色のセル背景でも枠が埋没しないよう surface の縁取りを敷く。
-                    vk == 1 -> Modifier.violationBorder(true, vioColor, 6.dp, halo = cs.surface)
-                    vk == 2 -> Modifier.violationBorder(false, vioSoftColor, 6.dp, halo = cs.surface)
-                    // [3.719.0] セル地が表の地（background＝紙色）と見分けにくい（1.5:1 未満）ときは設定に関係なく輪郭を引く（白いシフト色など）。
-                    plainBorder || lowContrastOutline(bg.luminance(), cs.background.luminance()) -> Modifier.border(1.dp, cs.outline, RoundedCornerShape(6.dp))
+                    editing -> Modifier.violationBorder(true, cs.primary, GRID_TILE_RADIUS, halo = cs.surface, strokeDp = 4.dp)
+                    focused -> Modifier.violationBorder(true, cs.primary, GRID_TILE_RADIUS, halo = cs.surface)   // [ジャンプ] 注目セル
+                    // シフト色は淡く塗る（shiftTile）ので、必須の実線は縁取り無しで読める。破線だけは隙間が埋もれないよう surface を敷く。
+                    vk == 1 -> Modifier.violationBorder(true, vioColor, GRID_TILE_RADIUS)
+                    vk == 2 -> Modifier.violationBorder(false, vioSoftColor, GRID_TILE_RADIUS, halo = cs.surface)
+                    plainBorder -> Modifier.border(1.dp, cs.outline, RoundedCornerShape(GRID_TILE_RADIUS))
                     else -> Modifier
                 })
                 .clickable(onClick = onClick)
@@ -1969,13 +1959,12 @@ private fun FlatCell(
             contentAlignment = Alignment.Center,
         ) {
             // [コントラスト] 記号は太字＋セル幅フィットの物理サイズ(P2)で沈み込み/クリップを防ぐ。休(dim)は細字で後退。
-            if (symbol.isNotBlank()) Text(symbol, fontSize = symSize, fontWeight = if (dim) FontWeight.Normal else FontWeight.Bold, color = fg, maxLines = 1)
+            if (symbol.isNotBlank()) Text(symbol, fontSize = symSize, fontWeight = if (dim) FontWeight.Normal else FontWeight.SemiBold, color = fg, maxLines = 1)
             // [判読性] 軽いソフト違反(vk=3)＝右上の角マーク（枠より静かな手がかり。色＋位置の二重符号化）。
             // [悲観検証P3] 9dp→12dp＋斜辺に surface のハロー縁取り。直射日光下・任意のシフト色上でも消えないように。
             if (vk == 3) {
-                Box(Modifier.align(Alignment.TopEnd).padding(1.5.dp).size(MagiMarks.softCorner).drawBehind {
+                Box(Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(topEnd = GRID_TILE_RADIUS)).size(MagiMarks.softCorner).drawBehind {
                     val p = Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width, size.height); close() }
-                    drawPath(p, cs.surface, style = Stroke(width = 2.dp.toPx()))
                     drawPath(p, vioSoftColor)
                 })
             }
@@ -1985,34 +1974,29 @@ private fun FlatCell(
                     .background(cs.surface, CircleShape).padding(1.5.dp).background(secondDot, CircleShape))
             }
             // [希望バッジ] 未反映（割付≠希望）= 希望シフトの記号を桃色バッジで左下に重ねる（ユーザー指示。
-            //   旧: 桃ドットのみで希望の中身が読めなかった）。反映済は従来どおり青緑リング（控えめ・情報は割付記号と同じ）。
+            //   旧: 桃ドットのみで希望の中身が読めなかった）。反映済は下の短い緑の線（控えめ・情報は割付記号と同じ）。
             //   [コントラスト] 任意のシフト色上でも消えないよう surface のハローで縁取り。
             if (wk == 2 && wishSym.isNotBlank()) {
                 Box(
                     Modifier.align(Alignment.BottomStart).padding(MagiMarks.inset)
-                        .background(cs.surface, RoundedCornerShape(4.dp)).padding(1.dp)
-                        .background(MagiAccent.pink, RoundedCornerShape(3.dp))
-                        .padding(horizontal = 2.dp),
+                        .background(cs.surface, RoundedCornerShape(7.dp)).padding(1.dp)
+                        .background(MagiAccent.pink, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 4.dp),
                 ) {
                     Text(wishSym, fontSize = symSize * 0.70f, fontWeight = FontWeight.Bold,
                         color = ensureReadable(MagiAccent.pink, Color.White), maxLines = 1)
                 }
             } else if (wk != 0) {
-                // [色覚配慮/3.543.0] 桃(未反映)と緑リング(反映済)は形（塗り/中空）で既に区別できるが、
-                // D型二色覚では色そのものも近づくため縁取りを太く(1.5dp→2.5dp)し境界の手がかりを増やす。
-                Box(
-                    Modifier.align(Alignment.BottomStart).padding(MagiMarks.inset).size(9.dp)
-                        .background(cs.surface, RoundedCornerShape(50)).padding(1.dp)
-                        .then(if (wk == 2) Modifier.background(MagiAccent.pink, RoundedCornerShape(50)) else Modifier.border(2.5.dp, cs.tertiary, RoundedCornerShape(50))),
-                )
+                if (wk == 1) WishMetLine(Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
+                else Box(Modifier.align(Alignment.BottomStart).padding(MagiMarks.inset).size(9.dp)
+                    .background(cs.surface, CircleShape).padding(1.dp).background(MagiAccent.pink, CircleShape))
             }
             // 拡張希望＝上端中央の小さな「×」（指定日は控えめ、割当が禁止のシフトなら違反色）。他の印とは位置で区別。
             if (ext != 0) ExtCrossMark(if (ext == 2) vioColor else cs.onSurfaceVariant, Modifier.align(Alignment.TopCenter).padding(top = MagiMarks.inset))
             // [#41] 手動固定＝右下の小さな錠（希望の印は左下の丸・バッジ＝位置と形で区別）。
             if (pinned) {
-                Icon(Icons.Filled.Lock, contentDescription = null, tint = cs.onSurface,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(MagiMarks.inset).size(MagiMarks.pinLock)
-                        .background(cs.surface, CircleShape).padding(1.dp))
+                Icon(Icons.Filled.Lock, contentDescription = null, tint = cs.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(MagiMarks.inset).size(MagiMarks.pinLock))
             }
         }
     }

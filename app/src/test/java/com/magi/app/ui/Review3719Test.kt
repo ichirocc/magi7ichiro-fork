@@ -57,26 +57,4 @@ class Review3719Test {
         assertTrue(contrastRatio("#F59E0B", "#FFFFFF") < 3.0f)
         assertEquals(21f, contrastRatio("#000000", "#FFFFFF"), 0.01f)
     }
-
-    @Test fun outlineOnlyWhenCellBlendsIntoSurface() {
-        val surface = wcagLuminance("#FBFDFC")
-        assertTrue(lowContrastOutline(wcagLuminance("#FFFFFF"), surface))
-        assertTrue(lowContrastOutline(wcagLuminance("#E5E5E5"), surface))   // 1.25:1
-        assertTrue(lowContrastOutline(wcagLuminance("#FFEECA"), surface))
-        assertFalse(lowContrastOutline(wcagLuminance("#B86E00"), surface))
-        assertFalse(lowContrastOutline(wcagLuminance("#8A979B"), surface))
-        assertFalse(lowContrastOutline(wcagLuminance("#C68B0C"), surface))
-    }
-
-    // 3.727.169: 勤務表は紙色の地（background #F4F7F7）の上。比べる相手を地にすると、
-    // 白と比べては外れていた淡い 4 色にも輪郭が付き、付いていた色から外れるものは無い。
-    @Test fun outlineIsJudgedAgainstThePaperTheGridSitsOn() {
-        val white = wcagLuminance("#FFFFFF"); val paper = wcagLuminance("#F4F7F7")
-        for (hex in listOf("#CED1D5", "#DDCAFD", "#E1C7E7", "#D4CCAF")) {
-            assertFalse(hex, lowContrastOutline(wcagLuminance(hex), white))
-            assertTrue(hex, lowContrastOutline(wcagLuminance(hex), paper))
-        }
-        for (hex in listOf("#FFFFFF", "#E5E5E5", "#FFEECA")) assertTrue(hex, lowContrastOutline(wcagLuminance(hex), paper))
-        for (hex in listOf("#B86E00", "#8A979B", "#C68B0C")) assertFalse(hex, lowContrastOutline(wcagLuminance(hex), paper))
-    }
 }

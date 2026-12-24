@@ -38,8 +38,8 @@ internal object ScheduleLayoutMetrics {
 
     private const val FILTER_BAR_DP = 120
     private const val SEARCH_BAR_DP = 72
-    /** [3.648.0] 必須チップ・種別フィルタ（チップ 2 段）・凡例の短い一覧＋検索を 1 枚にした道具カード（違反があるとき）。 */
-    private const val TOOLS_CARD_DP = 136
+    /** 必須チップ・要確認（絞り込み）・検索・凡例を並べた道具の 1 行。 */
+    private const val TOOLS_ROW_DP = 48
     /** 本文の先頭の画面名（3.727.161）と、その下の状態の行。 */
     private const val SCREEN_TITLE_DP = 34
     private const val STATE_ROW_DP = 48
@@ -51,7 +51,7 @@ internal object ScheduleLayoutMetrics {
     private const val SPACER_GRID_TOP_DP = 12
     private const val SPACER_BELOW_TITLE_DP = 8
 
-    /** [3.727.83] 表はカードの外（画面の左 16dp だけ空けて右は端まで）＝カードの余白は無い。 */
+    /** タブ本体の左右の余白。表はこの外まで広げ（画面の左端から右端まで）、左の分は名前の列の内側の余白にする。 */
     const val GRID_GUTTER_START_DP = 16
     /** 名前の列が 80dp で 7 日（セルの最小）が収まる幅なら 80、収まらなければ 56（D4）。[availDp]＝表に使える幅（端末−左の余白）。 */
     fun gridNameDp(availDp: Float, cellMinDp: Float): Float = if (availDp - 80f >= cellMinDp * 7) 80f else 56f
@@ -59,10 +59,10 @@ internal object ScheduleLayoutMetrics {
     fun gridCellDp(availDp: Float, cellMinDp: Float, cellMaxDp: Float): Float =
         ((availDp - gridNameDp(availDp, cellMinDp)) / 7f).coerceIn(cellMinDp, cellMaxDp)
 
-    /** タブ本体の縦スクロールが先頭のとき、日ヘッダの上にあるもの。after＝画面名・状態の行・道具カード 1 枚（3.648.0・3.727.161）、
+    /** タブ本体の縦スクロールが先頭のとき、日ヘッダの上にあるもの。after＝画面名・状態の行・道具の 1 行、
      *  before＝旧フィルタ＋検索の 2 枚と旧タイトル/ヒント（3.481.0 前。3.481.0〜3.647.0 の 2 枚構成は 264）。 */
     fun bodyAboveAtTop(after: Boolean): Int {
-        if (after) return SPACER_SMALL_DP + GAP_DP + SCREEN_TITLE_DP + GAP_DP + STATE_ROW_DP + GAP_DP + TOOLS_CARD_DP + GAP_DP + SPACER_GRID_TOP_DP
+        if (after) return SPACER_SMALL_DP + GAP_DP + SCREEN_TITLE_DP + GAP_DP + STATE_ROW_DP + GAP_DP + TOOLS_ROW_DP + GAP_DP + SPACER_GRID_TOP_DP
         return SPACER_SMALL_DP + FILTER_BAR_DP + GAP_DP + SEARCH_BAR_DP + GAP_DP + CARD_PAD_DP + SPACER_GRID_TOP_DP +
             SECTION_TITLE_DP + SPACER_BELOW_TITLE_DP + OLD_HINT_DP + SPACER_BELOW_TITLE_DP
     }
