@@ -181,10 +181,10 @@ object V6FinalPort {
         fun keptNote(): String? = if (!raisedHard) null else
             (if (personal == count) "今の勤務表には個人の上限0のシフトが${count}件入っています"
             else "今の勤務表には上限0のシフトが${count}件（${what}）入っています") +
-                "（だれのどの日かはホームの『設定の見直し』に出ます）。" +
+                "（だれのどの日かは今月タブの『設定の見直し』に出ます）。" +
                 "最適化は上限0の勤務を置かないため、必須${hardBefore}件まで戻らないことがあります。" +
                 listOfNotNull(
-                    if (personal + aptZero > 0) "編集タブの『年間マスター』の『③ 回数（1人あたり）』" else null,
+                    if (personal + aptZero > 0) "条件タブの『年間マスター』の『③ 回数（1人あたり）』" else null,
                     if (dayCap > 0) "その日の必要人数の『上限人数』" else null,
                 ).joinToString("か") + "で上限を見直すか、このまま使えます"
     }

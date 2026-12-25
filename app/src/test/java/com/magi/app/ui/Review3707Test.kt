@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [3.707.0] 編集タブ① 月次条件の見出しカード（editHeaderPlan）・希望の行の数え方（人）・ぶつかっている希望の要約（W-1）。
+ * [3.707.0] 条件タブ① 月次条件の見出しカード（editHeaderPlan）・希望の行の数え方（人）・ぶつかっている希望の要約（W-1）。
  * 寄せたときに選んだ日が残るか（3a-4）は Composable の動きなので android-sdk.yml と実機で確かめる。
  */
 class Review3707Test {

@@ -29,7 +29,7 @@ import com.magi.app.v6.ShiftAppearance
 // [3.86.0 デッドコード撤去] 未描画の合成画面 `V6RemainingScreens` と、そこからのみ実呼出だった
 //   HeaderBar / RingGauge / OverviewDashboard / FlagsView / OperatorLogView / BottomNav を撤去
 //   （外部参照0を確認。並列監査 3.84.0 の報告に基づく）。
-// [3.286.0 冗長性D] CheckSummaryView（分析タブの必須違反数1行）も撤去＝ホームのカード・要確認一覧見出しとの
+// [3.286.0 冗長性D] CheckSummaryView（今月タブの必須違反数1行）も撤去＝ホームのカード・要確認一覧見出しとの
 //   3重表示を解消（呼出0となったため定義ごと削除）。残るのは live な ColorSettingsView（設定タブ）と
 //   それが使う SectionSegment のみ。表示のみ・スコアリング不変。
 

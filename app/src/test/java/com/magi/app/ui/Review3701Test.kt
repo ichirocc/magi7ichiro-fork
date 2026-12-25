@@ -15,11 +15,6 @@ class Review3701Test {
         assertNull(topBarSaveWord(SaveState.Dirty))
     }
 
-    @Test fun narrowTopBarWrapsBelow396dp() {
-        assertTrue(topBarStatusWrapped(395))
-        assertFalse(topBarStatusWrapped(396))
-    }
-
     /** 書き込みを失敗させる保存先（fake）。 */
     private class FakeStore(var failing: Boolean) { fun write(): Boolean = !failing }
 

@@ -65,7 +65,7 @@ internal object OpLogText {
     private fun onOff(b: Boolean) = if (b) "ON" else "OFF"
 
     // ===== [3.697.0] 画面の操作（迷いの指標）。利用者の操作ごとに 1 行＝時刻からしか推定できなかった迷いを行で読む =====
-    val TAB_NAMES = listOf("ホーム", "勤務表", "編集", "分析", "設定")
+    val TAB_NAMES = TAB_LABELS
 
     /** 画面側（Composable）が `vm.logUi` に渡す操作。文字列はここ（[uiLine]）だけが組む。 */
     sealed interface UiOp {

@@ -116,7 +116,7 @@ internal fun MagiViewModel.runCsvImport(
             if (res0.matched == 0) {
                 val why = if (image != null) "画像から取り込める職員の行がありませんでした"
                 else if (res0.ambiguousNames.isNotEmpty())
-                    "CSVを取り込めませんでした。${csvAmbiguousText(res0.ambiguousNames)}。編集タブ＞職員管理とCSVの両方で名前を区別してから、もう一度取り込んでください"
+                    "CSVを取り込めませんでした。${csvAmbiguousText(res0.ambiguousNames)}。条件タブ＞職員管理とCSVの両方で名前を区別してから、もう一度取り込んでください"
                 else
                     "CSVを取り込めませんでした。一致する職員名がありません。CSVの1列目の氏名と列の並び（氏名, 1日目, 2日目, …）を今のデータに合わせてから、もう一度取り込んでください"
                 _ui.update { it.copy(messageIsError = true, running = false, message = why) }

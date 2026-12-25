@@ -84,7 +84,7 @@ internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取りま
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun <T> AiTextInputRow(
-    button: String, hint: String, enabled: Boolean,
+    button: String, hint: String, enabled: Boolean, asRow: Boolean = false,
     read: suspend (String) -> AiRead<T>, reparse: suspend (String, String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
     vocabulary: () -> List<String> = { emptyList() },
     edits: (T) -> List<AiInput.Edit> = { emptyList() },
@@ -92,7 +92,8 @@ internal fun <T> AiTextInputRow(
     nothingRead: String = "読み取れる内容がありませんでした",
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
+    if (asRow) MagiGroupRow(button, enabled = enabled) { open = true }
+    else MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
     if (!open) return
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
@@ -295,12 +296,13 @@ internal fun rememberVoiceInput(vocabulary: () -> List<String>, onText: (String)
 /** 言葉で尋ねて、文で答えを返す画面（読むだけ。勤務表・設定は変えない、3.727.145）。読めない欄は 1 問ずつ聞き返す（3.727.147）。 */
 @Composable
 internal fun AiAskRow(
-    button: String, hint: String, enabled: Boolean,
+    button: String, hint: String, enabled: Boolean, asRow: Boolean = false,
     read: suspend (String) -> AiRead<AiInput.DayQuery>, reparse: suspend (String, String) -> AiInput.Parsed<AiInput.DayQuery>?,
     find: suspend (AiInput.DayQuery) -> String, vocabulary: () -> List<String>,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
-    MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
+    if (asRow) MagiGroupRow(button, enabled = enabled, divider = false) { open = true }
+    else MagiOutlinedButton(onClick = { open = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(button) }
     if (!open) return
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
@@ -362,7 +364,7 @@ internal const val GUIDE_AI_NOTE = "MAGI が挙げた候補から、分析の結
 internal const val GUIDE_OTHERS = "ほかの候補"
 
 /**
- * 分析タブの思考誘導（3.727.150。3.727.147 で設定から移した AI による分析を置き換え）: 次の一手 1 つを見出しと理由で示し、
+ * 今月タブの思考誘導（3.727.150。3.727.147 で設定から移した AI による分析を置き換え）: 次の一手 1 つを見出しと理由で示し、
  * その行き先へ飛ぶボタンを 1 つ。候補は MAGI が作る（[AiInput.nextSteps]）。AI は候補から選んで理由を言うだけで、使えない端末では MAGI の順の先頭。
  * [view] が null＝勤務表が無い。見落としやすい点は②の段の [OversightCard]（3.727.152）。
  */
@@ -407,7 +409,7 @@ internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiG
     }
 }
 
-/** 人が見落としやすい点（決まりの外の偏り、[com.magi.app.v6.OversightCheck]、計算だけ）。分析タブ②の段（3.727.152）。 */
+/** 人が見落としやすい点（決まりの外の偏り、[com.magi.app.v6.OversightCheck]、計算だけ）。今月タブ②の段（3.727.152）。 */
 @Composable
 internal fun OversightCard(view: AiGuideView?) {
     if (view == null) return

@@ -9,7 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** [3.705.0] 分析タブの状態の段（一文・3 点・主ボタン 1 つ）と、変更案で直せる必須違反の和集合。 */
+/** [3.705.0] 今月タブの状態の段（一文・3 点・主ボタン 1 つ）と、変更案で直せる必須違反の和集合。 */
 class Review3705Test {
     private val made = UiState(loaded = true, hasResult = true, engineRan = true, checkRev = 1, bestHard = 2L, bestSoft = 5L,
         breakdown = mapOf("c3n" to 2, "c1" to 5))

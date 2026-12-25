@@ -120,7 +120,6 @@ internal fun MonthPickerCard(ui: UiState, onEvent: (MagiEvent) -> Unit, bare: Bo
     }
     MagiCardOrPlain(bare) { pad ->
         Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MagiCardHeader("対象の月")
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(-1)) }, enabled = !ui.running,
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("前の月") }
@@ -129,8 +128,9 @@ internal fun MonthPickerCard(ui: UiState, onEvent: (MagiEvent) -> Unit, bare: Bo
                 MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(1)) }, enabled = !ui.running,
                     modifier = Modifier.heightIn(min = 48.dp)) { Text("次の月") }
             }
-            // [実機指摘] 月末に「来月」の表を作る業務フローに合わせ、ワンタップは来月へ。
-            MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.SetNextMonth) }, enabled = !ui.running,
+            // 月末に「来月」の表を作る業務フローに合わせ、ワンタップは来月へ。もう来月の表なら出さない。
+            val nextMonth = remember(ui.startDate) { runCatching { java.time.YearMonth.from(LocalDate.parse(ui.startDate)) == java.time.YearMonth.now().plusMonths(1) }.getOrDefault(false) }
+            if (!nextMonth) MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.SetNextMonth) }, enabled = !ui.running,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("来月にする") }
         }
     }
@@ -482,8 +482,6 @@ internal fun EditHeaderCard(
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             inner?.invoke()
-            MagiCardHeader(plan.title)
-            Text(plan.subtitle, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             val (wishLabel, needLabel, issueLabel) = plan.points.map { it.substringBefore(' ') to it.substringAfter(' ') }.let { Triple(it[0], it[1], it[2]) }
             // [3.643.0] 登録の有無だけを数える（✓ で「集め終わった」と読まれないよう判定は出さない）。
             ChecklistRow(wishLabel.first, wishLabel.second, ok = null, onClick = onOpenWish)
@@ -499,12 +497,6 @@ internal fun EditHeaderCard(
                         modifier = Modifier.padding(start = 12.dp))
                 }
                 if (shown.size < issues) SettingIssuesShowAll(issues - shown.size) { issuesAll = true }
-            }
-            // Q10: 塗りは EDIT_NEED のときだけ。RERUN（下部の再作成）・PANEL（入力パネル）の間は外枠＝画面の塗りは 1 つ（INV-09）。
-            if (plan.primary == EditHeaderPrimary.EDIT_NEED) {
-                MagiPrimaryButton(onClick = onOpenNeed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(EDIT_NEED_BUTTON) }
-            } else if (plan.primary != null) {
-                MagiOutlinedButton(onClick = onOpenNeed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(EDIT_NEED_BUTTON) }
             }
             if (plan.secondary == EditHeaderSecondary.WISH_CONFLICTS) {
                 MagiTextButton(onClick = onWishConflicts, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(WISH_CONFLICTS_BUTTON) }
@@ -661,8 +653,8 @@ internal fun AdvancedSettingsSection(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(bottom = 12.dp)) {
                     // [冗長性] 旧 FlagsView（計算方式＋仕上げ最適化）は「最適化設定」カードと完全重複の
                     //   ため撤去。設定の操作は「最適化設定」に一本化。
-                    // [冗長性J1] V6DashboardCard（1ヶ月俯瞰・生指標）は分析タブ「プロ」表示と重複のため
-                    //   ここから撤去し、分析タブ(プロ)に一本化。
+                    // [冗長性J1] V6DashboardCard（1ヶ月俯瞰・生指標）は今月タブ「プロ」表示と重複のため
+                    //   ここから撤去し、今月タブ(プロ)に一本化。
                     // [IA重複解消 3.132系] ColorSettingsView（違反種別の色）はシフトの表示色の直後
                     //   （設定タブ上部）へ移動＝色設定を1か所に。ここはログのみ。
                     // [3.188.0 オプション集約] 並列ワーカー/ネイティブ加速/Kotlin照合/仕上げ最適化は
@@ -797,7 +789,7 @@ internal fun AppearanceCard(
             Text("表示モード", style = MaterialTheme.typography.titleSmall)
             MagiSegmentedControl(options = listOf("かんたん", "プロ"), selected = if (proMode) 1 else 0, onSelect = { onProMode(it == 1) })
             // [3.483.0 C-3] 何が変わるかを1行で（旧: 無説明のトグル）。
-            Text("プロにすると、分析タブの詳しい数値のカードと、勤務表の「まとめて割当」を表示します。",
+            Text("プロにすると、今月タブの詳しい数値のカードと、勤務表の「まとめて割当」を表示します。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             inner?.invoke()
         }

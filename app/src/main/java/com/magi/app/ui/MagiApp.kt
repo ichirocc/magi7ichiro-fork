@@ -45,6 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -89,7 +90,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
@@ -179,7 +179,9 @@ internal fun decodeCsvBytes(bytes: ByteArray): String {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MagiApp(vm: MagiViewModel = viewModel()) {
-    val ui by vm.ui.collectAsStateWithLifecycle()
+    // 作成中の時計（1 秒ごと）だけが動いた回は画面を組み直さない。経過は進捗の行だけが [liveUi] から読む。
+    val liveUi = vm.ui.collectAsStateWithLifecycle()
+    val ui by remember(liveUi) { derivedStateOf { liveUi.value.copy(elapsedMs = 0) } }
     // [3.481.0 勤務表タブ再設計] 週送り/違反ナビの共有状態（Scaffold 下部バー ⇄ ScheduleGrid）と、
     //   日ヘッダ固定に使う縦スクロールのビューポート上端（root座標px。未測定=-1）。
     val schedNav = rememberScheduleNavState()
@@ -235,7 +237,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     //   線で埋まって見づらいという声を受け選択式に。既定は非表示＝違反枠（実線/破線/角マーク）だけが目立つ。
     var plainCellBorder by rememberSaveable { mutableStateOf(false) }
     var leftHand by rememberSaveable { mutableStateOf(false) }   // セル編集シートの左右（既定＝右手）
-    var editScope by rememberSaveable { mutableStateOf(0) }   // [入口4分割] 編集タブ: 0=月次条件 / 1=職員管理 / 2=年間マスター
+    var editScope by rememberSaveable { mutableStateOf(0) }   // [入口4分割] 条件タブ: 0=月次条件 / 1=職員管理 / 2=年間マスター
     // [下流→上流ディープリンク] 要確認一覧「設定で直す」→ 該当職員/シフトを事前選択して開く（-1=無し・消費で戻す）。
     var deepLinkWishStaff by rememberSaveable { mutableStateOf(-1) }
     var deepLinkNeedShift by rememberSaveable { mutableStateOf(-1) }
@@ -254,7 +256,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     )
     var wishPick by rememberSaveable(stateSaver = editPickSaver) { mutableStateOf(EditPick()) }
     var needPick by rememberSaveable(stateSaver = editPickSaver) { mutableStateOf(EditPick()) }
-    // [3.646.0 L03] 編集タブへ着地した呼出元（元の確認へ戻る）。自分でタブを替えたら消える。
+    // [3.646.0 L03] 条件タブへ着地した呼出元（元の確認へ戻る）。自分でタブを替えたら消える。
     var editReturn by remember { mutableStateOf<EditReturn?>(null) }
     var wishConfirm by remember { mutableStateOf(0) } // >0: 担当外件数の確認ダイアログ表示
     var rosterCsvChoice by remember { mutableStateOf<String?>(null) } // !=null: 勤務表/希望 取込選択ダイアログ
@@ -268,9 +270,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     var preDist by remember { mutableStateOf(false) }                // [仕様 §10] 配布前確認
     var wishConflicts by remember { mutableStateOf(false) }          // [思考誘導S3] ぶつかっている希望の一覧
     // [3.707.0 3a-4] 月次条件の見出しから希望・必要人数のカードへ寄せるだけの鍵（deepLink と違い選んだ日を消さない＝U02）。
+    var condPick by rememberSaveable { mutableIntStateOf(0) }   // 月次条件のカレンダー: 0=希望 / 1=必要人数
     var wishScrollKey by remember { mutableStateOf(0) }
     var needScrollKey by remember { mutableStateOf(0) }
-    // [3.707.0 3a-3] 結果のあとに編集タブで条件を変えたか（セッションの中だけ。作成を始めたら戻す）。
+    // [3.707.0 3a-3] 結果のあとに条件タブで条件を変えたか（セッションの中だけ。作成を始めたら戻す）。
     var condEdited by remember { mutableStateOf(false) }
 
     // [Root] 画面から上がってきた操作の入口。可否は MagiArbiter が決め、通ったものだけが鎖へ流れる。
@@ -289,9 +292,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     // 代行役（AX）: 作成の直後に必須違反が残っていれば、勤務の変更だけを自動で当てる（条件と未見の盤面かは VM が判定）。
     LaunchedEffect(ui.running, ui.engineRan, ui.bestHard, ui.checkRev, ui.agentCue) { vm.maybeRunAgent() }
     // 制約エディタが描くのに要るものを Root で 1 度だけ組み立てる（画面から vm への問い合わせを無くす）。
-    val constraintsView = remember(ui) { constraintsViewOf(vm.state) }
-    val ws1View = remember(ui) { vm.ws1() }
-    val conditionsView = remember(ui) { vm.conditionsView() }
+    // 条件の表は MagiState（書き換えない値）だけで決まる＝中身が変わった回だけ作り直す。
+    val constraintsView = remember(vm.state) { constraintsViewOf(vm.state) }
+    val ws1View = remember(vm.state, vm.currentSchedule?.firstOrNull()?.size) { vm.ws1() }
+    val conditionsView = remember(vm.state) { vm.conditionsView() }
     // conditionsView ごとに作る＝勤務表の希望バッジがこれをキーに作り直される（担当可否の Undo でも）。
     val canDoShift = remember(conditionsView) { { i: Int, k: Int -> k in conditionsView.allowedShiftsFor(i) } }
 
@@ -498,14 +502,14 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         tourCount = tourItems.size,   // 反映の帯の「（Nか所）」＝上部の札と同じ巡回の数（3.693.0、INV-07）
         onDay = { j -> dayJump = j },
     ) }
-    // 設定の見直し（ホーム・分析タブ共通）の「設定へ」: 希望は月次条件、それ以外は年間マスターの該当節へ。種類が無いときも月次条件の先頭（前回の区分のままにしない）。
+    // 設定の見直し（ホーム・今月タブ共通）の「設定へ」: 希望は月次条件、それ以外は年間マスターの該当節へ。種類が無いときも月次条件の先頭（前回の区分のままにしない）。
     val goEditForIssue: (com.magi.app.v6.IssueKind?) -> Unit = { kind ->
         tab = 2
         val sec = yearSectionForIssueKind(kind)
         if (sec != null) { editScope = 2; deepLinkEditSection = sec } else editScope = 0
     }
-    // 縦スクロールはタブごと（別のタブの縦位置のまま開かない）。編集タブは区分ごと（区分を切り替えても途中から出ない）。
-    val tabScrolls = List(5) { rememberScrollState() }
+    // 縦スクロールはタブごと（別のタブの縦位置のまま開かない）。条件タブは区分ごと（区分を切り替えても途中から出ない）。
+    val tabScrolls = List(TAB_LABELS.size) { rememberScrollState() }
     // [3.648.0] 週送り・違反の日ナビはグリッドの操作。集計を読んでいる途中などグリッドが画面の外なら、押したときにグリッドの上端へ
     //   戻す（押しても何も変わらないように見える状態をなくす）。見えていれば縦は動かさない。
     fun revealGrid() {
@@ -516,6 +520,16 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         if (!visible) scope.launch { sc.animateScrollTo(top) }
     }
     val editScrolls = List(3) { rememberScrollState() }
+    // 「直す」は今月タブの「残っている問題」。別のタブから来ても、その見出しを画面の上端へ寄せる。
+    var problemsTop by remember { mutableIntStateOf(-1) }
+    var problemsJump by remember { mutableIntStateOf(0) }
+    val goProblems: () -> Unit = { problemsTop = -1; tab = TAB_MONTH; problemsJump++ }
+    LaunchedEffect(problemsJump) {
+        if (problemsJump == 0) return@LaunchedEffect
+        withFrameNanos { }; withFrameNanos { }
+        val top = kotlinx.coroutines.withTimeoutOrNull(1_000L) { snapshotFlow { problemsTop }.first { it >= 0 } } ?: return@LaunchedEffect
+        tabScrolls[TAB_MONTH].animateScrollTo(top)
+    }
     // 下部のタブは下へ送ると縮み、上へ戻すか先頭で広がる（iOS 26 のタブバーと同じ動き。ガラスは使わない＝UD の不透明）。
     var navCollapsed by remember { mutableStateOf(false) }
     // 読み上げ（TalkBack）を使っているときは縮めない（タブが見えなくなり、探す手間が増えるため。視覚弱点者対応 2026-10-24）。
@@ -523,7 +537,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     val touchExploring = remember(navCtx) {
         (navCtx.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
     }
-    val pageScroll = if (tab == 2) editScrolls[editScope.coerceIn(0, 2)] else tabScrolls[tab.coerceIn(0, 4)]
+    val pageScroll = if (tab == 2) editScrolls[editScope.coerceIn(0, 2)] else tabScrolls[tab.coerceIn(0, TAB_SET)]
     LaunchedEffect(pageScroll) {
         var last = pageScroll.value
         snapshotFlow { pageScroll.value }.collect { v ->
@@ -549,7 +563,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
             scope.launch { editScrolls[0].scrollTo(0) }
         }
     }
-    /** 呼出元を覚えて着地する（編集タブの先頭に「元の確認へ戻る」を出す）。 */
+    /** 呼出元を覚えて着地する（条件タブの先頭に「元の確認へ戻る」を出す）。 */
     val openEditLandingFrom: (EditLanding?, EditReturn?) -> Unit = { l, r ->
         editReturn = r?.copy(problem = r.problem ?: editReturnProblem(ui.coverageDiag?.shortfalls.orEmpty(), l?.needShift, l?.day)); openEditLanding(l)
     }
@@ -577,9 +591,9 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         schedNav.navFlash = -1 to j
         schedNav.hScroll.animateScrollTo((j * schedNav.cellWpx).coerceAtLeast(0))
     }
-    LaunchedEffect(tourRequest) { if (tourRequest) { tourRequest = false; if (tourItems.isNotEmpty()) goTourItem(0) else tab = 3 } }
-    // [E7/3.459.0] 違反 種別フィルタ。旧: 勤務表タブ(1)のブロック内だけの局所状態だったが、分析タブの
-    //   [3.471.0] 分析タブの統合カードは撤去したので、いまの共有先は勤務表タブのグリッド/集計のみ。初期=全ON。
+    LaunchedEffect(tourRequest) { if (tourRequest) { tourRequest = false; if (tourItems.isNotEmpty()) goTourItem(0) else goProblems() } }
+    // [E7/3.459.0] 違反 種別フィルタ。旧: 勤務表タブ(1)のブロック内だけの局所状態だったが、今月タブの
+    //   [3.471.0] 今月タブの統合カードは撤去したので、いまの共有先は勤務表タブのグリッド/集計のみ。初期=全ON。
     //   bitmask(Int)で rememberSaveable 保存（回転/プロセス復元で保持）。表示のみ・スコアリング不変。
     //   ビット i = vioBuckets[i] のON/OFF。
     var vioMask by rememberSaveable { mutableIntStateOf((1 shl vioBuckets.size) - 1) }
@@ -588,7 +602,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     }
     // 勤務表タブの派生描画値。画面ごとに作り直さず、Root が 1 つ持って配る（違反フィルタに依存するので
     //   vioEnabled の後に置く）。
-    val viewState = remember(ui, vioEnabled) { MagiViewState(ui, vioEnabled) }
+    // 作成中に動く途中の値（件数・途中の盤面）は表と集計に出ない。外してから渡す＝表は作成中に組み直されない。
+    val tableNow = if (ui.running) ui.copy(bestHard = 0, bestSoft = 0, totalViolations = 0, breakdown = emptyMap(), liveSchedule = emptyList()) else ui
+    val tableUi = remember(tableNow) { tableNow }
+    val viewState = remember(tableUi, vioEnabled) { MagiViewState(tableUi, vioEnabled) }
     val onToggleVioBucket: (String) -> Unit = { key ->
         val i = vioBuckets.indexOfFirst { it.key == key }
         if (i >= 0) vioMask = vioMask xor (1 shl i)
@@ -657,9 +674,12 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         shortShifts = remember(ui, conditionsView) { shortShiftCount(ui, conditionsView) }),
         panelOpen = resolvePick(wishPick, ui.staffNames, editPeriodNow).days.isNotEmpty() || resolvePick(needPick, ui.shiftSymbols, editPeriodNow).days.isNotEmpty(),
         ranBeforeEdit = ui.hasResult && (ui.ranBeforeEdit || condEdited), running = ui.running)
-    val barMode = bottomBarMode(ui.loaded, tab == 1, panelOpen, ui.running || ui.fixSearching || ui.agentRunning)
+    val busy = ui.running || ui.fixSearching || ui.agentRunning
+    // 作成ボタンを下に出すのは勤務表と条件、結果のある今月だけ（今月は主カードが、設定は用事が別）。置く物が無ければバーごと出さない。
+    val hideMake = !busy && (tab == TAB_SET || (tab == TAB_MONTH && homeCardShowsMake(ui.running, ui.fixSearching, ui.hasResult, ui.draftStage && ui.engineRan, ui.coverageDiag?.allInfeasible == true)))
+    val barMode = bottomBarMode(ui.loaded, tab == 1, panelOpen, busy, empty = hideMake && !ui.canUndo && !ui.canRedo)
     // [リデザイン A段 手順3] 画面名は本文の先頭（MagiScreenTitle）。上部バーは薄い帯に縮んだときだけ同じ名前を出す（本文の画面名が流れて見えなくなるため）。勤務表タブはいつも薄い帯。
-    val tabName = when (tab) { 0 -> "ホーム"; 1 -> "勤務表"; 2 -> "編集"; 3 -> "分析"; else -> "設定" }
+    val tabName = TAB_LABELS[tab.coerceIn(0, TAB_LABELS.lastIndex)]
     // タブを替えたら本文を 150ms でフェードイン（初回は動かさない。端末の「アニメーションを削除」では即時）。
     //   替えた直後の 1 コマは、動かす仕事がまだ始まっていない＝そのまま描くと「見える → 消える → 現れる」とちらつくので、始まるまで描かない（3.727.168）。
     val tabFade = remember { Animatable(1f) }
@@ -676,8 +696,8 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
         bottomBar = {
             Column {
                 when (barMode) {
-                    BottomBarMode.COMMAND -> BottomCommandBar(ui, vm, secondary = tab == 0 || tab == 4 || (tab == 2 && editBarSecondary(editPlan)), onShowList = openProblemList,
-                        hideMake = tab == 0 && homeCardShowsMake(ui.running, ui.fixSearching, ui.hasResult, ui.draftStage && ui.engineRan, ui.coverageDiag?.allInfeasible == true))
+                    BottomBarMode.COMMAND -> BottomCommandBar(ui, vm, secondary = tab == TAB_MONTH || tab == TAB_SET || (tab == TAB_COND && editScope != 0 && editBarSecondary(editPlan)), onShowList = openProblemList,
+                        hideMake = hideMake)
                     BottomBarMode.MERGED_WEEK ->
                         ScheduleCommandBar(ui, vm, schedNav, onRevealGrid = { revealGrid() }, onShowList = openProblemList)
                     BottomBarMode.HIDDEN, BottomBarMode.NONE -> {}
@@ -710,7 +730,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         when (ret.origin) {
                             EditReturn.PRE_RUN -> { tab = 0; vm.reopenPreRun() }
                             EditReturn.GUIDED -> { tab = 0; guidedFix = true }
-                            EditReturn.ANALYSIS -> tab = 3
+                            EditReturn.ANALYSIS -> goProblems()
                             else -> { tab = 1; ret.cell?.let { c -> editingCell = c; sheetMode = 0 } }
                         }
                     }, modifier = Modifier.heightIn(min = 48.dp), contentColor = MaterialTheme.colorScheme.onSecondaryContainer) { Text(EDIT_RETURN_BUTTON) }
@@ -735,14 +755,14 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         if (up != null && !up.isConsumed) { editingCell = null; focusRange = null; tourActive = false; sheetExpanded = false; problemList = false; listFocus = null }
                     }
                 } else Modifier)
-                .verticalScroll(if (tab == 2) editScrolls[editScope.coerceIn(0, 2)] else tabScrolls[tab.coerceIn(0, 4)]),
+                .verticalScroll(if (tab == 2) editScrolls[editScope.coerceIn(0, 2)] else tabScrolls[tab.coerceIn(0, TAB_SET)]),
             verticalArrangement = Arrangement.spacedBy(MagiSpacing.section),
         ) {
             Spacer(Modifier.height(4.dp))
             // 勤務表タブは表を高く見せるため、上部バーをいつも薄い帯にして画面名をそこだけに出す。
             if (tab != 1) MagiScreenTitle(tabName)
-            if (!ui.loaded && tab != 4) {
-                // [⛏6] 「新規に作る」→ 最小データで開始し、編集タブ(年次マスター)へ誘導。
+            if (!ui.loaded && tab != TAB_SET) {
+                // [⛏6] 「新規に作る」→ 最小データで開始し、条件タブ(年次マスター)へ誘導。
                 //   そこで E6 の折りたたみ節＋⛏12 の一括追加でシフト/グループ/スタッフを育てる。
                 EmptyStateCard(onOpen = openJson, onSample = loadSample, onNew = { vm.initBlankState(); tab = 2; editScope = 2; deepLinkEditSection = "yr_ws1" }, loading = ui.running)
             } else when (tab) {
@@ -757,10 +777,21 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                             onDismiss = { showImportGuidance = false },
                         )
                     }
+                    val csvLine = vm.csvSavedLine()
+                    val issueCount = com.magi.app.v6.fixItems(ui.settingIssues).size
+                    MonthFlowStrip(monthFlow(ui.running, ui.hasResult, ui.bestHard, hardText(ui.breakdown, ui.bestHard), issueCount,
+                        boardStatusLines(ui.engineRan, ui.hasResult, ui.checkRev > 0, ui.bestHard, ui.bestSoft, ui.breakdown, ui.ranBeforeEdit).first, vm.csvSavedNow())) { step ->
+                        when (step) {
+                            0 -> openEditLanding(null)
+                            1 -> scope.launch { tabScrolls[TAB_MONTH].animateScrollTo(0) }
+                            2 -> goProblems()
+                            else -> if (ui.hasResult && !ui.running) preDist = true
+                        }
+                    }
                     // 自動作成の結果は主カードの上端。次に確認する問題は段の対象（`creationNextTarget`）＝ここは巡回の先頭だけ渡す。
                     val tourNext = tourItems.firstOrNull()?.let { creationNextProblem(ui.staffNames.getOrNull(it.staff), it.heading) }
                     val creationTop = if (ui.hasResult && ui.engineRan && !ui.running) {
-                        CreationTop(kept = ui.keptPrevious, next = tourNext, onOthers = { tab = 3 }, onRetrySave = { vm.retrySave() })
+                        CreationTop(kept = ui.keptPrevious, next = tourNext, onOthers = goProblems, onRetrySave = { vm.retrySave() })
                     } else null
                     val homeSelfKeys = remember(ui.wishSelfConflicts) { ui.wishSelfConflicts.flatMapTo(HashSet()) { it.wishKeys } }
                     val nextItems = remember(tourItems, ui.staffNames, homeSelfKeys, ui.fixSearched, ui.fixSuggestions, ui.fixResolvedUnion, ui.schedule) {
@@ -772,7 +803,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         inner = { AgentCard(ui, relaxFound = vm.relaxTrialFor() != null, onUndo = { vm.undoAgent() }, bare = true) },
                         stateOf = { vm.state },
                         onRetrySave = { vm.retrySave() },
-                        ui = ui,
+                        ui = ui, elapsedMs = { liveUi.value.elapsedMs },
                         onMake = { vm.runV6FullOptimize() },
                         onSmartInitial = { vm.generateSmartInitial() },
                         onStop = { vm.stop() },
@@ -780,17 +811,17 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         onSchedule = { tab = 1 },
                         onPreDist = { preDist = true },
                         // [監査#1] 人手不足が無い必須違反(希望/禁止連続/群)では GuidedFix(不足専用)が空回りする
-                        //   → 不足なし時は分析タブの修復フローへ。
-                        onFix = { if (ui.coverageDiag?.shortfalls.isNullOrEmpty()) { tab = 3; vm.findFixSuggestions() } else guidedFix = true },
+                        //   → 不足なし時は今月タブの修復フローへ。
+                        onFix = { if (ui.coverageDiag?.shortfalls.isNullOrEmpty()) { goProblems(); vm.findFixSuggestions() } else guidedFix = true },
                         onSetup = { openEditLanding(null) },
                         onLanding = { l -> openEditLandingFrom(l, EditReturn("直し方", EditReturn.GUIDED)) },
-                        onShowMove = { tab = 3 },
+                        onShowMove = goProblems,
                         onApplyMove = { s -> vm.previewFixSuggestion(s, globalPolish = true) },
                         onAutoSearch = { onEvent(MagiEvent.Session.FindFixSuggestions(null, null, auto = true)) },
                         onShowWishes = { wishConflicts = true },
-                        onShowList = { tab = 3 },
+                        onShowList = goProblems,
                         outcomeLine = vm.fixOutcomeLine() ?: vm.wishCancelOutcomeLine() ?: vm.relaxDoneLine(),
-                        savedLine = vm.csvSavedLine(),
+                        savedLine = csvLine,
                         consultLine = consultLine(ui.consults),
                         relax = vm.relaxTrialFor(),
                         onShowRelax = { relaxFrom = null; vm.openRelaxFlow() },
@@ -808,7 +839,6 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     )
                     // iOS の天気にならった日ごとの印（作成のあと）。押すとその日の勤務表の列へ。
                     if (!ui.running) ui.preDraftNotice?.let { PreDraftNoticeCard(it, onRestore = { vm.restorePreDraft() }) }
-                    if (ui.hasResult && !ui.running) ui.runDelta?.let { RunDeltaHighlight(it) }
                     if (ui.hasResult && !ui.running) HomeDayStrip(ui) { j -> dayJump = j }
                     // [3.645.0/仕様 5.3] 相談してから決める判断の一覧＝主カードの「未確認事項 N 件」の中身。
                     // [3.712.0] 実行中は主カードの状態・相談の 1 行・止めるだけ（一覧と他の案は終わってから）。
@@ -820,37 +850,69 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     // 完成度バーの近くで即決できるほうが良い（grilling決定#4）。セグメントタブへ差替え済み。
                     if (!ui.running) AlternativesCard(ui, onApply = { vm.applyAlternative(it) })
                     LiveScheduleCard(ui)
-                    // [冗長性削減] StatusHero(状態三重表示) / SummaryCard(統計は「ようす」と重複＋開発用語) /
-                    //   QuickActionGrid(下部ナビと4/6重複) は home から除外。詳細統計は「ようす」タブへ集約。
-                    // [3.696.0] 診断の束は実行中は出さない＝いま置き換えている前の盤面の説明で、途中経過の下に 5 画面分伸びていた
-                    //   （端末報告「縦に長すぎる」）。終われば新しい盤面の診断として戻る。
+                    // 診断は作成中は出さない＝いま置き換えている前の盤面の説明なので。
                     if (!ui.running) {
-                    // 原因の診断 5 枚は 1 つに畳む（縦に長すぎた）。操作の要る設定ミスは外に残す。
-                    val diagCount = homeDiagnosisCount(ui)
-                    var diagOpen by rememberSaveable { mutableStateOf(false) }
-                    if (diagCount > 0) MagiTextButton(onClick = { diagOpen = !diagOpen }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                        DisclosureText(if (diagOpen) "原因の診断" else "原因の診断（${diagCount}件）", diagOpen)
+                        val guideView = remember(ui.checkRev, ui.hasResult) { if (ui.hasResult) vm.guideView() else null }
+                        val showProblems = ui.hasResult || ui.bestHard > 0L
+                        val settingIssues: @Composable () -> Unit = {
+                            SettingIssuesCard(ui, onFix = { vm.applySettingFix(it) }, onGoEdit = goEditForIssue,
+                                onClearWishes = { vm.clearOutOfScopeWishes() }, wishClearCount = vm.wishOutOfScopeCount())
+                        }
+                        val fixCard: @Composable () -> Unit = {
+                            FixSuggestionCard(ui, onSearch = { vm.findFixSuggestions(null) }, onApply = { vm.previewFixSuggestion(it, globalPolish = true) }, proMode = proMode,
+                                onConsult = { vm.addConsult(consultFix(it)) }, onCancelConsult = { vm.cancelConsult(it) })
+                        }
+                        if (showProblems) {
+                            Text(PROBLEMS_HEADING, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 8.dp).semantics { heading() }
+                                .onGloballyPositioned { if (viewportTopPx >= 0f) problemsTop = (it.positionInRoot().y - viewportTopPx + tabScrolls[TAB_MONTH].value).toInt().coerceAtLeast(0) })
+                            AnalysisCauseCard(
+                                ui,
+                                onFocusStaff = { vm.findFixSuggestions(it) },
+                                onShowCell = { i, j -> focusCell = i to j; tab = 1; editingCell = i to j; sheetMode = 0 },
+                                onShowDay = { j -> focusCell = -1 to j; tab = 1 },
+                                onFixWish = { s, d -> openEditLandingFrom(EditLanding(0, null, wishStaff = s, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS)) },
+                                onFixNeed = { k, d -> openEditLandingFrom(EditLanding(0, null, needShift = k, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS)) },
+                            )
+                            HardCauseCard(ui) { c, to, title ->
+                                // 条件を変えると札は消えるので、戻り先は札の名でなくタブの名で言う。
+                                if (to != null) openEditLandingFrom(to, EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = title))
+                                else { focusCell = c.staff to c.day; tab = 1; editingCell = c.staff to c.day; sheetMode = 0 }
+                            }
+                            fixCard()
+                            AiGuideCard(guideView, enabled = true, ask = { vm.aiGuide(it) }, go = { a ->
+                                when (a) {
+                                    AiInput.NextAction.FindFix -> vm.findFixSuggestions(null)
+                                    is AiInput.NextAction.OpenSetting -> { editReturn = EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS); goEditForIssue(a.kind) }
+                                    is AiInput.NextAction.ShowDay -> { focusCell = -1 to a.day; tab = 1 }
+                                    is AiInput.NextAction.ShowStaff -> { focusCell = a.staff to a.day; tab = 1 }
+                                    AiInput.NextAction.ViewTable -> tab = 1
+                                }
+                            })
+                        }
+                        settingIssues()
+                        // 数の内訳と、直らない理由の説明はここに畳む（同じ数を画面の上で繰り返さない）。
+                        CollapsibleSection(DETAIL_HEADING, "month_detail") {
+                            Column(verticalArrangement = Arrangement.spacedBy(MagiSpacing.section)) {
+                                if (ui.hasResult) ui.runDelta?.let { RunDeltaHighlight(it) }
+                                AnalysisStateCard(ui, summary = analysis)
+                                // [プロ編集] プロ表示（設定タブで切替）のときだけ数値診断（V6 1ヶ月俯瞰・生指標）を出す。
+                                if (proMode) V6DashboardCard(ui.v6, ui.breakdown)
+                                OversightCard(guideView)
+                                if (!showProblems) fixCard()
+                                CopilotCard(ui, onGoEdit = { openEditLanding(null) }, onSoftPolish = { vm.runSoftPolish() },
+                                    onEditWishes = { tab = 2; editScope = 0 })
+                                CoverageDiagnosisCard(ui, onCancelWish = { i, j -> vm.removeWish(i, j) })
+                                // [3.280.0] 禁止連続(c3n)の「なぜ崩せないか」診断（CoverageDiag の c3n 版・c3n=0 なら非表示）。
+                                ForbiddenRunDiagnosisCard(ui, onRelaxRule = { vm.relaxForbiddenRule(it) })
+                                // [3.322.0] 窓の要件(c1)が直せなかった理由（直近の最適化での却下記録。残存なしなら非表示）。
+                                // 誘導先は年間マスター③「回数（1人あたり）」＝個人の下限/上限がある場所（3.286.0 で一本化済み）。
+                                C1PlateauCard(ui, onGoEdit = { tab = 2; editScope = 2; deepLinkEditSection = "yr_count" })
+                                // [3.325.0] 回数固定の横断集計は c1 固有でないので独立カードへ分離（c1=0 でも出る）。
+                                PinFixedImpactCard(ui, onGoEdit = { tab = 2; editScope = 2; deepLinkEditSection = "yr_count" },
+                                    onRelax = { i, k, loD, hiD -> vm.relaxStaffRangePin(i, k, loD, hiD) })
+                            }
+                        }
                     }
-                    if (diagOpen) {
-                    CopilotCard(ui, onGoEdit = { openEditLanding(null) }, onSoftPolish = { vm.runSoftPolish() },
-                        onEditWishes = { tab = 2; editScope = 0 })
-                    CoverageDiagnosisCard(ui, onCancelWish = { i, j -> vm.removeWish(i, j) })
-                    // [3.280.0] 禁止連続(c3n)の「なぜ崩せないか」診断（CoverageDiag の c3n 版・c3n=0 なら非表示）。
-                    ForbiddenRunDiagnosisCard(ui, onRelaxRule = { vm.relaxForbiddenRule(it) })
-                    // [3.322.0] 窓の要件(c1)が直せなかった理由（直近の最適化での却下記録。残存なしなら非表示）。
-                    // 誘導先は年間マスター③「回数（1人あたり）」＝個人の下限/上限がある場所（3.286.0 で一本化済み）。
-                    C1PlateauCard(ui, onGoEdit = { tab = 2; editScope = 2; deepLinkEditSection = "yr_count" })
-                    // [3.325.0] 回数固定の横断集計は c1 固有でないので独立カードへ分離（c1=0 でも出る）。
-                    PinFixedImpactCard(ui, onGoEdit = { tab = 2; editScope = 2; deepLinkEditSection = "yr_count" },
-                        onRelax = { i, k, loD, hiD -> vm.relaxStaffRangePin(i, k, loD, hiD) })
-                    }
-                    SettingIssuesCard(ui, onFix = { vm.applySettingFix(it) },
-                        onGoEdit = goEditForIssue,
-                        onClearWishes = { vm.clearOutOfScopeWishes() }, wishClearCount = vm.wishOutOfScopeCount())
-                    }
-                    // [スクショ指摘/撤去] 「ほかの作り方」カード（速くつくる/かんたんに/閉じても大丈夫）は
-                    //   主導線（思考誘導カード＋下部バー）と重複し、実行中は全ボタン無効の死に領域だった
-                    //   （ユーザー赤囲い指示）。唯一固有のバックグラウンド実行は設定タブ「最適化設定」へ移設。
                 }
                 1 -> {
                     val openEditor: (Int, Int) -> Unit = { i, j ->
@@ -878,14 +940,14 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     // [画面修正版 ③] 要確認件数＝違反ロケーション数（セル+日+回数の各マップの実箇所数）。
                     val vioLocCount = ui.violationCells.size + ui.needViolations.size + ui.countViolations.size
                     // [3.648.0 配置見直し] 種別フィルタ・凡例・検索を 1 行に。凡例の詳細はシート、集計は折りたたみ＝タブを開いた直後に表がより多く見える。
-                    ScheduleToolsCard(ui, vioBucketLocCounts(ui), vioEnabled, onToggle = onToggleVioBucket, locCount = vioLocCount,
+                    ScheduleToolsCard(tableUi, remember(tableUi) { vioBucketLocCounts(tableUi) }, vioEnabled, onToggle = onToggleVioBucket, locCount = vioLocCount,
                         focusMode = focusMode, onFocusMode = { focusMode = it },
                         query = searchQuery, onQuery = { searchQuery = it })
                     Box(Modifier.onGloballyPositioned {
                         if (viewportTopPx >= 0f) gridTopInContent = (it.positionInRoot().y - viewportTopPx + tabScrolls[1].value).toInt()
                         gridHInContent = it.size.height
                     }) {
-                    ScheduleGrid(ui, viewState, onCellClick = openEditor, proMode = proMode, vioEnabled = vioEnabled, nameQuery = searchQuery,
+                    ScheduleGrid(tableUi, viewState, onCellClick = openEditor, proMode = proMode, vioEnabled = vioEnabled, nameQuery = searchQuery,
                         onBulkSet = { cells, k -> vm.setCells(cells, k) },
                         focusCell = focusCell, onFocusShown = { focusCell = null }, focusRange = focusRange, focusMode = focusMode,
                         canDo = canDoShift, plainCellBorder = plainCellBorder, cv = conditionsView, onEvent = onEvent, fixNav = fixNav,
@@ -893,13 +955,12 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     }
                     // [3.483.0 S-2] 希望まわりの2操作（反映／一括）をグリッド下の1か所に。[3.648.0] 1 枚の行に（説明＋ボタン 2 つ）。
                     //   [3.650.0] 集計は既定で開く（3.514.0）ので、長い集計の下まで探させないよう集計の上＝グリッドの直下に置く。
-                    WishActionsRow(ui, onApply = {
-                        val oos = vm.wishOutOfScopeCount()
-                        if (oos > 0) wishConfirm = oos else vm.applyWishes(false)
-                    }, onBulk = { wishBulkOpen = true })
                     // remember＝画面の再生成（回転など）でシートごと閉じる。旧: rememberSaveable で、シートは開いたまま中の選択（remember）だけ全選択へ黙って戻っていた。
                     var equalizeOpen by remember { mutableStateOf(false) }
-                    GroupEqualizeRow(ui, onEqualize = { equalizeOpen = true })
+                    TableActionsGroup(ui, onApplyWishes = {
+                        val oos = vm.wishOutOfScopeCount()
+                        if (oos > 0) wishConfirm = oos else vm.applyWishes(false)
+                    }, onBulk = { wishBulkOpen = true }, onEqualize = { equalizeOpen = true })
                     // 1 つのボタン＝そろえたあと回数を固定して日を組み直す。CP-SAT が使えないビルドはそろえるだけ。
                     val canResolve = com.magi.app.v6.CpsatBridge.available
                     if (equalizeOpen) GroupEqualizeDialog(ui, onConfirm = { sel ->
@@ -910,12 +971,12 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     }, onDismiss = { equalizeOpen = false }, resolves = canResolve)
                     // [3.193.0 シンプル化] 「職員別カレンダー」（StaffCalendarCard）を撤去。既存コメントが
                     //   自認していたとおり全職員グリッドと同じ盤面の二重表示＝密度/冗長の主因だった。撤去。
-                    TallyCard(ui, conditionsView, onEvent, viewState, onFix = { staff, shift -> tab = 3; onEvent(MagiEvent.Session.FindFixSuggestions(staff, shift)) }, vioEnabled = vioEnabled, nav = fixNav, stickyTopPx = viewportTopPx, dayScroll = schedNav.hScroll)
+                    TallyCard(tableUi, conditionsView, onEvent, viewState, onFix = { staff, shift -> goProblems(); onEvent(MagiEvent.Session.FindFixSuggestions(staff, shift)) }, vioEnabled = vioEnabled, nav = fixNav, stickyTopPx = viewportTopPx, dayScroll = schedNav.hScroll)
                     // [3.194.0 情報の冗長性検証] 「不一致だけ抽出」（MismatchExtractCard）を撤去。
                     //   TallyCard(職員別/日別)の▼▲バッジ・ScheduleGridの人員不足バナー/桃バッジと
                     //   内容が重複しており、しかも apt(適切回数)由来の違反を含まず新しい表示より不完全だった。
-                    //   [3.479.0] TallyCardの職員別モードは3.477.0でStaffShiftMatrixCard（編集タブ）へ
-                    //   一本化する形で一度撤去したが、勤務表タブから編集タブへ往復せず確認したいという
+                    //   [3.479.0] TallyCardの職員別モードは3.477.0でStaffShiftMatrixCard（条件タブ）へ
+                    //   一本化する形で一度撤去したが、勤務表タブから条件タブへ往復せず確認したいという
                     //   実機要望を受け、シフト集計カード内トグルとして復活させた（両者は併存。
                     //   StaffShiftMatrixCardは目標(apt)編集も兼ねる分、役割が広い）。
                     if (wishBulkOpen) {
@@ -926,46 +987,49 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     // [3.720.0 3c-1] SetupGuideCard はどの区分でも出さない（区分ごとの見出しカードが同じ点を持つ）。
                     // [入口4分割] 入力場所を「いつ触るか」で分ける: 月次条件(毎月)/職員管理(随時)/年間マスター(制度変更時)。
                     //   4か所目の勤務表グリッドは勤務表タブが担当（作成後の例外・違反修正）。
-                    // [3.714.0] タブの見出し＋1 行（区分ごとの説明は見出しカードの副題）。
-                    Text(EDIT_TAB_LINE, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     MagiSegmentedControl(options = listOf("月次条件", "職員管理", "年間マスター"), selected = editScope, onSelect = { editScope = it })
                     when (editScope) {
                         0 -> {
                             // [月次条件] チェックリスト→月えらび→希望→日別例外。入力順序＝作成前の安全な流れ。
                             // [3.482.0 導線重複] 作成ボタンは固定フッター（BottomCommandBar）に一本化＝カードは確認だけ。
-                            EditHeaderCard(ui, editPlan, editWish.noInput, onOpenWish = { wishScrollKey++ }, onOpenNeed = { needScrollKey++ },
+                            EditHeaderCard(ui, editPlan, editWish.noInput, onOpenWish = { condPick = 0; wishScrollKey++ }, onOpenNeed = { condPick = 1; needScrollKey++ },
                                 onWishConflicts = { wishConflicts = true },
                                 inner = { MonthPickerCard(ui, onEvent, bare = true) })
-                            // [UI-S5] よく使う 3 つ目の「回数の目標」は入口だけ（中身は年間マスター③＝制度の設定。月次と混ぜない）。
-                            MagiGroup(null, footer = EDIT_COUNT_FOOTER) { MagiGroupRow(EDIT_COUNT_ROW, divider = false) { openEditLanding(EditLanding(2, "yr_count")) } }
                             val period = editPeriodNow
                             val wishNow = resolvePick(wishPick, ui.staffNames, period)
                             val needNow = resolvePick(needPick, ui.shiftSymbols, period)
-                            WishCard(ui, conditionsView, onEditEvent, scrollKey = wishScrollKey,
+                            // カレンダーは 1 つずつ（希望と必要人数を縦に並べると、2 つ目まで 2 画面ぶん送ることになる）。
+                            LaunchedEffect(deepLinkWishStaff, deepLinkNeedShift) { if (deepLinkNeedShift >= 0) condPick = 1 else if (deepLinkWishStaff >= 0) condPick = 0 }
+                            MagiSegmentedControl(options = COND_PICKS, selected = condPick, onSelect = { condPick = it; wishScrollKey = 0; needScrollKey = 0 })
+                            if (condPick == 0) WishCard(ui, conditionsView, onEditEvent, scrollKey = wishScrollKey,
                                 onShowConflicts = { wishConflicts = true }.takeIf { editPlan.secondary != EditHeaderSecondary.WISH_CONFLICTS },   // 見出しカードが同じ行き先を出す段では置かない
                                 staffSel = wishNow.index, onStaffSel = { wishPick = pickAt(wishPick, ui.staffNames, period, it) },
                                 daysSel = wishNow.days, onDaysSel = { wishPick = pickDays(wishPick, ui.staffNames, period, it) },
                                 initialStaff = deepLinkWishStaff.takeIf { it >= 0 }, initialDay = deepLinkDay.takeIf { it >= 0 && deepLinkWishStaff >= 0 },
                                 onInitialConsumed = { deepLinkWishStaff = -1; deepLinkDay = -1 })
-                            AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.aiRereadWishes(l, h) }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
-                                describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
-                                apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
-                                preselect = { w -> vm.state?.let { st -> AiInput.preselect(st, w) } ?: true }, nothingRead = AI_WISH_NOTHING)
-                            val imageNow by vm.aiImage.collectAsStateWithLifecycle()
-                            AiImageImportRow(enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                now = imageNow, start = { vm.startAiImage(it) }, close = { vm.closeAiImage() },
-                                summary = { r -> vm.state?.let { AiImage.summaryParts(it, r) } },
-                                apply = { r, withWishes -> vm.applyAiImage(r, withWishes) })
-                            AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
-                                read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.aiRereadQuery(l, h) },
-                                find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
-                            ws1View?.let { NeedCalendarCard(ui, it, conditionsView, onEditEvent, scrollKey = needScrollKey,
+                            if (condPick == 1) ws1View?.let { NeedCalendarCard(ui, it, conditionsView, onEditEvent, scrollKey = needScrollKey,
                                 shiftSel = needNow.index, onShiftSel = { s -> needPick = pickAt(needPick, ui.shiftSymbols, period, s) },
                                 daysSel = needNow.days, onDaysSel = { d -> needPick = pickDays(needPick, ui.shiftSymbols, period, d) },
                                 initialShift = deepLinkNeedShift.takeIf { s -> s >= 0 }, initialDay = deepLinkDay.takeIf { d -> d >= 0 && deepLinkNeedShift >= 0 },
                                 onInitialConsumed = { deepLinkNeedShift = -1; deepLinkDay = -1 },
                                 inner = { NeedDayCard(ui, conditionsView, onEditEvent, bare = true) }) }
+                            MagiGroup(COND_OTHER_INPUT) {
+                                AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
+                                    read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.aiRereadWishes(l, h) }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
+                                    describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
+                                    apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
+                                    preselect = { w -> vm.state?.let { st -> AiInput.preselect(st, w) } ?: true }, nothingRead = AI_WISH_NOTHING)
+                                val imageNow by vm.aiImage.collectAsStateWithLifecycle()
+                                AiImageImportRow(asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
+                                    now = imageNow, start = { vm.startAiImage(it) }, close = { vm.closeAiImage() },
+                                    summary = { r -> vm.state?.let { AiImage.summaryParts(it, r) } },
+                                    apply = { r, withWishes -> vm.applyAiImage(r, withWishes) })
+                                AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
+                                    read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.aiRereadQuery(l, h) },
+                                    find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
+                            }
+                            // [UI-S5] よく使う 3 つ目の「回数の目標」は入口だけ（中身は年間マスター③＝制度の設定。月次と混ぜない）。
+                            MagiGroup(null, footer = EDIT_COUNT_FOOTER) { MagiGroupRow(EDIT_COUNT_ROW, divider = false) { openEditLanding(EditLanding(2, "yr_count")) } }
                         }
                         1 -> {
                             // [職員管理] 入退職・所属・スキルの随時変更（人の属性管理に純化。個人の回数上下限は
@@ -973,7 +1037,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                             ScopeHeaderCard(editPlan)
                             ws1View?.let { StaffManageCard(ui, it, onEvent, addFilled = editPlan.primary == EditHeaderPrimary.ADD_STAFF) }
                             // [3.286.0 冗長性A] StaffRangeCard は年間マスター「③ 回数（1人あたり）」へ一本化
-                            //   （旧: 職員管理と③の2ドアに同一カード全体が重複＝編集タブ内で唯一のカード丸ごと重複だった。
+                            //   （旧: 職員管理と③の2ドアに同一カード全体が重複＝条件タブ内で唯一のカード丸ごと重複だった。
                             //   回数設定は③が意味的定位置・職員管理は人の属性管理=入職/退職/改名/所属/スキルに純化）。
                         }
                         else -> {
@@ -985,7 +1049,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                             // 編集画面はデータを引数で受け取るようになったので `key(ui.editRev)` の包みは全廃した
                             //   （3.190.0〜3.515.2 の再構成保証は「生の vm 読取」への対処だった）。editRev 自体は
                             //   Root が派生ビューを作り直す合図として残っている（`remember(ui)`）。
-                            // [3.482.0 編集タブ簡素化] 職員の一覧・入退職は「職員管理」ドアへ一本化（Ws1Card の職員節を撤去）。
+                            // [3.482.0 条件タブ簡素化] 職員の一覧・入退職は「職員管理」ドアへ一本化（Ws1Card の職員節を撤去）。
                             CollapsibleSection("① シフト・グループ", "yr_ws1", forceExpandKey = deepLinkEditSection,
                                 onForceExpandConsumed = { deepLinkEditSection = null }) {
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1034,58 +1098,9 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         }
                     }
                 }
-                3 -> {
-                    // [3.727.152] ①何が起きているか → ②なぜ起きているか → ③どう直すか の 3 段（利用者「段階の流れに作り直す」）。
-                    //   分類は族の名前でなく診断の結論（[analysisTriage]）。一般/プロ トグルは設定タブ→外観に、族フィルタは勤務表タブに残す。
-                    val guideView = remember(ui.checkRev, ui.hasResult, ui.running) { if (ui.hasResult && !ui.running) vm.guideView() else null }
-                    AnalysisStage(1, STAGE_WHAT, STAGE_WHAT_LEAD)
-                    AnalysisStateCard(ui, summary = analysis)
-                    // [プロ編集] プロ表示（設定タブ→外観で切替）のときだけ数値診断（V6 1ヶ月俯瞰・生指標）を出す。
-                    if (proMode) V6DashboardCard(ui.v6, ui.breakdown)
-                    AnalysisStage(2, STAGE_WHY, STAGE_WHY_LEAD)
-                    AnalysisCauseCard(
-                        ui,
-                        onFocusStaff = { vm.findFixSuggestions(it) },
-                        onGoEdit = { kind -> editReturn = EditReturn("問題の一覧", EditReturn.ANALYSIS); goEditForIssue(kind) },
-                        onShowCell = { i, j -> focusCell = i to j; tab = 1; editingCell = i to j; sheetMode = 0 },
-                        onShowDay = { j -> focusCell = -1 to j; tab = 1 },
-                        onFixWish = { s, d -> openEditLandingFrom(EditLanding(0, null, wishStaff = s, day = d), EditReturn("問題の一覧", EditReturn.ANALYSIS)) },
-                        onFixNeed = { k, d -> openEditLandingFrom(EditLanding(0, null, needShift = k, day = d), EditReturn("問題の一覧", EditReturn.ANALYSIS)) },
-                    )
-                    HardCauseCard(ui) { c, to, title ->
-                        // 条件を変えると札は消えるので、戻り先は札の名でなくタブの名で言う。
-                        if (to != null) openEditLandingFrom(to, EditReturn("分析", EditReturn.ANALYSIS, problem = title))
-                        else { focusCell = c.staff to c.day; tab = 1; editingCell = c.staff to c.day; sheetMode = 0 }
-                    }
-                    OversightCard(guideView)
-                    AnalysisStage(3, STAGE_HOW, STAGE_HOW_LEAD)
-                    AiGuideCard(guideView, enabled = !ui.running, ask = { vm.aiGuide(it) }, go = { a ->
-                        when (a) {
-                            AiInput.NextAction.FindFix -> vm.findFixSuggestions(null)
-                            is AiInput.NextAction.OpenSetting -> { editReturn = EditReturn("問題の一覧", EditReturn.ANALYSIS); goEditForIssue(a.kind) }
-                            is AiInput.NextAction.ShowDay -> { focusCell = -1 to a.day; tab = 1 }
-                            is AiInput.NextAction.ShowStaff -> { focusCell = a.staff to a.day; tab = 1 }
-                            AiInput.NextAction.ViewTable -> tab = 1
-                        }
-                    })
-                    FixSuggestionCard(ui, onSearch = { vm.findFixSuggestions(null) }, onApply = { vm.previewFixSuggestion(it, globalPolish = true) }, proMode = proMode,
-                        onConsult = { vm.addConsult(consultFix(it)) }, onCancelConsult = { vm.cancelConsult(it) })
-                }
                 else -> {
-                    // 作成の時間は設定タブの先頭（再作成の前にいちばん触る設定）。
                     // 保存に失敗している間は、時間のカードの上で直す（3.706.0 S4: この間は塗りをここだけにする）。
                     if (ui.saveState == SaveState.Failed) SettingsSaveFailedBanner(onRetry = { vm.retrySave() })
-                    SettingsCard(ui, onEvent, onBgOptimize = onBgOptimize)
-                    AppearanceCard(oneHand, { oneHand = it }, proMode, { proMode = it },
-                        plainCellBorder = plainCellBorder, onPlainCellBorder = { plainCellBorder = it },
-                        leftHand = leftHand, onLeftHand = { leftHand = it })
-                    // [UI-S7] 色（シフトの表示色・違反種別の色）は表示の下で畳む＝めったに触らない設定。違反の色は ColorSettingsView に一本化（3.132系）。
-                    CollapsibleSection(SETTINGS_COLORS_HEADING, "settings_colors") {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            ShiftColorCard(ui, vm.shiftColorList(), onEvent)
-                            ColorSettingsView(ui, onEvent)
-                        }
-                    }
                     DataActionsCard(
                         ui = ui,
                         onOpenJson = openJson,
@@ -1101,6 +1116,17 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         onRestorePrev = { vm.restorePreviousData() },
                         onRetrySave = { vm.retrySave() },
                     )
+                    SettingsCard(ui, onEvent, onBgOptimize = onBgOptimize)
+                    AppearanceCard(oneHand, { oneHand = it }, proMode, { proMode = it },
+                        plainCellBorder = plainCellBorder, onPlainCellBorder = { plainCellBorder = it },
+                        leftHand = leftHand, onLeftHand = { leftHand = it })
+                    // [UI-S7] 色（シフトの表示色・違反種別の色）は表示の下で畳む＝めったに触らない設定。違反の色は ColorSettingsView に一本化（3.132系）。
+                    CollapsibleSection(SETTINGS_COLORS_HEADING, "settings_colors") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ShiftColorCard(ui, vm.shiftColorList(), onEvent)
+                            ColorSettingsView(ui, onEvent)
+                        }
+                    }
                     // [実機指摘/移動] 重み表＝最適化の優先順位の根拠。実行条件（最適化設定）の隣が定位置。
                     // [3.532.0/設定タブ静音化] 常時展開の19件表は毎回の初見コストが高いため既定で閉じる
                     // （ColorSettingsViewの族別チップが3.483.0で同じ理由・同じ形で先行済み）。
@@ -1357,10 +1383,6 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
     // [リデザイン A段 手順3] 影なし・地は画面の地と同じ面（本文と地続き）。状態の札の 4 色はそのまま。
     Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp, shadowElevation = 0.dp) {
       BoxWithConstraints {
-        // 396dp 未満（3.657.0 と同じ境界）では札の数が切れないよう、自動作成の状態と保存の語を札の下の行へ畳む。
-        val wrap = topBarStatusWrapped(maxWidth.value.toInt())
-        // 下へ送ると薄い帯（iOS の大きな見出しが縮む動き）。MAGI の文字と自動作成の状態の行を隠し、画面名（帯のときだけ出す）・状態の札・保存の語は残す。
-        val statusLine = if (ui.loaded && !ui.running && !compact) boardStatusLines(ui.engineRan, ui.hasResult, ui.checkRev > 0, ui.bestHard, ui.bestSoft, ui.breakdown, ui.ranBeforeEdit).first else null
         val saveWord = if (ui.loaded) topBarSaveWord(ui.saveState) else null
         val saveWordView: @Composable () -> Unit = {
             if (saveWord != null) MagiTextButton(onClick = onSaveWord, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 6.dp)) {
@@ -1372,9 +1394,9 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 「MAGI」は文字だけ（塗りの札をやめた）。縦 6dp の余白は残す＝バーの高さは変えない。
+            // どの月の表かを、どのタブでも左上に出す。
             if (!compact) Text(
-                "MAGI",
+                if (ui.loaded) monthLabel(ui.startDate) else "MAGI",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
@@ -1388,16 +1410,11 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
                 val label: String; val fg: Color; val bg: Color
                 when {
                     ui.running -> { label = runningBadgeLabel(ui.breakdown, ui.bestHard, ui.equalizing); fg = MaterialTheme.colorScheme.onPrimaryContainer; bg = MaterialTheme.colorScheme.primaryContainer }
-                    ok -> { label = readyBadgeLabel(ui.bestSoft, ui.breakdown); fg = MaterialTheme.colorScheme.onTertiaryContainer; bg = MaterialTheme.colorScheme.tertiaryContainer }
+                    ok -> { label = READY_BADGE; fg = MaterialTheme.colorScheme.onTertiaryContainer; bg = MaterialTheme.colorScheme.tertiaryContainer }
                     ui.hasResult -> { label = "必須違反 ${displayHardText(ui)}"; fg = MaterialTheme.colorScheme.onErrorContainer; bg = MaterialTheme.colorScheme.errorContainer }
-                    else -> { label = boardStatusLines(ui.engineRan, ui.hasResult, ui.checkRev > 0, ui.bestHard, ui.bestSoft, ui.breakdown, ui.ranBeforeEdit).second; fg = MaterialTheme.colorScheme.onSurfaceVariant; bg = MaterialTheme.colorScheme.surfaceVariant }
+                    else -> { label = boardBadgeLabel(ui.checkRev > 0, ui.bestHard, ui.breakdown); fg = MaterialTheme.colorScheme.onSurfaceVariant; bg = MaterialTheme.colorScheme.surfaceVariant }
                 }
-                // 札の前に自動作成の状態（2026-10-14 利用者レビュー: 「未計算」では、警告が今の勤務表の評価か分からなかった）。
-                if (!wrap) {
-                    saveWordView()
-                    if (statusLine != null) Text(statusLine, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2,
-                        modifier = Modifier.padding(end = 6.dp).widthIn(max = 96.dp))
-                }
+                saveWordView()
                 // 必須違反が残るときは「順に見る」巡回の入口（勤務表のセルを必須から順に開く）。
                 val tourable = !ui.running && ui.hasResult && ui.bestHard > 0L && onHardTour != null
                 if (tourable) {
@@ -1421,14 +1438,6 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
-        }
-        if (wrap && (statusLine != null || saveWord != null)) Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End,
-        ) {
-            if (statusLine != null) Text(statusLine, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = a11yMaxLines(LocalDensity.current.fontScale),
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-            saveWordView()
         }
       }
       }
@@ -1532,10 +1541,9 @@ internal fun BottomCommandBar(ui: UiState, vm: MagiViewModel, secondary: Boolean
 internal fun MagiBottomNav(selected: Int, collapsed: Boolean = false, onExpand: () -> Unit = {}, onSelect: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val items = listOf(
-        Triple("ホーム", Icons.Filled.Home, "ホーム"),
+        Triple("今月", Icons.Filled.Home, "今月の流れと、残っている問題"),
         Triple("勤務表", Icons.Filled.DateRange, "勤務表"),
-        Triple("編集", Icons.Filled.Edit, "初期設定と制約の編集"),
-        Triple("分析", Icons.Filled.Assessment, "分析と違反"),
+        Triple("条件", Icons.Filled.Edit, "希望・必要人数・職員・決まり"),
         Triple("設定", Icons.Filled.Settings, "設定とデータ"),
     )
     // 既定の選択色（secondaryContainer）はバーの地と見分けられず、いまどのタブかが見えない。
@@ -1631,7 +1639,7 @@ internal fun EmptyStateCard(onOpen: () -> Unit, onSample: () -> Unit, onNew: () 
             MagiOutlinedButton(onClick = onSample, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text("サンプルで試す", style = MaterialTheme.typography.labelLarge)
             }
-            // [⛏6] ゼロから作る起点。最小データで開始し、編集タブ(年次マスター)へ誘導する。
+            // [⛏6] ゼロから作る起点。最小データで開始し、条件タブ(年次マスター)へ誘導する。
             MagiOutlinedButton(onClick = onNew, enabled = !loading, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                 Text("新規につくる（空から）", style = MaterialTheme.typography.labelLarge)
             }

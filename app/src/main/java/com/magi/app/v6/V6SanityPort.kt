@@ -199,15 +199,15 @@ object V6SanityPort {
             "パート等で入れない指定なら、このままで構いません", neutral = true, zeroCap = true)
     }
 
-    /** 直す場所＝編集タブの区分と節の見出し（`MagiApp.kt` の区分・`CollapsibleSection`・各カードの題と同じ名前。見出しを変えたらここも）。
+    /** 直す場所＝条件タブの区分と節の見出し（`MagiApp.kt` の区分・`CollapsibleSection`・各カードの題と同じ名前。見出しを変えたらここも）。
      *  文の最初の場所だけ [EDIT] を前に付け、同じ文の 2 つ目からは区分から書く。 */
     private object Place {
-        const val TAB = "編集タブ"
-        const val EDIT = "編集タブの"
+        const val TAB = "条件タブ"
+        const val EDIT = "条件タブの"
         const val WISH = "『月次条件』の『希望シフト登録』"
         const val NEED = "『月次条件』の『必要人数設定』"
         const val NEED_DAYS = "『月次条件』の『日別の必要人数（例外）一覧』"
-        const val MONTH = "『月次条件』の『対象の月』"
+        const val MONTH = "『月次条件』のいちばん上"
         const val STAFF = "『職員管理』"
         const val SHIFT = "『年間マスター』の『① シフト・グループ』"
         const val SKILL = "『年間マスター』の『② スキルグループ』"

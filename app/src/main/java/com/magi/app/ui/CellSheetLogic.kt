@@ -795,9 +795,6 @@ internal const val SAVE_RETRY_BUTTON = "もう一度保存する"
 internal const val SAVE_FAILED_NOTICE = "自動保存できませんでした（空き容量不足の可能性）。「$SAVE_RETRY_BUTTON」を押してください"
 internal const val HOME_SAVE_FAILED_LINE = "自動保存できていません。端末の空き容量を確かめてください"
 internal const val TOP_BAR_SAVE_FAILED = "保存できていません"
-/** 上部の札の幅の境界（3.657.0 の名前列と同じ）。これより狭いと自動作成の状態を札の下の行へ畳む。 */
-internal const val TOP_BAR_NARROW_DP = 396
-
 /** 上部の札の左に出す保存の語。失敗のときだけ（押すと保存の失敗のダイアログ）。 */
 /** 上部の巡回の入口。省略されても数が残るよう、数を前に置く。人員不足は巡回に入らない（日の印から）が必須の件数には入るので、
  *  人数を並べる（か所と人は足さない）。旧: か所だけで、隣の「必須違反 4」と数が合わなかった（2026-10-25 実機）。 */
@@ -814,8 +811,6 @@ internal fun stopButtonLabel(running: Boolean, fixSearching: Boolean, agentRunni
 }
 
 internal fun topBarSaveWord(s: SaveState): String? = if (s == SaveState.Failed) TOP_BAR_SAVE_FAILED else null
-
-internal fun topBarStatusWrapped(widthDp: Int): Boolean = widthDp < TOP_BAR_NARROW_DP
 
 internal fun saveFailDialogTitle(d: SaveFailDialog): String = if (d == SaveFailDialog.AGAIN) "まだ保存できていません" else "自動保存できませんでした"
 internal const val SAVE_FAIL_DIALOG_BODY = "端末に書き込めません（空き容量が足りない可能性があります）。"
@@ -1034,8 +1029,7 @@ internal fun applyCountButton(n: Int): String = if (n >= 2) "この${n}か所の
 internal const val BACK_TO_FIXES_BUTTON = "別案を見る"
 
 /** 必須 0 の結果の札。「配布可」とは言い切らず、配布前の確認へ案内する（押すと配布前の確認が開く）。 */
-internal fun readyBadgeLabel(soft: Long, breakdown: Map<String, Int> = emptyMap()): String =
-    if (soft > 0) "要調整 ${unitTotals(breakdown, MirrorKeys.soft) ?: "${soft}件"}・配布前の確認" else "必須違反 0・配布前の確認"
+internal const val READY_BADGE = "必須違反 0・配布前の確認"
 
 /** 集計期間（見出しの 2 行目）。 */
 internal fun periodLine(startDate: String, days: Int): String? =
@@ -1610,7 +1604,7 @@ internal fun preRunProceedLabel(hasResult: Boolean): String = if (hasResult) "�
 /** 同じ探索の設定で再作成するときの一言。[top]＝前回いちばん多い必須違反（「族名（N単位）」）。 */
 internal fun preRunRepeatHintText(top: String?): String =
     "前回と同じ組む時間・方式で再作成します。" + (top?.let { "前回いちばん多い必須違反は${it}です。" } ?: "") +
-        "同じ設定では同じ違反が残りやすいため、編集タブでこれを 1 つ緩めると減る見込みがあります。"
+        "同じ設定では同じ違反が残りやすいため、条件タブでこれを 1 つ緩めると減る見込みがあります。"
 
 /**
  * 「勤務表を作成する」を一度見たら出さない基準＝設定と希望と、再作成で外れる手置きのセル（[clears]）。
@@ -1990,8 +1984,9 @@ internal const val EDIT_COUNT_FOOTER = "年間マスターの③で設定しま�
 internal const val SETTINGS_COLORS_HEADING = "色"
 internal const val BUDGET_CHANGE_BUTTON = "組む時間を変える"
 internal fun budgetShortLine(sec: Int): String = "組む時間 ${budgetText(sec)}"
-/** [3.714.0] 編集タブの見出しと 1 行。 */
-internal const val EDIT_TAB_LINE = "希望・人数・基本"
+/** 月次条件で切り替える 2 つのカレンダーと、ほかの入れ方の見出し。 */
+internal val COND_PICKS = listOf("希望", "必要人数")
+internal const val COND_OTHER_INPUT = "ほかの入れ方"
 
 /** 名前・記号が引けないときの共通の表示（番号を見せない）。 */
 internal const val UNKNOWN_LABEL = "—"
@@ -2106,7 +2101,7 @@ internal fun homePlan(
 /** ホームの主カードの区画。並びの順は `homeCardSections` が決め、`OperatorNextActionCard` はその順に描くだけ（C# `HomeCardSectionsOf` と 1 対 1）。 */
 internal enum class HomeSection { CREATION, HEADLINE, BADGES, STATUS, NEXT_ITEMS, PROGRESS, PRIMARY, HELPER, OTHERS, DETAIL, SATISFACTION, INFO }
 
-/** 主ボタンが分析タブへ行く段（「ほかの問題を見る」と行き先が同じ）。 */
+/** 主ボタンが今月タブへ行く段（「ほかの問題を見る」と行き先が同じ）。 */
 private val homeActionsToAnalysis = setOf(HomeAction.SHOW_MOVE, HomeAction.SHOW_LIST)
 
 /**
@@ -2141,7 +2136,7 @@ internal const val HOME_SCORE_MEANING = "でき具合の意味"
 internal const val HOME_REDRAFT_ITEM = "下書きから作り直す（元に戻せます）"
 internal const val HOME_PRE_DIST_BUTTON = "配布前の確認"
 internal const val PRE_DIST_TITLE = "配布前の確認"
-internal const val HOME_SOFT_NOTE = "要調整は分析で確認"
+internal const val HOME_SOFT_NOTE = "要調整の内訳は下の「くわしい診断」にあります"
 internal const val HOME_OTHERS_BUTTON = "ほかの問題を見る"
 internal const val INTERRUPTED_TITLE = "前回の勤務表づくりは途中で止まりました"
 internal const val EMPTY_STATE_TITLE = "データを開く"
@@ -2234,7 +2229,7 @@ internal fun cellSheetBadge(severity: CellSeverity, tourAt: Int? = null, tourTot
 /** 足りない側の人探しのボタンを塗りにするか（S-4）。セルに人員不足以外の問題もあれば外枠（主は「変更案を探す」＝INV-09）。 */
 internal fun shortSideFilled(families: List<String>): Boolean = families.all { it == "covU" }
 
-/** [3.707.0 E-2] 編集タブの見出しカードの主ボタン（塗りは 1 つ＝INV-09）。RERUN は下部バーの「再作成」、PANEL は開いている入力パネルの適用ボタン。 */
+/** [3.707.0 E-2] 条件タブの見出しカードの主ボタン（塗りは 1 つ＝INV-09）。RERUN は下部バーの「再作成」、PANEL は開いている入力パネルの適用ボタン。 */
 internal enum class EditHeaderPrimary { EDIT_NEED, OPEN_MASTER, ADD_STAFF, RERUN, PANEL }
 internal enum class EditHeaderSecondary { WISH_CONFLICTS }
 
@@ -2262,7 +2257,7 @@ internal const val EDIT_NEED_BUTTON = "必要人数を編集する"
 internal const val WISH_CONFLICTS_BUTTON = "ぶつかっている希望を見る"
 
 /**
- * [3.707.0 E-2] 編集タブ（[scope] 0=月次条件／1=職員管理／2=年間マスター）の見出し。点は 3 つまで、1 点に単位は 1 つ（INV-07）。
+ * [3.707.0 E-2] 条件タブ（[scope] 0=月次条件／1=職員管理／2=年間マスター）の見出し。点は 3 つまで、1 点に単位は 1 つ（INV-07）。
  * 主ボタン（Q10）: 実行中は無し、入力パネルを開いている間は PANEL、結果のあとに条件を変えた（[ranBeforeEdit]）なら RERUN、
  * 職員かシフトが無ければ OPEN_MASTER（シフトはあって職員だけ無ければ ADD_STAFF）、それ以外は区分ごとの主（月次＝EDIT_NEED）。
  */
@@ -2327,7 +2322,7 @@ internal fun listResumeIndex(rows: List<ProblemRow>, pickedIdx: Int?, cell: Pair
     problemPickedIndex(rows, pickedIdx, cell, pickedFamily)
         ?: pickedIdx?.takeIf { cell != null && rows.isNotEmpty() }?.coerceIn(0, rows.lastIndex)
 
-/** [3.707.0 3a-3] 下部バーの作成ボタンを外枠にするか（編集タブでは見出しの主が RERUN のときだけ塗り）。 */
+/** [3.707.0 3a-3] 下部バーの作成ボタンを外枠にするか（条件タブでは見出しの主が RERUN のときだけ塗り）。 */
 internal fun editBarSecondary(plan: EditHeaderPlan): Boolean = plan.primary != null && plan.primary != EditHeaderPrimary.RERUN
 
 /** [3.707.0 3b-1] 希望カードの職員の行。 */
@@ -2348,6 +2343,8 @@ internal fun extWishRemainText(shifts: List<String>, selected: Set<Int>): String
 }
 internal const val CLEAR_SELECTION_BUTTON = "選択を外す"
 internal const val GROUP_EQUALIZE_BUTTON = "グループ内の回数をそろえる"
+internal const val TABLE_ACTIONS_HEADING = "表をまとめて直す"
+internal const val TABLE_ACTIONS_NOTE = "「希望を反映する」は、登録済みの希望で勤務表を上書きします。どれも元に戻せます。"
 internal const val GROUP_EQUALIZE_NOTE = "グループ内の回数（同じグループの人どうし・シフトごと）を、同じ日の入れ替え（別のグループの人も使います）でそろえます。個人の範囲や適切回数の目標がある人は、その範囲の中の位置でそろえます（範囲が少なめの人は少なめのまま）。個人の下限・上限は外さず、必須違反は増やしません。要調整は増えることがあります。元に戻せます"
 internal const val GROUP_EQUALIZE_NONE = "グループ内の回数はこれ以上そろえられません（希望・固定・個人の上下限・必須違反の増加で入れ替えられません）"
 /** そろえる対象なし（選んだシフトに 2 人以上で比べるグループが無い）。[GROUP_EQUALIZE_NONE] の理由（希望・固定…）は当たらないので別の文。 */

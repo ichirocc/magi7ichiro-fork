@@ -213,14 +213,14 @@ suspend fun MagiViewModel.aiFindDays(q: AiInput.DayQuery): String {
     return "条件: ${AiInput.describe(st, q)}\n" + AiInput.describeDays(st, q, results)
 }
 
-/** 人が見落としやすい点（3.727.149、分析タブ）: 今の勤務表から計算する。AI は使わない。 */
+/** 人が見落としやすい点（3.727.149、今月タブ）: 今の勤務表から計算する。AI は使わない。 */
 fun MagiViewModel.oversightFindings(): List<com.magi.app.v6.OversightCheck.Finding> {
     val st = state ?: return emptyList()
     val sched = currentSchedule?.map { it.copyOf() }?.toTypedArray() ?: Array(st.schedule.size) { st.schedule[it].toIntArray() }
     return com.magi.app.v6.OversightCheck.find(st, sched)
 }
 
-/** 分析タブの思考誘導（3.727.150）: 見落としやすい点の文と、次の一手の候補（MAGI の順）。 */
+/** 今月タブの思考誘導（3.727.150）: 見落としやすい点の文と、次の一手の候補（MAGI の順）。 */
 data class AiGuideView(val oversight: List<String>, val steps: List<AiInput.NextStep>)
 
 fun MagiViewModel.guideView(): AiGuideView {

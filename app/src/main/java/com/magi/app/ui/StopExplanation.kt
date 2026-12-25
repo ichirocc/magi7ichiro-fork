@@ -20,7 +20,7 @@ internal fun stopExplanationOf(s: V6FinalPort.StopSummary, breakdown: Map<String
         val pins = h.pins.joinToString("、") { "${it.name}を ${it.needed}回（固定は ${it.fixed}回）" }
         return StopExplanation("$lead。残る必須違反 ${hard}は、${pins}にできれば、上限 0 の日に置いて" +
             (if (h.hardIf == 0) "なくせます" else "減らせます（合計 ${s.remainingHard}→${h.hardIf}）") +
-            "。回数の固定を優先したので、そのままにしています。ゆるめるときは、ホームの「原因の診断」から。", StopNext.RELAX_PIN)
+            "。回数の固定を優先したので、そのままにしています。ゆるめるときは、今月タブの「くわしい診断」から。", StopNext.RELAX_PIN)
     }
     return when (s.kind) {
         V6FinalPort.StopKind.DEADLINE ->
@@ -52,10 +52,10 @@ internal fun stopExplanationOf(s: V6FinalPort.StopSummary, breakdown: Map<String
 internal fun stopNextLabel(n: StopNext): String? = when (n) {
     StopNext.NONE -> null
     StopNext.MORE_TIME -> "設定タブの「組む時間を変える」で組む時間を延ばし、再作成する"
-    StopNext.REVIEW_STAFFING -> "編集タブの「年間マスター」①で、担当できる職員を確認する"
-    StopNext.REVIEW_WISHES -> "編集タブの「月次条件」で希望を見直す"
-    StopNext.FIND_FIX -> "分析タブで直し方を探す"
-    StopNext.RELAX_PIN -> "ホームの「原因の診断」で回数の固定をゆるめる"
+    StopNext.REVIEW_STAFFING -> "条件タブの「年間マスター」①で、担当できる職員を確認する"
+    StopNext.REVIEW_WISHES -> "条件タブの「月次条件」で希望を見直す"
+    StopNext.FIND_FIX -> "今月タブの「残っている問題」で直し方を探す"
+    StopNext.RELAX_PIN -> "今月タブの「くわしい診断」で回数の固定をゆるめる"
 }
 
 /** 「止めていた回数固定」の並び: 必須違反を残している固定（[V6FinalPort.StopSummary.pinHold]）を先に、あとは止めた試行の多い順のまま。 */

@@ -37,12 +37,13 @@ import androidx.compose.ui.unit.dp
  */
 @Composable
 internal fun AiImageImportRow(
-    enabled: Boolean, now: AiImage.Session?, start: (Uri) -> Unit, close: () -> Unit,
+    asRow: Boolean = false, enabled: Boolean, now: AiImage.Session?, start: (Uri) -> Unit, close: () -> Unit,
     summary: (AiImage.Read) -> AiImage.Summary?, apply: (AiImage.Read, Boolean) -> Unit,
 ) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(start) }
-    MagiOutlinedButton(onClick = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, enabled = enabled,
-        modifier = Modifier.fillMaxWidth()) { Text(AI_IMAGE_BUTTON) }
+    val open = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+    if (asRow) MagiGroupRow(AI_IMAGE_BUTTON, enabled = enabled, onClick = open)
+    else MagiOutlinedButton(onClick = open, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(AI_IMAGE_BUTTON) }
     val session = now ?: return
     val busy = session.progress != null
     val error = session.error

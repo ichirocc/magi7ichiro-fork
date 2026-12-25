@@ -518,7 +518,7 @@ class V6SanityPortTest {
         val issue = issues.single { it.where == "s0さんの「X」対象外（上限0）" }
         assertTrue(issue.neutral && issue.zeroCap)
         assertEquals("対象外（上限0） のシフトに希望が1件（8/1(土)）載っています。希望どおり入るので要調整に数えます", issue.problem)
-        assertEquals("編集タブの『月次条件』の『希望シフト登録』でs0さんと希望を確かめてください", issue.fix)
+        assertEquals("条件タブの『月次条件』の『希望シフト登録』でs0さんと希望を確かめてください", issue.fix)
         assertTrue("上限" !in issue.fix)
         assertTrue(issues.none { it.where.contains("衝突") })
         // [backlog #11] 直す項目には数えない

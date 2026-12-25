@@ -190,7 +190,7 @@ class AiInputTest {
         assertEquals("全員がそろう日（できるだけ守る）: G の全員が 第3週 に 休 以外の日を 1 日以上", AiInput.describe(st, p.items[0]))
     }
 
-    /** AI による分析の事実（3.727.148）: 分析タブの結論と、違反が集まる職員・日。ログの行は残りの字数に足す。 */
+    /** AI による分析の事実（3.727.148）: 今月タブの結論と、違反が集まる職員・日。ログの行は残りの字数に足す。 */
     @Test fun analysisFactsUseTheAnalysisResults() {
         val ui = UiState(
             hasResult = true, engineRan = true, bestHard = 2, startDate = "2026-12-01",

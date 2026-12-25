@@ -4,7 +4,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 分析タブが「作成中」と見なす段（作成前の診断を並べない）。閉じている間の作成も含め、短い違反チェックは含めない。 */
+/** 今月タブが「作成中」と見なす段（作成前の診断を並べない）。閉じている間の作成も含め、短い違反チェックは含めない。 */
 class EngineBuildingTest {
     @Test fun foregroundAndBackgroundRunsButNotAQuickCheck() {
         assertTrue(engineBuilding(UiState(running = true, keepScreenOn = true)))

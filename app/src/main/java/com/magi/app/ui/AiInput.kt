@@ -174,7 +174,7 @@ object AiInput {
     }
 
     /**
-     * AI による分析に渡す事実（3.727.148）: 分析タブと同じ結論（状態・作成の終わり方・根拠・必須と要調整の内訳と理由・設定の問題・
+     * AI による分析に渡す事実（3.727.148）: 今月タブと同じ結論（状態・作成の終わり方・根拠・必須と要調整の内訳と理由・設定の問題・
      * 必須の原因・人員不足の緩和案・違反が集まる職員と日、3.727.149 で見落としやすい点 [oversight]）を日本語の箇条書きにし、残りの字数にログの結果の行（[log]）を足す。上限 [MAX_LOG_CHARS]。
      */
     fun analysisFacts(ui: UiState, log: String = "", oversight: List<String> = emptyList()): String {
@@ -378,7 +378,7 @@ object AiInput {
     }
     // シフトの名前ではない欄: 勤務そのもの（「夜勤の次の日は勤務を入れないで」は休みの話）・日や数・全員
     private val NOT_SHIFT = Regex("^(?:(?:出勤|勤務|仕事|しごと|シフト|予定|(?:ほか|他|別)(?:の(?:シフト|勤務))?|何か|なにか|何も|なにも|全員|みんな|職員|スタッフ)日?)$|[0-9?]|次|翌|前の日|前日|連|続|以上|以内|まで|^$")
-    internal const val SAME_NAME = "$AI_IMAGE_SAME_NAME。編集タブ＞職員管理で名前を区別してから入れてください"
+    internal const val SAME_NAME = "$AI_IMAGE_SAME_NAME。条件タブ＞職員管理で名前を区別してから入れてください"
 
     /** 置き換え・挿入・削除のどれか 1 回以内で同じになるか。 */
     internal fun editDistanceAtMostOne(a: String, b: String): Boolean {
