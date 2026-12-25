@@ -87,8 +87,9 @@ internal enum class BottomBarMode { NONE, COMMAND, MERGED_WEEK, HIDDEN }
  * シートを開いていて最適化中でなければバーごと隠す（シートが代わる）。実行中は「やめる」を必ず残す。
  * 違反の前後はバーに置かない（UI-S4、2026-10-28）＝問題は上部の札で開く一覧とシートの「次の違反 ▶」から。
  */
-internal fun bottomBarMode(loaded: Boolean, scheduleTab: Boolean, sheetOpen: Boolean, busy: Boolean): BottomBarMode = when {
+internal fun bottomBarMode(loaded: Boolean, scheduleTab: Boolean, sheetOpen: Boolean, busy: Boolean, empty: Boolean = false): BottomBarMode = when {
     !loaded -> BottomBarMode.NONE
+    !scheduleTab && empty -> BottomBarMode.HIDDEN
     !scheduleTab -> BottomBarMode.COMMAND
     sheetOpen && !busy -> BottomBarMode.HIDDEN
     else -> BottomBarMode.MERGED_WEEK

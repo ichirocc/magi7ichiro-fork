@@ -149,7 +149,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 
 ### 4.2 セクション見出し ⬜（`MagiSectionHeader` は 3.409.10 で撤去）
 - 実装はあったが**呼出0のまま採用されなかった**（約660コミット）。実際の見出しは
-  `CollapsibleSection(title=…)`（編集タブの折りたたみ節）と、カード内で直接書く
+  `CollapsibleSection(title=…)`（条件タブの折りたたみ節）と、カード内で直接書く
   `typography.titleMedium`（51箇所）で成り立っている。使われない部品を「用意されている」と
   示し続けると、3.409.8 のように**この ✅ を根拠に撤去を見送る**判断を招くため、部品ごと撤去した。
 - 51箇所を共通部品へ寄せるのは、視覚上の利得が無い割に回帰リスクのある大きな改修＝別途の判断。
@@ -185,7 +185,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```
 - 中央に大数値（`displaySmall`＝40sp Bold・等幅数字。リデザイン A段 手順6）、下に 8dp の `LinearProgressIndicator(progress=score/max)`。
 - 色: score高=green / 中=blue / 低=orange（しきい値は呼び出し側）。
-- 用途: 分析タブの総合スコア、ホームの満足度（`CopilotCard` の満足度行を置換可）。
+- 用途: 今月タブの総合スコア、ホームの満足度（`CopilotCard` の満足度行を置換可）。
 
 ### 4.7 MagiLabeledSlider ⬜
 ```kotlin
@@ -302,7 +302,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 ［凡例］の `LegendSheet`・［検索］） → `ScheduleGrid`(`MagiFlatGrid`、左上は見えている日の範囲) →
 `WishActionsRow`（［希望を反映する］［希望の一括操作］、集計の上） → `TallyCard`(**既定は展開**＝3.514.0。3.648.0 の折りたたみは 3.650.0 で戻した。
 職員別/日別を `MagiSegmentedControl` で切替。[3.651.0] 見出し行は `StickyHeaderTable` で本体の上端に留める＝日ヘッダと同じ手。
-編集タブ「回数（1人あたり）」の `StaffShiftMatrixCard` は目標(apt)編集も兼ねる別ビューとして併存)。
+条件タブ「回数（1人あたり）」の `StaffShiftMatrixCard` は目標(apt)編集も兼ねる別ビューとして併存)。
 旧 `ViolationFilterBar`・`SearchLegendBar`・`WishApplyCard` は廃止。
 セル編集は `CellEditSheet`（画面下の固定パネル・固定配置のシフトボタン、2026-09-25）。シフト色は §1.3。
 [3.481.0] **日ヘッダは縦スクロールで画面上端に留まる**（`MagiFlatGrid` のヘッダ行を本体と `hScroll` 共有の独立行にし、
@@ -322,7 +322,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 
 ### 5.3 編集 🟡
 3サブタブ **月次条件（毎月）／職員管理（随時）／年間マスター（制度変更時）**（`MagiSegmentedControl`→`editScope`。
-3.114.0 で「いつ触るか」で再編。旧: 今月の調整／シフト希望／基本マスター）。年間マスターは**5節に集約**（①シフト・グループ ②スキルグループ ③回数[目標/個人/グループ] ④人数と組み合わせ[C41/C42/C41s/C42s] ⑤並び・くり返し[cons系]）。各節先頭に `SectionNote`。フォーム/ダイアログは `DialogHeader`＋共有3ボタンで統一（§4.14）。`WishActionsRow`✅（3.648.0 で勤務表タブの希望の 2 操作を 1 行に。旧 `WishApplyCard`）。一覧の `MagiListRow` 化は段階移行。
+3.114.0 で「いつ触るか」で再編。旧: 今月の調整／シフト希望／基本マスター）。年間マスターは**5節に集約**（①シフト・グループ ②スキルグループ ③回数[目標/個人/グループ] ④人数と組み合わせ[C41/C42/C41s/C42s] ⑤並び・くり返し[cons系]）。各節先頭に `SectionNote`。フォーム/ダイアログは `DialogHeader`＋共有3ボタンで統一（§4.14）。`TableActionsGroup`✅（3.648.0 で勤務表タブの希望の 2 操作を 1 行に。旧 `WishApplyCard`）。一覧の `MagiListRow` 化は段階移行。
 [3.482.0] **職員の一覧・入退職・所属・スキル割当は「職員管理」ドアだけ**（年間マスター①の職員節と②の「職員のスキル割当」は撤去＝3.114.0 の「併存」を上書き）。
 ①の見出しは日本語のみ（旧 LOADOUT/ARSENAL/SQUAD/PARTY/MATRIX の英語コードネームは撤去）。
 ⑤の並び4族は**起点シフトごとのチップ**（`SeqFamilyGrouped`＝「【Dﾃ の次の日】[B4 ×][A4 ×]… ＋追加」）で集約表示し、同じ並びの重複は追加/変更ダイアログの入口で拒否（族をまたぐ同一の並びも）。
@@ -345,7 +345,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 `AttentionBody`(日別・人別＋「要確認のみ」トグル)/`BreakdownBody`(**違反内訳=全20種/100%**・fair/weekly含む・
 「重大のみ」トグル)へロジック不変で分割）/ `FixSuggestionCard`(1手提案。3.483.0: 結果あり＆必須>0なら自動で探索＝ホームと同じ挙動)。
 プロ時のみ `V6DashboardCard`。[3.483.0] `AnalysisTriageCard` 末尾の「▶ 勤務表をつくる」は撤去（固定フッターに一本化）。
-[3.727.152] 分析タブは ①何が起きているか（`AnalysisStateCard`）→ ②なぜ起きているか（`AnalysisCauseCard`・`HardCauseCard`・`OversightCard`）→ ③どう直すか（`AiGuideCard`・`FixSuggestionCard`）の 3 段（段の見出し `AnalysisStage`）。`AnalysisTriageCard` は 2 枚に分けて撤去。
+[3.727.152] 今月タブは ①何が起きているか（`AnalysisStateCard`）→ ②なぜ起きているか（`AnalysisCauseCard`・`HardCauseCard`・`OversightCard`）→ ③どう直すか（`AiGuideCard`・`FixSuggestionCard`）の 3 段（段の見出し `AnalysisStage`）。`AnalysisTriageCard` は 2 枚に分けて撤去。
 > 旧記述の `OverviewDashboard` / `CheckSummaryView` / `BottleneckCard` は**いずれも撤去済み**
 > （3.83.0・3.286.0・3.103.1。`AttentionCardsSection` と `ConfirmListCard` が上位互換だったが、
 > その2枚と`BreakdownCard`も3.459.0で`ViolationHubCard`へ統合済み）。

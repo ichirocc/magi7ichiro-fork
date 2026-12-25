@@ -58,7 +58,7 @@ class StopExplanationTest {
         for (k in StopKind.values()) {
             val e = stopExplanationOf(s(k, 2, early = k != StopKind.DEADLINE).copy(provenHard = 2, pinHold = hold, capDays = true))!!
             assertEquals((if (k == StopKind.DEADLINE) "組む時間（120 秒）いっぱい探しました" else "84 秒で終えました") +
-                "。残る必須違反 2件は、Aさんの休を 10回（固定は 9回）にできれば、上限 0 の日に置いて減らせます（合計 2→1）。回数の固定を優先したので、そのままにしています。ゆるめるときは、ホームの「原因の診断」から。", e.line)
+                "。残る必須違反 2件は、Aさんの休を 10回（固定は 9回）にできれば、上限 0 の日に置いて減らせます（合計 2→1）。回数の固定を優先したので、そのままにしています。ゆるめるときは、今月タブの「くわしい診断」から。", e.line)
             assertEquals(StopNext.RELAX_PIN, e.next)
         }
         val two = PinHold(0, "A 12/30(水)=休・B 12/30(水)=日", listOf(PinNeed(0, 0, "Aさんの休", 9, 10), PinNeed(1, 0, "Bさんの休", 8, 7)))

@@ -12,11 +12,10 @@ import org.junit.Test
  */
 class Review3697Test {
     @Test fun uiLinesUseTheFixedWords() {
-        assertEquals("画面: ホーム", OpLogText.uiLine(UiOp.Tab(0)))
+        assertEquals("画面: 今月", OpLogText.uiLine(UiOp.Tab(0)))
         assertEquals("画面: 勤務表", OpLogText.uiLine(UiOp.Tab(1)))
-        assertEquals("画面: 編集", OpLogText.uiLine(UiOp.Tab(2)))
-        assertEquals("画面: 分析", OpLogText.uiLine(UiOp.Tab(3)))
-        assertEquals("画面: 設定", OpLogText.uiLine(UiOp.Tab(4)))
+        assertEquals("画面: 条件", OpLogText.uiLine(UiOp.Tab(2)))
+        assertEquals("画面: 設定", OpLogText.uiLine(UiOp.Tab(3)))
         assertEquals("巡回 開始: 必須違反 5か所", OpLogText.uiLine(UiOp.TourStart(5)))
         assertEquals("巡回 終了: 3/5", OpLogText.uiLine(UiOp.TourEnd(2), tourTotal = 5))
         assertEquals("作成前の確認: 開く", OpLogText.uiLine(UiOp.PreRunOpen))

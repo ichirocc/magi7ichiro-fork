@@ -111,7 +111,7 @@ MagiRoot（唯一の合成ルート）
 | `mapParallel`（`MirrorCore.kt`） | Util | 純関数を並列に適用し**入力順**で返す。後処理の共同 LNS 2 本が候補の評価だけをこれへ配る（生成・採否は逐次＝決定論モードの結果は不変、3.569.0） |
 | `V6SearchOperators` / `V6LateOperators` / `V6SwapSuggester` | Engine-Operators | 近傍・交換・修復などの探索手 |
 | `SmartInitialScheduler` / `GreedyMirrorScheduler` | Engine-Seed | 初期解の生成（後者はテスト専用の旧生成器） |
-| `AiInput` / `OnDeviceAi` / `MagiViewModelAi` | UI-Logic / Platform | 端末内の生成 AI（AICore の Gemini Nano）で言葉から希望・ルールを読み取る／分析タブの思考誘導（次の一手の候補から選ぶ、3.727.150）。AI が書いた値は利用者の文（`AiInput.Heard`）と照らし、文に無ければ聞き返す（3.727.151）。AI の出力は `AiInput` が照合・検査し、確認画面で選んだ行だけを既存の経路で入れる（3.727.141、最適化の計算には使わない）。生成の失敗は `OnDeviceAi.Result` に ML Kit のエラーコードと待ち時間を載せ、混雑（BUSY）は待って 3 回まで試し、理由をログ（「AI の生成に失敗: コード N」）と画面の文（`AiInput.failMessage`）に出す（3.727.155） |
+| `AiInput` / `OnDeviceAi` / `MagiViewModelAi` | UI-Logic / Platform | 端末内の生成 AI（AICore の Gemini Nano）で言葉から希望・ルールを読み取る／今月タブの思考誘導（次の一手の候補から選ぶ、3.727.150）。AI が書いた値は利用者の文（`AiInput.Heard`）と照らし、文に無ければ聞き返す（3.727.151）。AI の出力は `AiInput` が照合・検査し、確認画面で選んだ行だけを既存の経路で入れる（3.727.141、最適化の計算には使わない）。生成の失敗は `OnDeviceAi.Result` に ML Kit のエラーコードと待ち時間を載せ、混雑（BUSY）は待って 3 回まで試し、理由をログ（「AI の生成に失敗: コード N」）と画面の文（`AiInput.failMessage`）に出す（3.727.155） |
 | `AiOrders` / `AiSequence` | UI-Logic | 日をまたぐ並びの決まりを文から読む層（3.727.168、AI は使わない）。`AiOrders`＝文で言った並び（次の日・前の日・並べた順）と同じシフトの続け方（何日まで・何日以上）。`AiSequence`＝入れたいのか入れないのか・強さを文の言い切りで決め、禁止の並び（`cons3n`）・回避の並び（`cons3mn`）・守るとよい並び（`cons3`）へ振り分ける。シフトの間隔（`consGap`）は `AiMeaning.gaps`。AI の行の種類・日数は「その話が出た」手がかりにだけ使う。 |
 | `AiMonths` | UI-Logic | 月の名前を付けた日・曜日（「1月の水曜」「1月の希望です。9日休み」）を、日付に開く前に分ける（3.727.168）。期間に無い月の日は開かずに期間の外として断り、どの月か決まらない日は聞く。 |
 | `AiSentence` / `AiMeaning` | UI-Logic | 利用者の文を決まった手順で読む層（3.727.163、AI は使わない）。`AiSentence`＝数の種類（日付・回数・数える幅）と、2 人以上を言った文の「どこが誰の話か」。`AiMeaning`＝向き・強さ・打ち消しを AI の行と照らし、合わなければ行そのものを選ぶ札の問い（`AiInput.WHOLE`）か、行き先の案内（`案内|…`）にする。登録は `AiInput.applyRules`・`applyWishes`（純 Kotlin）が新しい状態と知らせを作り、ViewModel は 1 回で入れる（`applyRuleSet`）。 |
@@ -144,6 +144,7 @@ MagiRoot（唯一の合成ルート）
 | `MagiDashboardCards` ＋ `V6RemainingScreens` | UI-Analysis | 分析カード（違反の内訳 / 俯瞰 / チェック概要 / ボトルネック / 改善提案） |
 | `Ws1Editor` / `StaffRangeEditor` / `ConstraintEditor` / `WishEditor` / `NeedDayEditor` / `SkillGroupEditor` / `CountSettingsScreen` / `ShiftColorEditor` | UI-Editors | 「基本マスター」の各エディタ |
 | `MagiSetupCards` | UI-Setup | 初期設定・外観・データ操作などのカード群 |
+| `MonthFlow` / `MonthFlowStrip` | UI-Logic / UI | 4 つのタブの番号と、今月の流れ（条件 → つくる → 直す → 配る）の段・先頭の帯 |
 | `Affordance` ＋ `MagiComponents` | UI-Components | 共有部品（`DialogHeader`・3ダイアログボタン・`MagiSegmentedControl` 等） |
 
 ---

@@ -84,8 +84,8 @@ internal fun Ws1Card(ui: UiState, v: Ws1View, onEvent: (MagiEvent) -> Unit) {
                 color = cs.onSurfaceVariant, modifier = Modifier.padding(horizontal = 16.dp))
 
             // --- period ---
-            // [3.483.0 E-5] 対象の月は月次条件の「対象の月」で選ぶため、ここは日数だけ。
-            MagiGroup("期間の日数（月単位以外の特殊な期間用）", footer = "対象の月は「月次条件」の『対象の月』で選びます。") {
+            // [3.483.0 E-5] 対象の月は月次条件のいちばん上で選ぶため、ここは日数だけ。
+            MagiGroup("期間の日数（月単位以外の特殊な期間用）", footer = "対象の月は「月次条件」のいちばん上で選びます。") {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (v.days > 0) Text(DayText.range(v.startDate, 0, v.days - 1), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                     // 範囲外は黙って丸めず断る。縮めると後ろの日の希望・日別の必要人数が消えるので確認を挟む。
@@ -132,7 +132,7 @@ internal fun Ws1Card(ui: UiState, v: Ws1View, onEvent: (MagiEvent) -> Unit) {
                 GroupedAddRow("グループを追加する", enabled = !ui.running) { dialog = Ws1Dialog.AddGroup }
             }
 
-            // [3.482.0 編集タブ簡素化] 職員の一覧・追加・一括追加・削除は職員管理ドア（StaffManageCard）へ一本化。
+            // [3.482.0 条件タブ簡素化] 職員の一覧・追加・一括追加・削除は職員管理ドア（StaffManageCard）へ一本化。
 
             // --- groupShift bucket ---
             Column(Modifier.padding(horizontal = 16.dp)) {

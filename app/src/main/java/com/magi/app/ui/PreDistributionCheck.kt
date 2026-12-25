@@ -25,7 +25,7 @@ internal fun preDistributionRows(ui: UiState, csvLine: String?): List<PreDistRow
         PreDistRow("評価", if (evaluated) "最新の勤務表を評価済み" else "まだ評価していません（問題がないか調べてください）", evaluated, primary = !evaluated),
         PreDistRow("必須違反", hardText, ui.bestHard == 0L, primary = true),
         PreDistRow("要調整", softText, null),
-        PreDistRow("相談", if (consults == 0) "「相談中」に未解決の項目はありません" else "未完了 ${consults}件" + (if (held > 0) "（うち保留 ${held}件）" else "") + "（ホームの「相談中」）", consults == 0, primary = true),
+        PreDistRow("相談", if (consults == 0) "「相談中」に未解決の項目はありません" else "未完了 ${consults}件" + (if (held > 0) "（うち保留 ${held}件）" else "") + "（今月タブの「相談中」）", consults == 0, primary = true),
         PreDistRow("保存", csvLine ?: "まだ勤務表CSVに保存していません", csvLine?.startsWith("この内容で") == true, primary = true),
     )
 }

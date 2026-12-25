@@ -683,7 +683,6 @@ internal class OpNextPlan(
     val bigLabel: String, val bigAction: () -> Unit, val bigEnabled: Boolean,
     val helperLabel: String?, val helperAction: () -> Unit,
     val body: String? = null, val note: String? = null,   // 見出しの下の本文と注記
-    val bigColors: Pair<Color, Color>? = null,   // 主ボタンの地と文字。null＝primary（段の地色と 3:1 に届かない段だけ渡す）
 )
 
 /** ホームの「次にやること」（2026-10-29 画面案）: 番号つきの必須違反の行と「問題をすべて見る」。カードの中の面＝shapes.small。 */
@@ -722,6 +721,7 @@ private fun HomeNextList(items: List<HomeNextItem>, total: Int, fg: Color, onOpe
 @Composable
 internal fun OperatorNextActionCard(
     ui: UiState,
+    elapsedMs: () -> Long = { ui.elapsedMs },   // 作成の経過（1 秒ごとに変わる）。読むのは進捗の行だけ
     onMake: () -> Unit,      // 勤務表をつくる（最適化）
     // [3.126.0 撤去] onDraft（下書きをつくる=簡易作成）はユーザー判断で撤去。主導線は「勤務表をつくる」1本。
     onSmartInitial: () -> Unit,  // [新設] 初期解を作る（希望→C1優先の下書き。本最適化は続けない）
@@ -736,7 +736,7 @@ internal fun OperatorNextActionCard(
     onApplyMove: (com.magi.app.v6.FixSuggestion) -> Unit = {},   // [3.643.0] カードに出した手をこの場で当てる（押した時点で選び直さない＝統合仕様 INV-01）
     onAutoSearch: () -> Unit = {},  // [3.643.0] 必須違反が残り未探索なら 1 回だけ直し方を探す（旧 SmartActionCard の自動探索）。手の編集・元に戻すのあとも走る（auto＝ためらいの回数に入れない）
     onShowWishes: () -> Unit = {},  // [思考誘導S0/S3] ぶつかっている希望を見る（WishConflictDialog）
-    onShowList: () -> Unit = {},    // [思考誘導S0] 問題を見る（分析タブ）
+    onShowList: () -> Unit = {},    // [思考誘導S0] 問題を見る（今月タブ）
     outcomeLine: String? = null,    // [S5 §9] 直近の「希望を外して再作成」の結果（VM が鮮度を照合済み）
     savedLine: String? = null,      // 勤務表 CSV の保存状態（保存済み／今の内容と違う）。直した結果の行とは別に出す（両方あれば両方）
     consultLine: String? = null,    // [3.645.0/仕様 5.3] 相談中の件数（未確認事項）。完成の見出しは変えず、書き出しも止めない
@@ -806,11 +806,9 @@ internal fun OperatorNextActionCard(
         // [校正] 「やめる」は下部コマンドバーに常設済み。見出し文は下の進捗行と重複のため出さない（ユーザー赤囲い指示）。
         HomePlanKind.RUNNING -> OpNextPlan(cs.primaryContainer, cs.onPrimaryContainer, "", "", {}, false, null, onStop)
         HomePlanKind.MAKE -> OpNextPlan(cs.primaryContainer, cs.onPrimaryContainer, "",
-            "勤務表をつくる", onMake, true, "希望と期間の制約で下書きをつくる", onSmartInitial,
-            bigColors = cs.onPrimaryContainer to cs.primaryContainer)
+            "勤務表をつくる", onMake, true, "希望と期間の制約で下書きをつくる", onSmartInitial)
         HomePlanKind.DRAFT -> OpNextPlan(cs.primaryContainer, cs.onPrimaryContainer, homeDraftStatus(hardNow, ui.bestHard),
-            "勤務表をつくる", onMake, true, HOME_SCHEDULE_HELPER, onSchedule,
-            bigColors = cs.onPrimaryContainer to cs.primaryContainer)
+            "勤務表をつくる", onMake, true, HOME_SCHEDULE_HELPER, onSchedule)
         HomePlanKind.PRE_DIST -> OpNextPlan(cs.tertiaryContainer, cs.onTertiaryContainer, "",
             HOME_PRE_DIST_BUTTON, onPreDist, true, HOME_SCHEDULE_HELPER, onSchedule,
             // [3.509.4/自動化方針] 前後比較（変更人数・セル数・希望充足・個人回数）の 1 行は主ボタンの下。
@@ -875,9 +873,11 @@ internal fun OperatorNextActionCard(
                 // 札は見出しと同じ語で検査の結果だけを言う（「完成」とは言わない＝人の確認と分ける）。件と人は足さない（INV-07）。
                 HomeSection.BADGES -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (b in listOf(homeHardPill(ui.bestHard, hardNow))) {
-                        Box(Modifier.background(MagiAccent.orange, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                        // 必須が残る間は橙、0 件なら緑（満たした段を注意の色で出さない）。
+                        val pill = if (ui.bestHard > 0L) MagiAccent.orange else cs.tertiary
+                        Box(Modifier.background(pill, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp)) {
                             // [コントラスト] 白文字は淡い原色(緑/橙)で2.2:1と不足するため WCAG 保証（不足時のみ黒へ）。
-                            Text(b, style = MaterialTheme.typography.labelMedium, color = ensureReadable(MagiAccent.orange, Color.White), fontWeight = FontWeight.Bold)
+                            Text(b, style = MaterialTheme.typography.labelMedium, color = ensureReadable(pill, Color.White), fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -895,12 +895,7 @@ internal fun OperatorNextActionCard(
                 }
                 HomeSection.NEXT_ITEMS -> if (nextItems.isNotEmpty()) HomeNextList(nextItems, nextTotal, plan.fg, onOpenNext, onOpenAll)
                 HomeSection.PROGRESS -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        // iOS の時計（タイマー）の輪: 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［そろえて組み直す］の実行中は組み直しの枠・見出しも別（progressLine）。
-                        CircularProgressIndicator(progress = { runProgressFraction(ui) }, modifier = Modifier.size(40.dp), color = plan.fg)
-                        // [進捗の見える化] 何をしているかの語を先頭に。progressSummary（改善率/残り時間/探索数）はそのまま。
-                        Text(progressLine(ui), color = plan.fg, style = body, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
-                    }
+                    RunProgressRow(ui, elapsedMs, plan.fg)
                     // [3.714.0] 作成中も相談の 1 行から一覧を開ける（文字ボタン、塗りは増やさない）。
                     if (consultLine != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(consultLine, color = plan.fg, style = body, modifier = Modifier.weight(1f))
@@ -909,9 +904,8 @@ internal fun OperatorNextActionCard(
                 }
                 HomeSection.PRIMARY -> {
                     ui.sameResult?.takeIf { sameResultVisible(it, ui.stateKey, ui.schedule) }?.let { Text(sameResultNotice(it.hard), style = body, color = plan.fg) }
-                    val (bigBg, bigFg) = plan.bigColors ?: (cs.primary to cs.onPrimary)
                     Button(onClick = plan.bigAction, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = bigBg, contentColor = bigFg)) {
+                        colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary)) {
                         Text(plan.bigLabel, style = MaterialTheme.typography.titleMedium, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -987,6 +981,17 @@ internal fun OperatorNextActionCard(
     }
 }
 
+/** 作成中の輪と 1 行。1 秒ごとに描き直すのはここだけにする（[elapsedMs] をこの中で読む）。 */
+@Composable
+private fun RunProgressRow(ui: UiState, elapsedMs: () -> Long, color: Color) {
+    val now = ui.copy(elapsedMs = elapsedMs())
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        // 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［そろえて組み直す］の実行中は組み直しの枠・見出しも別（[runProgressFraction]・[progressLine]）。
+        CircularProgressIndicator(progress = { runProgressFraction(now) }, modifier = Modifier.size(40.dp), color = color)
+        Text(progressLine(now), color = color, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
 /**
  * [3.480.0 ホームAIリデザイン] 診断カードの「エンジン内部の観測メトリクス」（却下件数の内訳・
  * 計測範囲の注記など）を既定で折りたたむ開閉行。ConstraintEditor.kt の ConstraintHelpExpander と
@@ -1019,7 +1024,7 @@ private fun DiagDetailToggle(
 internal fun CopilotCard(
     ui: UiState,
     onGoEdit: () -> Unit,
-    // 希望の編集は月次条件（D7）＝編集タブの今の節に任せない。
+    // 希望の編集は月次条件（D7）＝条件タブの今の節に任せない。
     onEditWishes: () -> Unit = {},
     onSoftPolish: () -> Unit = {},
 ) {
@@ -1035,7 +1040,7 @@ internal fun CopilotCard(
                 Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("💡 $it", color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
-                        MagiOutlinedButton(onClick = onGoEdit) { Text("編集タブで見直す") }
+                        MagiOutlinedButton(onClick = onGoEdit) { Text("条件タブで見直す") }
                     }
                 }
             }
@@ -1075,9 +1080,9 @@ internal fun CoverageDiagnosisCard(ui: UiState, onCancelWish: (Int, Int) -> Unit
                 //   という矛盾を解消する。枠の数（静的に足りているか）と、いま実際に埋められるかは別軸。
                 val headline = when {
                     diag.allInfeasible -> "不足 ${diag.totalShortfall} 人はすべて、担当できる人が足りません。今のデータでは満たせません。" +
-                        "担当できる職員を確認すると直せます（編集タブ＞年間マスター①）。"
+                        "担当できる職員を確認すると直せます（条件タブ＞年間マスター①）。"
                     diag.allBlockedNow && diag.searchMissSlots == 0 -> "不足 ${diag.totalShortfall} 人は、いまの希望・担当のままでは埋められません。" +
-                        "希望を1件調整する（編集タブ＞月次条件）か、担当を追加してください（編集タブ＞年間マスター①）。"
+                        "希望を1件調整する（条件タブ＞月次条件）か、担当を追加してください（条件タブ＞年間マスター①）。"
                     diag.allBlockedNow -> "不足 ${diag.totalShortfall} 人は、試した入れ替えでは埋まりませんでした（埋められないと決まったわけではありません）。" +
                         "再作成するか、希望を1件調整するか（月次条件）、担当を増やすと埋まりやすくなります（年間マスター①）。"
                     diag.provenBlockedSlots > 0 -> "不足 ${diag.totalShortfall} 人。うち ${diag.provenBlockedSlots} 枠は" +
@@ -1473,7 +1478,7 @@ internal fun PinFixedImpactCard(
 internal fun SettingIssuesCard(
     ui: UiState,
     onFix: (com.magi.app.v6.SettingIssue) -> Unit,
-    // [UX監査#4] 一覧は重要な順に整列済み＝先頭の種別を編集タブの節誘導に使う（無ければnull＝従来どおりtabのみ）。
+    // [UX監査#4] 一覧は重要な順に整列済み＝先頭の種別を条件タブの節誘導に使う（無ければnull＝従来どおりtabのみ）。
     onGoEdit: (com.magi.app.v6.IssueKind?) -> Unit,
     onClearWishes: () -> Unit = {},
     // 一括クリアが実際に消す件数（VM の canDo 判定）。行の種別で数えると希望どうしの c3w 衝突まで混ざる。
@@ -1489,7 +1494,7 @@ internal fun SettingIssuesCard(
     var detailOpen by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    // 分析タブの同じ項目と同じ要調整の色（赤は必須違反だけ）。
+    // 今月タブの同じ項目と同じ要調整の色（赤は必須違反だけ）。
     val (warnBg, warnFg) = magiWarnColors()
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1582,7 +1587,7 @@ internal fun V6DashboardCard(v6: V6PortReport?, breakdown: Map<String, Int> = em
                 // [D3-full案A] 「でき具合(全体の完成度)」と「人員充足率(人員の一側面)」は別指標。
                 //   役割の違いを明示し、片方を他方の内訳と誤認させない(架空分解を避ける)。
                 Text(
-                    "※全体の完成度は「でき具合」（ホーム）で確認。ここは人員の充足のみ。",
+                    "※全体の完成度は「でき具合」で確認。ここは人員の充足のみ。",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1809,7 +1814,6 @@ private fun confirmItems(ui: UiState): List<ConfirmItem> {
 @Composable
 private fun ConfirmRow(
     item: ConfirmItem, onFocusStaff: (Int) -> Unit, onShowCell: (Int, Int) -> Unit, onShowDay: (Int) -> Unit,
-    onFixWish: (Int, Int?) -> Unit = { _, _ -> }, onFixNeed: (Int, Int?) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
     val (warnBg, warnFg) = magiWarnColors()
@@ -1826,9 +1830,6 @@ private fun ConfirmRow(
         val s = item.staff; val d = item.day
         when { s != null && d != null -> onShowCell(s, d); s != null -> onFocusStaff(s); d != null -> onShowDay(d) }
     }.semantics { contentDescription = "${item.title} ${item.sub}・" + (if (dayOnly) "タップで勤務表の該当日へ" else "タップで直し方を探す") }
-    val ws = item.wishStaff
-    val ns = item.needShift
-    Column(Modifier.fillMaxWidth()) {
     Surface(color = cs.surfaceVariant, shape = MaterialTheme.shapes.small, modifier = m) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(color = bg, shape = MaterialTheme.shapes.small) {
@@ -1847,29 +1848,12 @@ private fun ConfirmRow(
                 color = ensureReadable(cs.surfaceVariant, MagiAccent.blue))
         }
     }
-    // [下流→上流ディープリンク] 設定の節の名を本文の下に全幅で（行本体の押下とは別の操作）。
-    //   なおし方の画面は日を指定して開けないので、人員不足の行は「勤務表でこの日を見る」と言う。
-    if (ns != null && dayOnly) MagiTextButton(onClick = { onShowDay(item.day!!) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("勤務表でこの日を見る") }
-    when {
-        ws != null -> MagiTextButton(onClick = { onFixWish(ws, item.day) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(issueSettingsLabel(com.magi.app.v6.IssueKind.WISH)) }
-        ns != null -> MagiTextButton(onClick = { onFixNeed(ns, item.day) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(issueSettingsLabel(com.magi.app.v6.IssueKind.DEMAND)) }
-    }
-    }
 }
 
 
 
 
-/** 分析タブの段の見出し（3.727.152）: 「①　何が起きているか」と、その段で答える問い。 */
-@Composable
-internal fun AnalysisStage(no: Int, title: String, lead: String) {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text("${"①②③".getOrElse(no - 1) { '・' }}　$title", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-        Text(lead, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-/** ①の段: 状態の一文と要点、作成後に残っている項目、守れている／残っている項目の一覧（[analysisSummary]・[analysisTriage]）。 */
+/** 状態の一文と要点、作成後に残っている項目、守れている／残っている項目の一覧（[analysisSummary]・[analysisTriage]）。 */
 @Composable
 internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
     val cs = MaterialTheme.colorScheme
@@ -1942,7 +1926,7 @@ internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
 }
 
 /**
- * ②の段: 配る前に直す必須違反（場所を 3 件まで）と、設定を変えないと消えない項目（[analysisTriage] の blockers・issues）。
+ * 配る前に直す必須違反（場所を 3 件まで）と、設定を変えないと消えない項目（[analysisTriage] の blockers・issues）。
  * 分類は族の名前でなく「データを直さない限り消えるか」＝診断（settingIssues / forbiddenDiag / c1Plateau / coverageDiag）の結論に従う
  * （族で「手動修正は不要」と断定すると 3.263.0 / 3.322.0 / 3.344.0 で直した楽観バイアスが戻る）。読むだけ・作成中は出さない。
  */
@@ -1950,8 +1934,6 @@ internal fun AnalysisStateCard(ui: UiState, summary: AnalysisSummary) {
 internal fun AnalysisCauseCard(
     ui: UiState,
     onFocusStaff: (Int) -> Unit,
-    // [UX監査#4] 引数は設定の見直しの種類。呼出側が編集タブの対象節へ変換する。
-    onGoEdit: (com.magi.app.v6.IssueKind?) -> Unit,
     onShowCell: (Int, Int) -> Unit,
     onShowDay: (Int) -> Unit,
     onFixWish: (Int, Int?) -> Unit,   // 職員と、行の日（希望の登録をその日を選んだ状態で開く）
@@ -1959,37 +1941,34 @@ internal fun AnalysisCauseCard(
 ) {
     if (engineBuilding(ui)) return
     val cs = MaterialTheme.colorScheme
-    val (warnBg, warnFg) = magiWarnColors()
     val t = remember(ui.breakdown, ui.settingIssues, ui.coverageDiag, ui.forbiddenDiag, ui.c1Plateau, ui.engineRan) { analysisTriage(ui) }
     val items = remember(ui.violationCells, ui.violationCellFamilies, ui.needViolations, ui.countViolations, ui.schedule, ui.staffNames, ui.shiftSymbols, ui.startDate) { confirmItems(ui) }
     val (hardRows, otherBlockers) = t.blockers.partition { it.family != null && it.family in MirrorKeys.hard }
+    // 設定の見直しは直すボタンを持つ [SettingIssuesCard] だけに出す（同じ項目を 2 枚に並べない）。
+    if (hardRows.isEmpty() && otherBlockers.isEmpty()) {
+        Text(ANALYSIS_NO_CAUSE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        return
+    }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (hardRows.isEmpty() && otherBlockers.isEmpty() && t.issues.isEmpty()) {
-                Text(ANALYSIS_NO_CAUSE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                return@Column
-            }
             if (hardRows.isNotEmpty()) Text(TRIAGE_HARD_HEADING, style = MaterialTheme.typography.titleSmall, color = cs.error)
             hardRows.forEach { row ->
                 TriageRowLine(row, cs.errorContainer, cs.onErrorContainer)
                 val fam = row.family!!
                 // 必須違反は「どのセルか」が分からないと直しに行けないので場所を数件だけ出す。
                 val locs = items.filter { fam in it.families }
-                locs.take(3).forEach { ConfirmRow(it, onFocusStaff, onShowCell, onShowDay, onFixWish, onFixNeed) }
+                locs.take(3).forEach { ConfirmRow(it, onFocusStaff, onShowCell, onShowDay) }
+                // 設定への入口は種類ごとに 1 つ（行ごとに同じ名のボタンを並べない）。先頭の行の日・職員を選んだ状態で開く。
+                locs.firstOrNull()?.let { first ->
+                    val ws = first.wishStaff; val ns = first.needShift
+                    if (ws != null) MagiTextButton(onClick = { onFixWish(ws, first.day) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(issueSettingsLabel(com.magi.app.v6.IssueKind.WISH)) }
+                    else if (ns != null) MagiTextButton(onClick = { onFixNeed(ns, first.day) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(issueSettingsLabel(com.magi.app.v6.IssueKind.DEMAND)) }
+                }
                 if (locs.size > 3) Text("ほか ${locs.size - 3}か所", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
-            if (otherBlockers.isNotEmpty() || t.issues.isNotEmpty()) {
+            if (otherBlockers.isNotEmpty()) {
                 Text(TRIAGE_SETTINGS_HEADING, style = MaterialTheme.typography.titleSmall, color = cs.error)
                 otherBlockers.forEach { row -> TriageRowLine(row, cs.errorContainer, cs.onErrorContainer) }
-                t.issues.forEach { row ->
-                    Surface(color = warnBg, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(8.dp)) {
-                            Text("${row.label} ${row.count}件", style = MaterialTheme.typography.bodyMedium, color = warnFg, fontWeight = FontWeight.SemiBold)
-                            if (row.detail.isNotBlank()) Text(row.detail, style = MaterialTheme.typography.labelMedium, color = warnFg, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            MagiTextButton(onClick = { onGoEdit(row.kind) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), contentColor = warnFg) { Text(issueSettingsLabel(row.kind)) }
-                        }
-                    }
-                }
             }
         }
     }
@@ -2086,13 +2065,6 @@ internal fun fixKindTag(k: com.magi.app.v6.FixKind): Pair<String, androidx.compo
 internal fun FixSuggestionCard(ui: UiState, onSearch: () -> Unit, onApply: (com.magi.app.v6.FixSuggestion) -> Unit, proMode: Boolean = false,
                                onConsult: (com.magi.app.v6.FixSuggestion) -> Unit = {}, onCancelConsult: (ConsultItem) -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
-    // [3.483.0 A-2] ホームの「AIの解決提案」は必須違反が残っていれば自動で探すのに、ここは「探す」を押すまで空
-    //   ＝同じエンジンで挙動が違った。同じ条件（結果あり・必須>0・未探索）で自動探索を共有する。
-    //   ソフトだけの盤面は従来どおり手動（探索コストに見合う候補が少ない）。
-    LaunchedEffect(ui.schedule, ui.bestHard) {
-        if (ui.hasResult && ui.bestHard > 0L && !ui.running && !ui.fixSearching &&
-            ui.fixSuggestions.isEmpty() && !ui.fixSearched && ui.fixFocusName.isBlank()) onSearch()
-    }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2110,7 +2082,7 @@ internal fun FixSuggestionCard(ui: UiState, onSearch: () -> Unit, onApply: (com.
             }
             when {
                 ui.fixSearching -> Text("候補を探しています。少しお待ちください。", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                ui.fixSuggestions.isEmpty() -> Text(NO_FIX_SUGGESTION_TEXT,
+                ui.fixSuggestions.isEmpty() -> Text(if (ui.fixSearched) NO_FIX_SUGGESTION_TEXT else FIX_NOT_SEARCHED_TEXT,
                     style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 else -> ui.fixSuggestions.forEach { s ->
                     val (tag, tagColor) = fixKindTag(s.kind)
@@ -2206,31 +2178,14 @@ internal fun AlternativesCard(ui: UiState, onApply: (Int) -> Unit) {
 }
 
 
-/** [3.648.0] 希望まわりの 2 操作（反映／一括）を 1 枚に。旧: 見出し＋説明＋ボタンのカードと別の 48dp ボタンの 2 段（約 150dp）→ 約 90dp。 */
+/** 勤務表の下の操作（どれも表を書き換え、元に戻せる）。回数をそろえる方法の説明は、押したあとの画面（[GroupEqualizeDialog]）にある。 */
 @Composable
-internal fun WishActionsRow(ui: UiState, onApply: () -> Unit, onBulk: () -> Unit) {
+internal fun TableActionsGroup(ui: UiState, onApplyWishes: () -> Unit, onBulk: () -> Unit, onEqualize: () -> Unit) {
     if (!ui.loaded) return
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("希望シフト（反映は登録済みの希望を勤務表へ上書きします。元に戻せます）",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MagiOutlinedButton(onClick = onApply, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("希望を反映する") }
-                MagiOutlinedButton(onClick = onBulk, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("希望の一括操作") }
-            }
-        }
-    }
-}
-
-/** グループ内の回数をそろえる（希望の反映と同じく押して上書きする操作。元に戻せる）。 */
-@Composable
-internal fun GroupEqualizeRow(ui: UiState, onEqualize: () -> Unit) {
-    if (!ui.loaded) return
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(GROUP_EQUALIZE_NOTE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            MagiOutlinedButton(onClick = onEqualize, enabled = !ui.running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(GROUP_EQUALIZE_BUTTON) }
-        }
+    MagiGroup(TABLE_ACTIONS_HEADING, footer = TABLE_ACTIONS_NOTE) {
+        MagiGroupRow("希望を反映する", enabled = !ui.running, onClick = onApplyWishes)
+        MagiGroupRow("希望の一括操作", enabled = !ui.running, onClick = onBulk)
+        MagiGroupRow(GROUP_EQUALIZE_BUTTON, enabled = !ui.running, divider = false, onClick = onEqualize)
     }
 }
 
@@ -2246,6 +2201,7 @@ internal fun GroupEqualizeDialog(ui: UiState, onConfirm: (Set<Int>) -> Unit, onD
         title = { DialogHeader(GROUP_EQUALIZE_BUTTON, onDismiss) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(GROUP_EQUALIZE_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 Text(GROUP_EQUALIZE_PICK_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ui.shiftSymbols.forEachIndexed { k, sym ->

@@ -39,7 +39,7 @@ data class UiState(
     val hasResult: Boolean = false,
     /**
      * [3.475.0/論理監査] エンジン（最適化/仕上げ/下書き/背景）が**この盤面に対して一度でも走ったか**。
-     * [hasResult] は手編集・取込でも true になる「盤面がある」旗なので、分析タブの「計算済み／計算後に
+     * [hasResult] は手編集・取込でも true になる「盤面がある」旗なので、今月タブの「計算済み／計算後に
      * 残っている項目」の判定には使えない（手編集だけで「計算後」と語っていた）。読込・取込で false に戻す。
      */
     val engineRan: Boolean = false,
@@ -47,7 +47,7 @@ data class UiState(
     val keptPrevious: Boolean = false,
     /** 自動作成のあとに手で変えたか（engineRan が手操作で false に戻った盤面）。上部の「手で変更あり」だけが読む。state 非保存。 */
     val ranBeforeEdit: Boolean = false,
-    /** いまの盤面が S6（設定を緩めて手順を当てる）の結果か。分析タブの注記だけが読む。engineRan を書く箇所で false に戻す。 */
+    /** いまの盤面が S6（設定を緩めて手順を当てる）の結果か。今月タブの注記だけが読む。engineRan を書く箇所で false に戻す。 */
     val relaxedBoard: Boolean = false,
     /**
      * [3.502.0/バックログ#10] 表示中の検査結果の世代。makeUi（検査完了・最適化完了など報告の反映）のたびに増える。
@@ -105,7 +105,7 @@ data class UiState(
     val stalledHardFamilies: List<String> = emptyList(),   // [思考誘導S4] 直近の実行で長く改善せず採用盤面にも残った必須族（盤面を変えたら空）
     val stopSummary: com.magi.app.v6.V6FinalPort.StopSummary? = null,   // [3.643.0] 直近の実行がどう終わったか（ホームの説明行）。結果が無効になる操作で null
     val boundSummary: com.magi.app.v6.V6FinalPort.BoundSummary? = null,   // [3.727.72] CP-SAT の下限とギャップ（根拠の一行）。stopSummary と同じく結果が無効になる操作で null
-    val hardCauses: List<com.magi.app.v6.HardCauseText.Block> = emptyList(),   // [3.727.78] 必須違反の原因の組（分析タブの札）。stopSummary と同じ寿命
+    val hardCauses: List<com.magi.app.v6.HardCauseText.Block> = emptyList(),   // [3.727.78] 必須違反の原因の組（今月タブの札）。stopSummary と同じ寿命
     val fixFocusName: String = "",                                           // 絞り込み対象スタッフ名（空=全体）
     val logs: List<String> = emptyList(),
     val elapsedMs: Long = 0,
@@ -181,7 +181,7 @@ data class UiState(
     val display: DisplaySnapshot? = null,
     /** ホームの先頭の直す手が解消する必須違反の名と場所（VM が Default で作る。[TopFixResolved.matches] で鮮度を照合）。state 非保存。 */
     val topFixResolved: TopFixResolved? = null,
-    /** 必須違反を減らすすべての案の解消の鍵の和集合（分析タブの 3 点目。VM が Default で作る）。state 非保存。 */
+    /** 必須違反を減らすすべての案の解消の鍵の和集合（今月タブの 3 点目。VM が Default で作る）。state 非保存。 */
     val fixResolvedUnion: FixResolvedUnion? = null,
     val message: String? = null,
     /** 操作の通知（「元に戻す」付き）。検査の進み具合の [message] とは別のイベント＝再検査で上書きされない。 */
@@ -348,7 +348,7 @@ data class FixResolvedUnion(val opsList: List<List<com.magi.app.v6.FixCell>>, va
 internal fun fixResolvedUnionOf(opsList: List<List<com.magi.app.v6.FixCell>>, resolve: (List<com.magi.app.v6.FixCell>) -> Set<com.magi.app.v6.ViolationKey>): Set<com.magi.app.v6.ViolationKey> =
     opsList.flatMapTo(LinkedHashSet()) { resolve(it) }
 
-/** 分析タブの「変更案で直せる必須違反 Nか所」の N。未探索・盤面か案が変わった後は null（出さない）。 */
+/** 今月タブの「変更案で直せる必須違反 Nか所」の N。未探索・盤面か案が変わった後は null（出さない）。 */
 internal fun analysisFixResolved(ui: UiState): Int? {
     if (!ui.fixSearched) return null
     val opsList = ui.fixSuggestions.filter { it.deltaHard < 0 }.map { it.ops }

@@ -45,7 +45,7 @@ internal fun StaffManageCard(ui: UiState, v: Ws1View, onEvent: (MagiEvent) -> Un
     var edit by remember { mutableStateOf<Triple<Int, String, Int>?>(null) }   // (i, name, groupIdx)
     var addOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf<Int?>(null) }
-    // [3.482.0 編集タブ簡素化] 一括追加は年間マスター①の職員節（撤去）から移設。職員の一覧・入退職はこのドアだけ。
+    // [3.482.0 条件タブ簡素化] 一括追加は年間マスター①の職員節（撤去）から移設。職員の一覧・入退職はこのドアだけ。
     var bulkOpen by remember { mutableStateOf(false) }
     // 職員の行は 1 つの入れ物に入れ、行の間を細い線で区切る（iOS の一覧の形、2026-10-23）。追加のボタンは入れ物の外。
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {

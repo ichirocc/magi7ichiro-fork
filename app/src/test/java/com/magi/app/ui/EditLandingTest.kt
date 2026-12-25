@@ -38,7 +38,7 @@ class EditLandingTest {
         assertEquals("データを見直す", landingButtonLabel(null))
     }
 
-    /** [3.646.0 L01/L04] 人員不足の枠は日を運ぶ。原因が分からない枠も編集タブを開くだけにせず、その日のそのシフトの必要人数へ。 */
+    /** [3.646.0 L01/L04] 人員不足の枠は日を運ぶ。原因が分からない枠も条件タブを開くだけにせず、その日のそのシフトの必要人数へ。 */
     @Test fun shortageLandingsCarryTheDayAndNeverFallBackToTheBareTab() {
         fun sf(verdict: CoverageVerdict, blockedNow: Boolean = false, forbid: Int = 0, pinned: List<Int> = emptyList()) =
             CoverageShortfall(9, "10/10", 3, "夜", 1, 0, 1, 4, verdict, "r", blockedNow = blockedNow, wishPinned = pinned, forbidCount = forbid)
@@ -76,7 +76,7 @@ class EditLandingTest {
         assertEquals(EditLanding(0, null, wishStaff = 1, day = 2), landingForHardCause(outside, extWishDay = 2))
     }
 
-    /** [3.646.0 L03] 編集タブの先頭の「元の確認へ戻る」の 1 行。 */
+    /** [3.646.0 L03] 条件タブの先頭の「元の確認へ戻る」の 1 行。 */
     @Test fun returnLineNamesTheOrigin() {
         assertEquals("「つくる前の確認」から来ました。直したら元の確認へ戻れます。", editReturnLine(EditReturn("つくる前の確認", EditReturn.PRE_RUN)))
         assertEquals(EditReturn.CELL, EditReturn("甲 10/3 のセル", EditReturn.CELL, 0 to 2).origin)

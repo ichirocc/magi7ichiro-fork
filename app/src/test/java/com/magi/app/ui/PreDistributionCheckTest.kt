@@ -30,7 +30,7 @@ class PreDistributionCheckTest {
     @Test fun consultRowCountsOnlyPendingAndHeld() {
         val items = listOf(ConsultItem("a", "n"), ConsultItem("b", "n", answer = ConsultAnswer.AGREED),
             ConsultItem("c", "n", held = true, answer = ConsultAnswer.AGREED), ConsultItem("d", "n", answer = ConsultAnswer.DECLINED))
-        assertEquals("未完了 2件（うち保留 1件）（ホームの「相談中」）", preDistributionRows(base.copy(consults = items), null).associateBy { it.label }.getValue("相談").value)
+        assertEquals("未完了 2件（うち保留 1件）（今月タブの「相談中」）", preDistributionRows(base.copy(consults = items), null).associateBy { it.label }.getValue("相談").value)
         val agreed = preDistributionRows(base.copy(consults = listOf(ConsultItem("b", "n", answer = ConsultAnswer.AGREED))), null).associateBy { it.label }.getValue("相談")
         assertEquals(true, agreed.ok)
     }

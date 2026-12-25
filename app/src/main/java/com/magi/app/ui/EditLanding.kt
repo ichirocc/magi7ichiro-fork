@@ -6,7 +6,7 @@ import com.magi.app.v6.CoverageVerdict
 import com.magi.app.v6.HardCauses
 
 /**
- * [UX監査 中4] 診断の原因に対応する設定の着地先（値で持つ）。null＝原因が分からない＝編集タブの先頭（従来どおり）。
+ * [UX監査 中4] 診断の原因に対応する設定の着地先（値で持つ）。null＝原因が分からない＝条件タブの先頭（従来どおり）。
  * 3.644.0: 「つくる前の確認」のセルを持たない行からも使う＝必要人数のシフト（月次条件）と回数のマス（③ 職員×シフト）と
  * ボタンの文言の上書きを足した（UX-02: 推奨に出した対象を遷移先へ引き継ぐ）。
  */
@@ -21,18 +21,18 @@ internal fun landingFor(s: CoverageShortfall): EditLanding = when {
     s.wishPinned.isNotEmpty() -> EditLanding(scope = 0, section = null, wishStaff = s.wishPinned.first(), day = s.dayIndex)   // 希望で固定された本人（月次条件）
     s.verdict == CoverageVerdict.INFEASIBLE -> EditLanding(scope = 2, section = "yr_ws1")                  // 担当・必要人数（①）
     s.blockedNow && s.forbidCount > 0 -> EditLanding(scope = 2, section = "yr_cons")                       // 移すと禁止の並び（⑤）
-    else -> EditLanding(scope = 0, section = null, needShift = s.shiftIndex, day = s.dayIndex)              // 原因が特定できない不足＝その日のそのシフトの必要人数（旧 null＝編集タブを開くだけ）
+    else -> EditLanding(scope = 0, section = null, needShift = s.shiftIndex, day = s.dayIndex)              // 原因が特定できない不足＝その日のそのシフトの必要人数（旧 null＝条件タブを開くだけ）
 }
 
 /**
- * 編集タブへ着地したあと「元の確認へ戻る」ための呼出元（3.646.0 L03）。[label] は見出し、[origin] は戻り先、[cell] はセルから来たとき。
+ * 条件タブへ着地したあと「元の確認へ戻る」ための呼出元（3.646.0 L03）。[label] は見出し、[origin] は戻り先、[cell] はセルから来たとき。
  * [problem] は着地の理由の 1 文（3.707.0、帯の 1 行目）。画面の状態＝保存しない。利用者が自分でタブを替えたら消える。
  */
 internal data class EditReturn(val label: String, val origin: Int, val cell: Pair<Int, Int>? = null, val problem: String? = null) {
     companion object {
         const val PRE_RUN = 0     // つくる前の確認（今のデータで作り直して出す）
         const val GUIDED = 1      // なおし方（人員不足の案内）
-        const val ANALYSIS = 2    // 分析タブの一覧
+        const val ANALYSIS = 2    // 今月タブの一覧
         const val CELL = 3        // 勤務表のセルのシート
     }
 }
@@ -98,7 +98,7 @@ internal fun landingForProofCore(core: List<ConstraintMus.Item>, zeroCap: Boolea
 }
 
 /**
- * [3.650.0/外部レビュー] 編集タブの入力途中の選択（希望の職員と日／必要人数のシフトと日）。タブを離れても残す（3.646.0 U02）が、
+ * [3.650.0/外部レビュー] 条件タブの入力途中の選択（希望の職員と日／必要人数のシフトと日）。タブを離れても残す（3.646.0 U02）が、
  * 対象が変わったら持ち越さない。職員・シフトは位置 [index] と名前（記号）[key] で持ち、並び替えのあとは名前で引き直す。
  * 名前が今の一覧に無い・同じ名前が複数あって名簿 [roster] も変わったときは先頭へ戻して日を消す。期間 [period] が変われば日を消す。
  */

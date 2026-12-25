@@ -396,7 +396,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     private var hardCauseJob: Job? = null
 
-    /** 必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと分析タブの札へ（最大 15 秒・結果は表示済み＝待たせない）。日またぎの原因も名指しする。 */
+    /** 必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと今月タブの札へ（最大 15 秒・結果は表示済み＝待たせない）。日またぎの原因も名指しする。 */
     private fun explainHardCauses(st: com.magi.app.model.MagiState, board: Array<IntArray>, hard: Int) {
         hardCauseJob?.cancel()
         hardCauseJob = viewModelScope.launch(Dispatchers.Default) {
@@ -496,7 +496,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 _ui.update { it.copy(topFixResolved = TopFixResolved(ops, sch, labels)) }
             }
         }
-        // 分析タブの「変更案で直せる必須違反」。必須違反を減らすすべての案の解消の鍵を合わせる（既にある案を読むだけ、探索しない）。
+        // 今月タブの「変更案で直せる必須違反」。必須違反を減らすすべての案の解消の鍵を合わせる（既にある案を読むだけ、探索しない）。
         viewModelScope.launch {
             _ui.map { u -> u.fixSuggestions.filter { it.deltaHard < 0 }.map { it.ops } to u.schedule }.distinctUntilChanged().collectLatest { (opsList, sch) ->
                 val st = state ?: return@collectLatest
@@ -1195,7 +1195,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
      * [⛏6] ゼロから作る起点。最小の有効データ(1シフト/1グループ/1スタッフ/31日)を
      * 既存の load() 経路(StateParser→validate→Problem→makeUi)にそのまま流す。サンプル
      * (assets/sample_state_v6.json)と同じ構造を最小化したものなので、専用の初期化ロジックを
-     * 持たず実行時の不整合リスクを抑える。読み込み後はユーザーが編集タブ(年次マスター)で
+     * 持たず実行時の不整合リスクを抑える。読み込み後はユーザーが条件タブ(年次マスター)で
      * シフト/グループ/スタッフを一括追加して育てる想定。
      */
     fun initBlankState() {
@@ -1958,7 +1958,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(preRunCheck = null, preRunRepeatHint = null) }
     }
 
-    /** 編集タブの「元の確認へ戻る」: 勤務表を作成するシートを今のデータで作り直して出す（実行はしない）。残る項目が無くても出す（3.704.0）。 */
+    /** 条件タブの「元の確認へ戻る」: 勤務表を作成するシートを今のデータで作り直して出す（実行はしない）。残る項目が無くても出す（3.704.0）。 */
     fun reopenPreRun() {
         val st = state ?: return
         val sched = currentSchedule ?: return
@@ -2417,6 +2417,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal fun noteGuidedFix(dayIndex: Int, shiftIndex: Int, dayLabel: String, shiftSymbol: String) { pendingGuided = GuidedFixNote(dayIndex, shiftIndex, dayLabel, shiftSymbol) }
     internal fun fixOutcomeLine(): String? = _ui.value.fixOutcome?.takeIf { ctxMatches(fixOutcomeCtx) }?.line
     /** 保存した内容と今の内容を区別する（仕様 5.4）: 同じなら「この内容で保存済み」、違えば「保存した CSV は今の内容と違う」。 */
+    internal fun csvSavedNow(): Boolean = csvMark.savedMatches(state, currentSchedule) == true
     internal fun csvSavedLine(): String? = csvMark.line(_ui.value.csvSavedAt, state, currentSchedule)
     internal fun setMonthMovePrompt(p: MonthMovePlan?) { _ui.update { it.copy(monthMovePrompt = p) } }
     internal fun resolvePendingGuidedFix(st: MagiState, schedule: Array<IntArray>, report: ViolationReport, diag: CoverageDiagnosis?) {
@@ -3160,8 +3161,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         if (text.isBlank()) return
         val t = text.trim()
         _ui.update {
-            if (t in it.reviewMemos) it.copy(messageIsError = false, message = "すでに見直し候補にあります（編集タブ＞年間マスター）")
-            else it.copy(messageIsError = false, reviewMemos = it.reviewMemos + t, message = "見直し候補に追加しました（編集タブ＞年間マスター・${it.reviewMemos.size + 1}件）")
+            if (t in it.reviewMemos) it.copy(messageIsError = false, message = "すでに見直し候補にあります（条件タブ＞年間マスター）")
+            else it.copy(messageIsError = false, reviewMemos = it.reviewMemos + t, message = "見直し候補に追加しました（条件タブ＞年間マスター・${it.reviewMemos.size + 1}件）")
         }
     }
     fun removeReviewMemo(index: Int) {
@@ -3390,7 +3391,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         val remain = s.cons3n.filter { c3SeqKey(it.pattern) != seqLabel }
         val removed = s.cons3n.size - remain.size
         if (removed == 0) {
-            _ui.update { it.copy(messageIsError = true, message = "禁止の並び「$seqLabel」は見つかりませんでした（すでに変更されています）。編集タブ＞年間マスター＞⑤ 並び・期間の制約で確かめてください") }
+            _ui.update { it.copy(messageIsError = true, message = "禁止の並び「$seqLabel」は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞⑤ 並び・期間の制約で確かめてください") }
             return
         }
         logOp("I", "禁止の並びを削除: $seqLabel（${removed}件）")
@@ -3413,7 +3414,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             _ui.update { it.copy(messageIsError = true, message = SettingFixLogic.WISH_STALE_MESSAGE) }
         } else if (issue.action == SettingFixAction.DELETE_DUP_SEQ) {
             // 診断からタップまでに行が変わっていたときは黙って何も起きないより、戻すものが無いことを伝える。
-            _ui.update { it.copy(messageIsError = true, message = "${issue.where} の重複は見つかりませんでした（すでに変更されています）。編集タブ＞年間マスター＞⑤ 並び・期間の制約で確かめてください") }
+            _ui.update { it.copy(messageIsError = true, message = "${issue.where} の重複は見つかりませんでした（すでに変更されています）。条件タブ＞年間マスター＞⑤ 並び・期間の制約で確かめてください") }
         }
     }
 
@@ -3454,7 +3455,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     internal fun applyStructure(r: Ws1Result) {
         if (structuralEditBlocked()) return
-        pushUndo("編集タブの変更")
+        pushUndo("条件タブの変更")
         state = r.state
         // [review 4b] Ws1Result の schedule を防御コピーして取り込む。Undo は pushUndo() の
         // 事前クローンで保護されるが、currentSchedule を以降 in-place 編集する経路があるため、

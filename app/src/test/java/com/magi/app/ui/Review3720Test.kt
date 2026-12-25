@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [3.720.0] 編集タブ② 職員管理・年間マスターの見出し（editHeaderPlan scope1/scope2）・体制の行・回数のシートのボタン・問題一覧の選んだ行。
+ * [3.720.0] 条件タブ② 職員管理・年間マスターの見出し（editHeaderPlan scope1/scope2）・体制の行・回数のシートのボタン・問題一覧の選んだ行。
  */
 class Review3720Test {
     private val ready = EditHeaderCounts(month = "2026年11月", staff = 15, shifts = 4, rules = 12, ranges = 3, shortShifts = 1)

@@ -63,7 +63,7 @@ class VioBucketsTest {
         assertNull(yearSectionForIssueKind(null))
     }
 
-    /** フィルタのチップも族の表示名と同じ語（c1 を「窓」と呼ぶと分析タブの「期間の制約」と結びつかない）。 */
+    /** フィルタのチップも族の表示名と同じ語（c1 を「窓」と呼ぶと今月タブの「期間の制約」と結びつかない）。 */
     @Test fun windowBucketUsesTheSameWordAsTheBreakdownLabel() {
         assertEquals(breakdownLabels["c1"], vioBuckets.single { "c1" in it.families }.label)
     }

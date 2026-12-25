@@ -9,7 +9,7 @@ import com.magi.app.v6.MirrorKeys
 import com.magi.app.v6.SettingIssue
 
 /**
- * [3.471.0/分析タブ再構築] 分析タブの1画面トリアージを組み立てる **Compose 非依存の純関数**。
+ * [3.471.0/今月タブ再構築] 今月タブの1画面トリアージを組み立てる **Compose 非依存の純関数**。
  *
  * ## なぜ族で決め打ちしないか
  * 提示された初版のモックは「連勤・並び／窓の要件／曜日の偏り」を**族の名前だけで**
@@ -219,13 +219,13 @@ private fun promotedSoftFamilies(
  *  直し方の違う並びが混ざったら、全部に効く直し方を言う（片方で足りる並びと、両方が要る並び＝両方）。 */
 private fun c3nWallFix(runs: List<ForbiddenRunDiag>): String = when {
     !runs.all { it.oneRelease } -> runs.flatMap { it.cells }.let { cells ->
-        (if (cells.any { !it.byHand || it.alsoWish }) "希望（編集タブ＞月次条件）か" else "") +
-            (if (cells.any { it.byHand }) "手の固定（勤務表）か" else "") + "担当（編集タブ＞年間マスター①）を見直してください。"
+        (if (cells.any { !it.byHand || it.alsoWish }) "希望（条件タブ＞月次条件）か" else "") +
+            (if (cells.any { it.byHand }) "手の固定（勤務表）か" else "") + "担当（条件タブ＞年間マスター①）を見直してください。"
     }
-    runs.all { it.freedByWish && it.freedByUnpin } -> "希望（編集タブ＞月次条件）を調整するか、勤務表で手の固定を外してください。"
-    runs.all { it.freedByWish } -> "希望（編集タブ＞月次条件）を調整してください。"
+    runs.all { it.freedByWish && it.freedByUnpin } -> "希望（条件タブ＞月次条件）を調整するか、勤務表で手の固定を外してください。"
+    runs.all { it.freedByWish } -> "希望（条件タブ＞月次条件）を調整してください。"
     runs.all { it.freedByUnpin } -> "勤務表で手の固定を外してください。"
-    else -> "勤務表で手の固定を外し、希望（編集タブ＞月次条件）も調整してください。"
+    else -> "勤務表で手の固定を外し、希望（条件タブ＞月次条件）も調整してください。"
 }
 
 /** 必須違反の行に添える「なぜ残るか」。診断が無い/観測が無いときは空文字＝何も主張しない。 */
@@ -302,7 +302,7 @@ internal fun analysisTriage(ui: UiState): AnalysisTriage {
 }
 
 /**
- * 分析タブの状態の段: 一文・点（[analysisSummary]）。主ボタンは持たない（UI-S6、2026-10-28）＝「次の問題へ」はホームの主、
+ * 今月タブの状態の段: 一文・点（[analysisSummary]）。主ボタンは持たない（UI-S6、2026-10-28）＝「次の問題へ」はホームの主、
  * 分析の主はすぐ下の変更案のカード（いちばん効く案＋適用、元に戻せる）。旧: 巡回・なおし方の主ボタンがホームと同じ形で二重にあった。
  */
 internal data class AnalysisSummary(val sentence: String, val points: List<String>)
@@ -316,10 +316,10 @@ internal fun issueSettingsLabel(kind: IssueKind?): String = when (kind) {
 }
 
 /**
- * 分析タブの状態の段。一文は上部の札（[boardStatusLines]）と同じ区別で決める。
+ * 今月タブの状態の段。一文は上部の札（[boardStatusLines]）と同じ区別で決める。
  * [fixResolved]＝変更案で直せる必須違反の数（null＝未探索・古い＝出さない）。
  */
-/** 分析タブの一文（「必須3件 · 要調整12件」）。 */
+/** 今月タブの一文（「必須3件 · 要調整12件」）。 */
 internal fun analysisCountLine(hardLabel: String, softLabel: String): String = "必須$hardLabel · 要調整$softLabel"
 
 /**
@@ -365,12 +365,6 @@ internal fun engineBuilding(ui: UiState): Boolean = ui.running && (ui.keepScreen
 
 internal fun analysisBuildingNote(ui: UiState): String = "${if (ui.equalizing) "組み直し" else "作成"}が終わると、問題の一覧を今の勤務表で調べ直します。"
 internal const val ANALYSIS_NO_CAUSE = "配る前に直す必須違反と、設定を変えないと消えない項目はありません。"
-internal const val STAGE_WHAT = "何が起きているか"
-internal const val STAGE_WHAT_LEAD = "いまの勤務表の状態と、残っている項目"
-internal const val STAGE_WHY = "なぜ起きているか"
-internal const val STAGE_WHY_LEAD = "必須違反の場所と原因、設定の問題、決まりの外の偏り"
-internal const val STAGE_HOW = "どう直すか"
-internal const val STAGE_HOW_LEAD = "次の一手と、直し方の候補"
 
 /** 前回の作成と同じ設定（状態指紋）から同じ盤面（盤面指紋）が出たか。初回は false。 */
 internal fun isSameRunResult(prev: Pair<Long, Long>?, now: Pair<Long, Long>): Boolean = prev != null && prev == now

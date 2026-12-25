@@ -76,7 +76,7 @@ internal fun ConstraintsCard(
             if (fam.rows.isEmpty()) {
                 rows += { GroupedRow("(なし)", enabled = false, onClick = null) }
             } else if (seq) {
-                // [3.482.0 編集タブ簡素化] 並び4族は「起点シフトごとのチップ」に集約（データは C3Row のまま＝表示の集約のみ）。
+                // [3.482.0 条件タブ簡素化] 並び4族は「起点シフトごとのチップ」に集約（データは C3Row のまま＝表示の集約のみ）。
                 rows += seqFamilyRows(fam, cv, enabled,
                     onEdit = { idx -> editTarget = fam.key to idx },
                     onDelete = { idx -> onEvent(MagiEvent.Constraint.Remove(fam.key, idx)) },
@@ -98,7 +98,7 @@ internal fun ConstraintsCard(
 }
 
 /**
- * [3.482.0 編集タブ簡素化] 並び族（必須/禁止/推奨/回避）を**起点シフトごと**にまとめて表示する。
+ * [3.482.0 条件タブ簡素化] 並び族（必須/禁止/推奨/回避）を**起点シフトごと**にまとめて表示する。
  * 「【Dﾃ の次の日】 [B4 ×][A4 ×]… ＋追加」の形＝ユーザー提示案の画面2。
  * - 2連（起点→次）はチップ。タップ=変更、× =削除（どちらも従来の行操作と同じ vm API）。
  * - 3連以上の並びは従来の行表示のまま（チップで表せない）。起点の見出しの下に並べる。

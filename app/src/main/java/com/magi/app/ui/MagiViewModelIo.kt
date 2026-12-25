@@ -207,10 +207,10 @@ fun MagiViewModel.exportLogsJson(): String? {
  * 年月が無ければ当年1月、`FlatRosterCsvImport` は曜日行から当年で最初に一致する月・曜日行が
  * 無ければ当年1月）。期間は勤務表の根幹で、間違っていれば曜日の平準化も日付表示もずれるのに、
  * 画面には「N名 / M日」しか出ず**推定したことすら伝わらなかった**。何日からとして取り込んだかを
- * 必ず出す。挙動は不変＝知らせるだけで、違っていれば編集タブの「月次条件」で直せる。
+ * 必ず出す。挙動は不変＝知らせるだけで、違っていれば条件タブの「月次条件」で直せる。
  */
 private fun periodNote(startDate: String) =
-    "｜期間の開始を「$startDate」として取り込みました（CSVに年月が無い場合は推定です。編集タブの「月次条件」の『対象の月』で直せます）"
+    "｜期間の開始を「$startDate」として取り込みました（CSVに年月が無い場合は推定です。条件タブの「月次条件」のいちばん上で月を選べます）"
 
 /**
  * [3.475.0/論理監査] テンプレCSVの凡例に無い記号を名指しする。旧: そのセルは黙って休（希望取込では
@@ -242,7 +242,7 @@ fun MagiViewModel.importCsvSmart(rawText: String, onNewDataLoaded: (() -> Unit)?
             //   （RosterCsvImport はタイトルに年月が無ければ当年1月、FlatRosterCsvImport は
             //   曜日行から当年で最初に一致する月／曜日行が無ければ当年1月）。期間は勤務表の根幹で、
             //   間違っていれば曜日の平準化も日付表示もずれる。**何日から取り込んだかを必ず出す**
-            //   （挙動は不変＝知らせるだけ。違っていれば編集タブの「月次条件」で直せる）。
+            //   （挙動は不変＝知らせるだけ。違っていれば条件タブの「月次条件」で直せる）。
             logOp("I", "勤務表CSVを新規取込: ${st.staffCount}名 / ${st.dayCount}日 / ${st.shiftCount}シフト / ${st.groupCount}ユニット / 期間${st.startDate}〜${st.endDate}")
             load(StateParser.serialize(st, st.schedule.toIntArray2D()), periodNote(st.startDate) + rosterUnknownNote(unknownSym), onNewDataLoaded)
             return

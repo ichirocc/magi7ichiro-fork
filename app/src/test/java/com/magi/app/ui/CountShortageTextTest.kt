@@ -115,8 +115,7 @@ class CountShortageTextTest {
     }
 
     @Test fun readyBadgeDoesNotSayReadyWhileAdjustmentsRemain() {
-        assertEquals("必須違反 0・配布前の確認", readyBadgeLabel(0))
-        assertEquals("要調整 3件・配布前の確認", readyBadgeLabel(3))
+        assertEquals("必須違反 0・配布前の確認", READY_BADGE)
         assertFalse("元に戻せます" in APPLY_CHANGE_BUTTON)
         assertEquals("対象期間：10/1〜10/31", periodLine("2026-10-01", 31))
     }
@@ -263,7 +262,6 @@ class CountShortageTextTest {
         assertEquals("4件・2人・9回", unitTotals(b, com.magi.app.v6.MirrorKeys.soft, includePt = false))
         assertEquals("必須違反 2件・1人・要調整 4件・2人・9回・30pt", reportCountsText(b))
         assertEquals("下限割れ −6回・禁止の並び +1件", familyDeltaList(listOf("low" to -6, "c3n" to 1)))
-        assertEquals("要調整 4件・2人・9回・30pt・配布前の確認", readyBadgeLabel(40, b))
         assertEquals("必須違反 2件・1人", boardStatusLines(true, true, true, 3, 0, b).second)
     }
 

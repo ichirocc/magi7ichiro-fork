@@ -252,8 +252,8 @@ internal fun mondayWeeks(startDate: String, days: Int): List<List<Int>> {
     return weeks
 }
 
-/** [3.459.0/分析タブ統合] E7チップ行の中身（見出し＋チップ＋任意の集中トグル）。Card は呼出側が持つ＝
- *  分析タブの統合カードが使う（勤務表タブは 3.648.0 から `ScheduleToolsCard` が見出し無しでチップだけを並べる＝旧 `ViolationFilterBar`）。 */
+/** [3.459.0/今月タブ統合] E7チップ行の中身（見出し＋チップ＋任意の集中トグル）。Card は呼出側が持つ＝
+ *  今月タブの統合カードが使う（勤務表タブは 3.648.0 から `ScheduleToolsCard` が見出し無しでチップだけを並べる＝旧 `ViolationFilterBar`）。 */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ViolationBucketChips(bucketCounts: Map<String, Int>, enabled: Set<String>, onToggle: (String) -> Unit, locCount: Int = -1,
@@ -274,7 +274,7 @@ internal fun ViolationBucketChips(bucketCounts: Map<String, Int>, enabled: Set<S
             }
         }
         // [集中モード/Web試作③] 違反・未反映希望のセルだけを浮かせ、他を淡色に沈めるトグル（表示のみ）。
-        // [3.459.0] 分析タブの統合カードから呼ぶときは showFocusToggle=false で隠す（グリッド専用の効果で
+        // [3.459.0] 今月タブの統合カードから呼ぶときは showFocusToggle=false で隠す（グリッド専用の効果で
         //   意味を持たないため）。
         if (showFocusToggle) MagiFilterChip(selected = focusMode, onClick = { onFocusMode(!focusMode) },
             label = { Text("集中", style = MaterialTheme.typography.titleSmall) })
@@ -1067,9 +1067,9 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
     var totalSheet by remember { mutableStateOf<Int?>(null) }
     val covTotals = remember(vs) { shiftCoverageTotals(vs.coverageMarks) }
     // [3.479.0 復活] 職員別: perStaff[i][k] = スタッフ i がシフト k を担当した回数。
-    //   3.477.0で職員別モードを撤去し編集タブのStaffShiftMatrixCardへ一本化したが、勤務表タブから
-    //   編集タブを往復せず確認したいという実機要望を受け、シフト集計カード内トグルとして復活させた
-    //   （StaffShiftMatrixCardは併存＝編集タブ側は目標(apt)編集も兼ねるため両者の役割は異なる）。
+    //   3.477.0で職員別モードを撤去し条件タブのStaffShiftMatrixCardへ一本化したが、勤務表タブから
+    //   条件タブを往復せず確認したいという実機要望を受け、シフト集計カード内トグルとして復活させた
+    //   （StaffShiftMatrixCardは併存＝条件タブ側は目標(apt)編集も兼ねるため両者の役割は異なる）。
     val perStaff = vs.counts.perStaff
     val perDay = vs.counts.perDay
     // 違反ハイライト色（Excel版の色分けに対応）: 不足=赤 / 過剰=橙。

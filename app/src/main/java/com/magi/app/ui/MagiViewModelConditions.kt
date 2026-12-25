@@ -354,7 +354,7 @@ fun MagiViewModel.setWishesForDays(staffIdx: Int?, days: List<Int>, k: Int) {
 }
 
 /** 拡張希望の指定日に希望を入れようとしたときの次の一手（希望の入力パネルの案内と同じ言い方＋場所）。 */
-private const val EXT_WISH_REMEDY = "拡張希望を消すと入れられます（編集タブの「月次条件」の『希望シフト登録』）"
+private const val EXT_WISH_REMEDY = "拡張希望を消すと入れられます（条件タブの「月次条件」の『希望シフト登録』）"
 
 /** 選んだ日（0 始まり）の書き方。続いていれば「10/9〜10/11」（1 日は「10/12(月)」）、飛び飛びは「10/5・10/12・10/19ほか2日」。 */
 private fun daysText(startDate: String, days: List<Int>): String {
