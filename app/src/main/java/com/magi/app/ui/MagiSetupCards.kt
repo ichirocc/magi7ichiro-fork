@@ -415,7 +415,7 @@ internal val EJECTION_CHAIN_SECONDS = listOf(3, 6, 10)
 internal const val NORMAL_STALL_NOTE = "必須が残っているとき、改善がこの長さ（組む時間に対する割合）止まったら終えます。短いほど早く終わり、粘りは減ります"
 internal val NORMAL_STALL_FRACTIONS = listOf(0.5, 0.7, 0.9)
 internal fun normalStallFractionLabel(f: Double): String = "${(f * 100).toInt()}%" + if (f == 0.9) "（既定）" else ""
-internal const val WISH_FLOOR_NOTE = "希望どうしの衝突や必須の最少の証明で、必須がこれ以上減らないと分かったら、いつも早めに終えます。「仕上げも省く」は後処理の研磨も省いて、さらに早く返します（画面を開いて作るときだけ・測定中）"
+internal const val WISH_FLOOR_NOTE = "希望どうしの衝突や必須の最少の証明で、必須がこれ以上減らないと分かったら、いつも早めに終えます。「仕上げも省く」は後処理の研磨も省いて、さらに早く返します（画面を開いて作るときだけ）。測ると数秒早くなるだけで、要調整は減らなくなるので、勧めません"
 internal fun wishFloorModeLabel(m: com.magi.app.v6.WishFloorMode): String = when (m) {
     com.magi.app.v6.WishFloorMode.OFF, com.magi.app.v6.WishFloorMode.E0A -> "早めに終える（既定）"
     com.magi.app.v6.WishFloorMode.E0B -> "早めに終えて仕上げも省く"
@@ -430,7 +430,7 @@ internal fun objectiveMethodLabel(m: ObjectiveMethod): String = when (m) {
     ObjectiveMethod.PRIORITY -> "優先順位"
 }
 internal const val OBJECTIVE_METHOD_NOTE = "優先順位（既定）: 個人の回数・期間の制約を先に、連続の希望・グループの人数・グループ内の偏りを次に、適切回数は最後に直します。必ず守るものは同じです。重み（従来）は前の版と同じ直し方です"
-internal const val APT_FAIR_UNGUARDED_NOTE = "試験中。じっくりのときだけ、期間の制約などが1件増える手も採ります（測定では効果なし・既定OFF）"
+internal const val APT_FAIR_UNGUARDED_NOTE = "じっくりのときだけ、期間の制約などが1件増える手も採ります。測っても良くならなかったので、既定はOFFです"
 internal const val APT_FAIR_PRIORITY_NOTE = "直す順番が優先順位のときは使いません（適切回数・偏りの重さは優先順位の重みで決めます）。じっくりの 6% 容認も同じく使いません"
 
 internal fun ejectionChainLabel(m: EjectionChainMode): String = when (m) {
@@ -746,7 +746,7 @@ internal fun DataActionsCard(
         }
         // 種類別の書き出し 4 つは畳む（データの常時の行を減らす）。
         var kindsOpen by remember { mutableStateOf(false) }
-        MagiGroup("CSV", footer = "バージョン: $versionLabel") {
+        MagiGroup("CSV") {
             MagiGroupRow("CSVを取り込む", enabled = ok, onClick = onOpenCsv)
             MagiGroupRow("CSVを書き出す", enabled = ok, onClick = onSaveCsv)
             MagiGroupRow("種類別のCSVを書き出す", trailing = if (kindsOpen) "▾" else "▸", divider = kindsOpen, open = kindsOpen, onClick = { kindsOpen = !kindsOpen })
@@ -757,7 +757,27 @@ internal fun DataActionsCard(
                 MagiGroupRow("　シフト色", enabled = ok, divider = false, onClick = onSaveShiftColorsCsv)
             }
         }
+        var noticesOpen by remember { mutableStateOf(false) }
+        MagiGroup("このアプリについて", footer = "バージョン: $versionLabel") {
+            MagiGroupRow("使っている部品の利用条件", divider = false, onClick = { noticesOpen = true })
+        }
+        if (noticesOpen) NoticesDialog(onClose = { noticesOpen = false })
     }
+}
+
+/** 同梱しているオープンソースの一覧と条文（`assets/third_party_notices.txt`）。 */
+@Composable
+private fun NoticesDialog(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val text = remember(ctx) {
+        runCatching { ctx.assets.open("third_party_notices.txt").use { it.readBytes().toString(Charsets.UTF_8) } }.getOrDefault("読み込めませんでした。")
+    }
+    MagiAlertDialog(
+        onDismissRequest = onClose,
+        title = { DialogHeader("使っている部品の利用条件", onClose) },
+        text = { Text(text, style = MaterialTheme.typography.bodySmall, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { DialogConfirmButton("閉じる", onClick = onClose) },
+    )
 }
 
 

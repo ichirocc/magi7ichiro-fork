@@ -36,6 +36,14 @@ class AiImageTest {
         assertEquals(listOf(Triple(0, 0, 0), Triple(0, 2, 2)), AiImage.wishes(listOf(row)).map { Triple(it.staff, it.day, it.shift) })
     }
 
+    @Test fun shiftsOutsideTheGroupAreNamedBeforeImport() {
+        val narrow = st.copy(groupShift = listOf(listOf(1, 0, 1)))
+        val row = (AiImage.parseRow(narrow, 0, "休,Dﾃ*,Aｱ,Dﾃ,休") as AiImage.RowRead.Ok).row
+        val lines = AiImage.summary(narrow, AiImage.Read(listOf(row), emptyList(), listOf(1)))
+        assertTrue(lines.toString(), lines.any { it.startsWith("⚠ 担当外のシフトが 2個あります（佐藤 直美 2日 Dﾃ・佐藤 直美 4日 Dﾃ）") })
+        assertTrue(AiImage.summary(st, AiImage.Read(listOf(row), emptyList(), listOf(1))).none { "担当外" in it })
+    }
+
     @Test fun wrongLengthAbsentAndUnreadableRowsAreNotTaken() {
         assertTrue(AiImage.parseRow(st, 0, "休,休,休,休") is AiImage.RowRead.Bad)
         assertTrue(AiImage.parseRow(st, 0, "休,休,休,休,休,休,休") is AiImage.RowRead.Bad)

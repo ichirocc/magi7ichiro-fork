@@ -516,7 +516,7 @@ object V6PortAnalyzer {
                     val pinned = 0
                     var already = 0; var free = 0; var cascade = 0; var forbid = 0
                     for (i in 0 until p.S) {
-                        if (!p.mayPlaceAt(i, j, k)) continue
+                        if (!p.mayPlaceAt(i, j, k) && !(p.wishLocked(i, j) && p.lockTo(i, j) == k)) continue
                         val m = norm[i][j]
                         // [3.391.0] 上の capacity と同じ事前フィルタ＝同じ条件に揃える（wishLocked）。
                         if (p.wishLocked(i, j) && p.lockTo(i, j) != k) continue   // 実現可能な希望が別シフト=capacity 対象外

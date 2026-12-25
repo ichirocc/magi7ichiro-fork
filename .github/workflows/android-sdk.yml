@@ -15,9 +15,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: android-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android-sdk:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
 
     steps:
       - name: Checkout
