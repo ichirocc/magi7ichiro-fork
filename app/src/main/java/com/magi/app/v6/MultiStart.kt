@@ -1,0 +1,83 @@
+package com.magi.app.v6
+
+import com.magi.app.model.MagiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+/**
+ * 「おまかせ」の長い作成: 同じ元の表から短い作成を [RUNS] 回して一番良い表を選び、残りの時間でその表だけを解き直す（[CpsatResolve.polish]）。
+ * 1 回の長い探索は出来が乱数で大きくばらつくので、選ぶ回数を持つほうが良い（測定は docs/history の 3.727.179）。
+ */
+object MultiStart {
+    const val RUNS = 3
+    /** これより短い時間は 1 回の作成のまま（1 回あたりの探索が足りなくなる）。 */
+    const val MIN_SEC = 211
+
+    /** 1 回あたりの探索の秒数。全体（制限時間＋後処理＋玉突き）の 8 割を [RUNS] 回で分け、2 割を最後の解き直しに残す。解き直しが使えないときは全部を回に使う。 */
+    fun searchSec(seconds: Int, polish: Boolean): Int {
+        val reserve = POST_RESERVE_SEC + CHAIN_RESERVE_SEC
+        val all = seconds + reserve
+        return (if (polish) all * 4 / 5 else all) / RUNS - reserve
+    }
+
+    /** [once]（秒・種・進みの知らせ）を [RUNS] 回。知らせる採点はそれまでの最良より悪くしない。 */
+    internal suspend fun run(
+        state: MagiState, seconds: Int, seed: Long?, config: EngineConfig, label: V6FinalPort.AlgorithmLabel,
+        onProgress: (String, ViolationReport?, Long, Long) -> Unit,
+        once: suspend (Int, Long?, (String, ViolationReport?, Long, Long) -> Unit) -> V6FinalPort.ActionResult,
+    ): V6FinalPort.ActionResult = withContext(Dispatchers.Default) {
+        val startMs = EngineClock.nowMs()
+        val endMs = startMs + (seconds + POST_RESERVE_SEC + CHAIN_RESERVE_SEC) * 1000L
+        val canPolish = config.cpsatCohortPolish && CpsatBridge.available
+        val results = ArrayList<V6FinalPort.ActionResult>()
+        var best: V6FinalPort.ActionResult? = null
+        for (n in 0 until RUNS) {
+            val kept = best
+            val r = once(searchSec(seconds, canPolish), seed?.let { it + 1000L * n }) { phase, rep, iters, ms ->
+                onProgress(phase, if (rep != null && kept != null && !betterReport(rep, kept.report)) kept.report else rep, iters, ms)
+            }
+            results += r
+            if (kept == null || betterReport(r.report, kept.report)) { best = r; OptimizerRuntime.keepBest(r) }
+            // 違反が無い、または証明された下限に届いた表は、もう一度つくっても良くならない。
+            if (r.report.total == 0 || r.bound?.stoppedByGap == true) break
+        }
+        val chosen = best!!
+        var toldMs = 0L
+        val context = currentCoroutineContext()
+        val polished = if (!canPolish) null else CpsatResolve.polish(state, cachedProblem(state), chosen.schedule, chosen.schedule, chosen.report,
+            endMs - EngineClock.nowMs(), seed ?: startMs, onWait = {
+                val now = EngineClock.nowMs()
+                if (now - toldMs >= 1_000L) { toldMs = now; onProgress("$COHORT_PHASE 最大${(endMs - startMs) / 1000}秒", chosen.report, 0L, now - startMs) }
+            }) { !context.isActive }
+        context.ensureActive()
+        merge(state, chosen, results, polished, seconds, EngineClock.nowMs() - startMs, label)
+    }
+
+    /** 選んだ回の結果に、全体の時間・ほかの回の表・最後の解き直しを反映する。 */
+    private fun merge(state: MagiState, chosen: V6FinalPort.ActionResult, results: List<V6FinalPort.ActionResult>, polished: CpsatResolve.Polished?,
+                      seconds: Int, totalMs: Long, label: V6FinalPort.AlgorithmLabel): V6FinalPort.ActionResult {
+        val schedule = polished?.board ?: chosen.schedule
+        val report = polished?.report ?: chosen.report
+        val same = polished?.took != true
+        val log = MirrorLog(tag = "3回つくって選ぶ", message = results.withIndex().joinToString("／") { (n, r) ->
+            "${n + 1}回目 必須${r.report.hard}・重み${r.report.weightedScore.toLong()}${if (r === chosen) "（採用）" else ""}"
+        } + (polished?.let { "／最後の解き直し: ${it.line}" } ?: "") + "。以降の行は採用した回の記録")
+        val logs = listOf(log) + chosen.logs
+        val others = results.filter { it !== chosen }.sortedWith { a, b -> reportComparator.compare(a.report, b.report) }.map { it.schedule }
+        return chosen.copy(
+            schedule = schedule, report = report.copy(logs = logs), phase = "optimize:${label.tech}", logs = logs,
+            post = chosen.post.takeIf { same },
+            alternatives = (others + chosen.alternatives).filter { !it.contentDeepEquals(schedule) }.distinctBy { BoardKey(it) }.take(SeesawRelink.MAX_TRADEOFFS),
+            stop = chosen.stop?.copy(usedSec = (totalMs / 1000).toInt(), budgetSec = seconds, remainingHard = report.hard),
+            bound = chosen.bound?.let { b -> b.copy(adoptedWeighted = report.weightedScore,
+                gap = if (report.hard.toLong() == b.hardBound) CpsatCoRun.gap(report.weightedScore, b.weightedBound) else null) },
+            time = V6FinalPort.TimeSummary(totalMs, results.mapIndexed { n, r -> "${n + 1}回目" to (r.time?.totalMs ?: 0L) } +
+                ("最後の解き直し" to (totalMs - results.sumOf { it.time?.totalMs ?: 0L }).coerceAtLeast(0L)),
+                chosen.time?.postTop ?: emptyList(), overBudget = totalMs > (seconds + POST_RESERVE_SEC + CHAIN_RESERVE_SEC + 2) * 1000L),
+            pinBlocks = chosen.pinBlocks.takeIf { same },
+        )
+    }
+}

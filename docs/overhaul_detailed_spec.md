@@ -103,7 +103,7 @@
 |---|---|
 | s ≤ 30 | V5（SA） |
 | 31 ≤ s ≤ 210 | RSI（2/3）→ ALNS（1/3）、再起動 2 |
-| 211 ≤ s | Portfolio（ALNS/RSI/RSI++ の異種並列） |
+| 211 ≤ s | 3 回つくって選ぶ（`MultiStart`、3.727.179: 短い RSI→ALNS を 3 回→一番良い表を CP-SAT で解き直す。旧: Portfolio） |
 （`OptimizationPlan.ALNS` は型として残るが AUTO では選ばれない。利用者がアルゴリズムを明示したときはその予算全部をそれに使う。改修では帯を変えない。）
 
 ### 2.3 後処理パイプライン（`PostPipeline`）【設計】

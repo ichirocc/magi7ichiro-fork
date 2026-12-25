@@ -23,22 +23,23 @@ class V6FinalBridgePortTest {
 
     @Test fun algorithmLabelsMatchWebThresholds() {
         // [3.128.0] 31〜210s は複合（RSI違反集中→ALNS研磨）に統一（実機指摘: 60s が ALNS 単発だった）。
-        // [3.266.0] 211s〜は異種並列ポートフォリオ（PORTFOLIO、300超は拡張）。
+        // [3.727.179] 211s〜は同じ複合を短く 3 回つくって選ぶ（MultiStart）。
         assertEquals("v5", V6FinalPort.getAlgorithmLabel(10).tech)
         assertEquals("v5", V6FinalPort.getAlgorithmLabel(30).tech)
         assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(60).tech)
         assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(90).tech)
         assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(180).tech)
-        assertEquals("PORTFOLIO", V6FinalPort.getAlgorithmLabel(300).tech)
-        assertEquals("PORTFOLIO拡張", V6FinalPort.getAlgorithmLabel(600).tech)
+        assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(210).tech)
+        assertEquals("MULTI_START", V6FinalPort.getAlgorithmLabel(211).tech)
+        assertEquals("MULTI_START", V6FinalPort.getAlgorithmLabel(600).tech)
     }
 
     /** 「おまかせ」の説明は方式チップの語で言う（究極(5分)・学習+研磨・標準は選べる方式に無い名前だった）。 */
     @Test fun algorithmLabelNamesUseChipVocabulary() {
         assertEquals("高速", V6FinalPort.getAlgorithmLabel(30).name)
         assertEquals("違反集中→組み替え", V6FinalPort.getAlgorithmLabel(120).name)
-        assertEquals("方式ミックス", V6FinalPort.getAlgorithmLabel(240).name)
-        assertEquals("方式ミックス", V6FinalPort.getAlgorithmLabel(600).name)
+        assertEquals("3回つくって選ぶ", V6FinalPort.getAlgorithmLabel(240).name)
+        assertEquals("3回つくって選ぶ", V6FinalPort.getAlgorithmLabel(600).name)
     }
 
     @Test fun busyDetailAndGateWork() {

@@ -32,3 +32,12 @@
 - 公平化 `fair` の「偏差の和＋最大の偏差」（3.727.77、`docs/business-logic.md`）
 - 膜計算を改良した探索（3.727.19〜3.727.20、`docs/membrane_search.md`）
 - シーソーの設計の見直し（`docs/seesaw_detail.md` §11）
+
+## 毎日の調べの記録
+
+- 2026-12-25: 試したい新しい候補は無し。
+  - [Rahimian ら 2017](https://core.ac.uk/download/77034604.pdf): 時間の 7 割を探索と一部の解き直しに、3 割を最後の全体の整数計画に使う。3.727.179 の分け方（8 割を 3 回の作成、2 割を最後の解き直し）と考え方が近い。入れ替えの手（連続日の交換・3 人の交換）は MAGI の解き直しが既に含む。
+  - [Lü・Hao 2011](https://leria-info.univ-angers.fr/%7Ejinkao.hao/papers/EJORLuHao2011.pdf): 停滞したら全体の最良かその回の最良から再開する。再開の案は過去に測って不採用。
+  - [CP-WSP（arXiv 2607.05177）](https://www.alphaxiv.org/overview/2607.05177): CP-SAT で設定だけから勤務表を作る枠組み。性能の数字は概要に無い。
+  - [arXiv 2602.08619](https://arxiv.org/pdf/2602.08619v1): 学習した GNN を改善の手に使う。100 人×7 日で学習していて、別の大きさへの一般化は著者が限界に挙げている。
+  - [arXiv 2608.30419](https://arxiv.org/abs/2608.30419) は今回も取得の上限で読めなかった。
