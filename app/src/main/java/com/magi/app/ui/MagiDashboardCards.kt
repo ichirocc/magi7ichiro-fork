@@ -1498,10 +1498,10 @@ internal fun SettingIssuesCard(
     val (warnBg, warnFg) = magiWarnColors()
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle("設定の見直し（${issues.size}件）")
+            TileTitle(settingIssuesTitle(issues))
             DiagDetailToggle(
                 detailOpen, onToggle = { detailOpen = !detailOpen },
-                closedText = "ⓘ 一覧を見る（${issues.size}件）", openText = "ⓘ 一覧を閉じる",
+                closedText = "ⓘ 一覧を見る", openText = "ⓘ 一覧を閉じる",
             )
             if (detailOpen) {
                 // まとめて外すのは一覧を開いて中身を見たあとだけ。

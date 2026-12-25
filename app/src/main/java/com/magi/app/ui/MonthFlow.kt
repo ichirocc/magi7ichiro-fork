@@ -1,5 +1,8 @@
 package com.magi.app.ui
 
+import com.magi.app.v6.SettingIssue
+import com.magi.app.v6.fixItems
+
 /** 下のタブの番号。直す（旧「分析」）は「今月」の中の「残っている問題」にある。 */
 internal const val TAB_MONTH = 0
 internal const val TAB_TABLE = 1
@@ -33,6 +36,13 @@ internal fun monthFlow(running: Boolean, hasResult: Boolean, hardCount: Long, ha
         FlowStep(FLOW_FIX, when { running || !hasResult -> "このあと"; hardCount > 0L -> "必須 $hard"; else -> "必須 0件" }, state(2)),
         FlowStep(FLOW_SEND, if (now == 3) (if (csvSaved) "保存済み" else "確認へ") else "このあと", state(3)),
     )
+}
+
+/** 設定の見直しの見出し。直す件数は流れの「条件 見直し N件」と同じ数え方で、上限0の案内は分けて言う。 */
+internal fun settingIssuesTitle(issues: List<SettingIssue>): String {
+    val fix = fixItems(issues).size
+    val notes = issues.size - fix
+    return "設定の見直し（${fix}件${if (notes > 0) "・上限0の案内 ${notes}件" else ""}）"
 }
 
 /** 上の札（結果が無いとき）。要調整の件数は単位が混ざって読めないので出さず、「くわしい診断」に任せる。 */
