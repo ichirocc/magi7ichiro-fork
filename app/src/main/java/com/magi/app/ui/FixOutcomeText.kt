@@ -50,7 +50,7 @@ internal fun fixBenefitLine(s: com.magi.app.v6.FixSuggestion): String? =
     hardChangeLine(s.diff) ?: familyDeltaList(s.diff.filter { it.first !in com.magi.app.v6.MirrorKeys.hard }).takeIf { it.isNotEmpty() }?.let { "要調整の変化：$it" }
 
 internal const val FIX_NOT_SEARCHED_TEXT = "「探す」を押すと、いまの勤務表から直し方を探します。"
-internal const val NO_FIX_SUGGESTION_TEXT = "今の勤務表で、1手で減らせる案は見つかりませんでした。上の職員を押すと、その人に絞って探します"
+internal const val NO_FIX_SUGGESTION_TEXT = "今の勤務表で、1手で減らせる案は見つかりませんでした。勤務表の集計で回数を押すと、その職員に絞って探します"
 
 /** 自動で整えた結果の通知（採用したか＝[adopted]）。要調整は単位ごと、必須違反は残りの有無だけ言う。 */
 internal fun polishResultText(adopted: Boolean, softBefore: String, softAfter: String, hardAfter: Int, hardAfterText: String): String =

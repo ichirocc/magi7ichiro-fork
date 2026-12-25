@@ -1,5 +1,7 @@
 package com.magi.app.ui
 
+import com.magi.app.v6.IssueKind
+import com.magi.app.v6.SettingIssue
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -35,6 +37,13 @@ class MonthFlowTest {
         assertEquals("作成前", boardBadgeLabel(false, 3, emptyMap()))
         assertEquals("作成前", boardBadgeLabel(true, 0, emptyMap()))
         assertEquals("必須違反 1件・2人", boardBadgeLabel(true, 3, mapOf("c3n" to 1, "covU" to 2)))
+    }
+
+    @Test fun issuesTitleCountsLikeTheFlowAndNamesZeroCapNotesApart() {
+        val fix = SettingIssue(IssueKind.WISH, "a", "b", "c")
+        val note = fix.copy(zeroCap = true)
+        assertEquals("設定の見直し（2件）", settingIssuesTitle(listOf(fix, fix)))
+        assertEquals("設定の見直し（1件・上限0の案内 2件）", settingIssuesTitle(listOf(fix, note, note)))
     }
 
     @Test fun barDisappearsWhenItHasNothingToOffer() {
