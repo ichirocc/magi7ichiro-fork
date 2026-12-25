@@ -314,4 +314,16 @@ class AiImageTest {
         assertTrue(commit >= 0 && run.indexOf("structureEdited = true", commit) in commit..commit + 400)
         assertTrue(run.indexOf("pushUndo(word)") in 0 until commit)
     }
+
+    @Test fun photoColoursReplaceTheAiMarksButNotOnExtendedWishDays() {
+        // AI は 1 日目に * を付けたが、写真の色は 2・3 日目。3 日目は読めないセル＝希望にしない
+        val row = ok(0, "休*,Dﾃ,B9,Aｱ,休")
+        val ext = st.copy(extWishes = listOf(ExtWish(0, listOf("2026-12-04"), listOf("Dﾃ"))))
+        val got = AiImage.withPhotoColours(ext, row, booleanArrayOf(false, true, true, true, false))
+        assertEquals(listOf(false, true, false, false, false), got.cells.map { it.wish })
+        assertEquals(1, got.blockedWishes)
+        assertEquals(row.cells.map { it.shift }, got.cells.map { it.shift })
+        val read = AiImage.Read(listOf(got), emptyList(), emptyList(), colourRows = 1)
+        assertTrue(AiImage.summary(st, read).contains("色つきのセルは写真の色から判定しました"))
+    }
 }
