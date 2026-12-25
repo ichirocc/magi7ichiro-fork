@@ -1,0 +1,60 @@
+diff --git a/app/src/main/cpp/magi_native.cpp b/app/src/main/cpp/magi_native.cpp
+index 76cf751..802b295 100644
+--- a/app/src/main/cpp/magi_native.cpp
++++ b/app/src/main/cpp/magi_native.cpp
+@@ -1701,6 +1701,23 @@ void randomAllowedCellN(const MagiProblem& p, int* a, std::mt19937_64& rng) {
+ // destroyRepairDayAt: 非希望セルを休へ destroy → 被覆不足(covUCell)を marginal soft
+ //   （個人 low/high/apt ＋ 群レンジ c41 ＋ weekly ＋ fair）最小の休職員で repair。
+ //   [3.409.22] 費用の族と covUCell 委譲・タイブレークを Kotlin destroyRepairDayAt と一致させた。
++static const bool kB17 = std::getenv("MAGI_B17") != nullptr;
++bool makesForbiddenRunN(const MagiProblem& p, const int* a, int i, int j, int k) {
++    if (p.c3wBanned(i, j, k)) return true;
++    const int* row = a + (size_t)i * p.T;
++    for (const auto& r : p.cons3n) {
++        const int d = (int)r.seq.size();
++        for (int l0 = 0; l0 < d; l0++) {
++            if (r.seq[l0] != k) continue;
++            const int s = j - l0;
++            if (s < 0 || s + d > p.T) continue;
++            bool all = true;
++            for (int l = 0; l < d; l++) if (l != l0 && row[s + l] != r.seq[l]) { all = false; break; }
++            if (all) return true;
++        }
++    }
++    return false;
++}
+ void destroyRepairDayAtN(const MagiProblem& p, int* a, int j, std::mt19937_64& rng) {
+     const int S = p.S, T = p.T, K = p.K, rest = p.restIdx;
+     if (T == 0 || rest < 0 || rest >= K) return;
+@@ -1760,6 +1777,7 @@ void destroyRepairDayAtN(const MagiProblem& p, int* a, int j, std::mt19937_64& r
+                     + weeklyMarginalN(&wd[((size_t)i * K) * 7], K, bucket, rest, k, p.w.weekly)
+                     + fairMarginalN(p, i, rest, -1, cnt, fairBefore.data())
+                     + fairMarginalN(p, i, k, 1, cnt, fairBefore.data());
++                if (kB17 && makesForbiddenRunN(p, a, i, j, k)) delta += 1000000000000LL;
+                 if (delta < bestDelta) { bestDelta = delta; bestI = i; tied = 1; }
+                 else if (delta == bestDelta) { tied++; if (reservoirTieN(tied, rng)) bestI = i; }
+             }
+diff --git a/app/src/main/java/com/magi/app/v6/DestroyRepairOperators.kt b/app/src/main/java/com/magi/app/v6/DestroyRepairOperators.kt
+index cf61823..bf9fbc3 100644
+--- a/app/src/main/java/com/magi/app/v6/DestroyRepairOperators.kt
++++ b/app/src/main/java/com/magi/app/v6/DestroyRepairOperators.kt
+@@ -99,11 +99,12 @@ internal object DestroyRepairOperators {
+                 for (i in 0 until p.S) {
+                     if (schedule[i][j] != rest || p.wishLocked(i, j) || !p.mayPlace(i, k)) continue
+                     if (p.extBanned(i, j, k)) continue   // 拡張希望の禁止へは置かない
+-                    val delta = DestroyRepairMarginalCost.staffCountPenaltyAt(p, i, k, cnt[i][k] + 1) - DestroyRepairMarginalCost.staffCountPenaltyAt(p, i, k, cnt[i][k]) +
++                    var delta = DestroyRepairMarginalCost.staffCountPenaltyAt(p, i, k, cnt[i][k] + 1) - DestroyRepairMarginalCost.staffCountPenaltyAt(p, i, k, cnt[i][k]) +
+                         c41DayMarg(p.sgrp[i], k) +
+                         DestroyRepairMarginalCost.weeklyMarginalAt(wd[i], bucket, rest, k) +
+                         DestroyRepairMarginalCost.fairMarginalAt(p, i, rest, -1, cnt) +
+                         DestroyRepairMarginalCost.fairMarginalAt(p, i, k, 1, cnt)
++                    if (B17 && p.makesForbiddenRun(schedule, i, j, k)) delta += 1_000_000_000_000L
+                     if (delta < bestDelta) {
+                         bestDelta = delta; bestI = i; tied = 1
+                     } else if (delta == bestDelta) {
+@@ -259,3 +260,5 @@ internal object DestroyRepairOperators {
+ 
+ 
+ }
++
++private val B17 = System.getenv("MAGI_B17") != null

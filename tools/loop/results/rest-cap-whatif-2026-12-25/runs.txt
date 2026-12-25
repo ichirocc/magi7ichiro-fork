@@ -1,0 +1,43 @@
+BASE create21 hard=0 w=58975
+TRIAL create21 t1 day0 hard=0 w=58929 9994ms
+TRIAL create21 t1 day14 hard=0 w=34696 10012ms
+TRIAL create21 t1 day15 hard=0 w=51900 10007ms
+TRIAL create21 t1 day16 hard=0 w=41307 10013ms
+TRIAL create21 t1 day18 hard=0 w=58879 10017ms
+TRIAL create21 t1 day23 hard=0 w=48220 10027ms
+TRIAL create21 t1 day28 hard=0 w=58879 9983ms
+TRIAL create21 t1 day30 hard=0 w=58879 10010ms
+TRIAL create21 t2 day0 hard=0 w=58917 10023ms
+TRIAL create21 t2 day14 hard=0 w=37146 10007ms
+TRIAL create21 t2 day15 hard=0 w=38822 9999ms
+TRIAL create21 t2 day16 hard=0 w=40840 10022ms
+TRIAL create21 t2 day18 hard=0 w=58867 9957ms
+TRIAL create21 t2 day23 hard=0 w=46048 10007ms
+TRIAL create21 t2 day28 hard=0 w=58871 10018ms
+TRIAL create21 t2 day30 hard=0 w=58871 10016ms
+BASE create22 hard=0 w=59401
+TRIAL create22 t1 day0 hard=0 w=59401 10028ms
+TRIAL create22 t1 day14 hard=0 w=37531 10013ms
+TRIAL create22 t1 day15 hard=0 w=43480 10028ms
+TRIAL create22 t1 day16 hard=0 w=45004 9997ms
+TRIAL create22 t1 day18 hard=0 w=59351 10018ms
+TRIAL create22 t1 day23 hard=0 w=42202 10014ms
+TRIAL create22 t1 day28 hard=0 w=59343 10020ms
+TRIAL create22 t1 day30 hard=0 w=57220 10022ms
+TRIAL create22 t2 day0 hard=0 w=59401 9983ms
+TRIAL create22 t2 day14 hard=0 w=33712 10016ms
+TRIAL create22 t2 day15 hard=0 w=35382 9981ms
+TRIAL create22 t2 day16 hard=0 w=44962 9996ms
+TRIAL create22 t2 day18 hard=0 w=59351 10003ms
+TRIAL create22 t2 day23 hard=0 w=42205 10027ms
+TRIAL create22 t2 day28 hard=0 w=56395 10005ms
+TRIAL create22 t2 day30 hard=0 w=57048 9987ms
+BASE create23 hard=0 w=69810
+TRIAL create23 t1 day0 hard=0 w=67703 10007ms rest=- c1=289 covO=19 high=22
+TRIAL create23 t1 day14 hard=0 w=44871 9974ms rest=2>4 c1=174 covO=20 high=22
+TRIAL create23 t1 day15 hard=0 w=49726 10013ms rest=1>2 c1=190 covO=18 high=22
+TRIAL create23 t1 day16 hard=0 w=52463 10029ms rest=0>1 c1=214 covO=19 high=21
+TRIAL create23 t1 day18 hard=0 w=67653 10016ms rest=2>2 c1=289 covO=18 high=22
+TRIAL create23 t1 day23 hard=0 w=49432 10010ms rest=1>4 c1=194 covO=19 high=23
+TRIAL create23 t1 day28 hard=0 w=67653 10033ms rest=1>1 c1=289 covO=18 high=22
+TRIAL create23 t1 day30 hard=0 w=65669 9969ms rest=1>1 c1=275 covO=19 high=23
