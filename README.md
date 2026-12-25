@@ -28,9 +28,9 @@ This project contains a Kotlin/Jetpack Compose Android app that ports the MAGI w
 | [`docs/magi_design_system.md`](./docs/magi_design_system.md) | デザイン基盤（色/余白/タイポ/部品） |
 | [`docs/v6_engine_native_port.md`](./docs/v6_engine_native_port.md) | エンジン（v6）の移植 |
 | [`docs/kotlin_cpp_split.md`](./docs/kotlin_cpp_split.md) | Kotlin と C++ の棲み分け（新しいコードをどちらに置くか・番兵の不変条件） |
-| [`docs/weightless_objective.md`](./docs/weightless_objective.md) | **重みを使わない目的関数の設計書**（設計のみ・未実装、2026-11-01。優先順位の段 T0〜T3＋件数の許容ライン、段の鍵の比較器、公平の leximin、段の順に解く探索と利用者に見せない動的な重み、画面・移行・測り方・段階 P0〜P5・決定事項 Q1〜Q22、文献の根拠と取り入れた概念 C1〜C11（職員ごとのライン・受容度の帯・leximax・NuWLS 型の重み更新・見込み表示）、§3.2 取り入れる根拠（強さ A〜D・取り下げる条件）、§3.3 外部提案の照合（許容スラック・職員ごとの不満の leximax・案の保持を採用、競合グラフ破壊と GLS は既存と重なり不採用）、§3.4 実機ログ 3.727.14 の頭打ち盤面の照合と §7.3b 存在の判定） |
+| [`docs/weightless_objective.md`](./docs/weightless_objective.md) | **重みを使わない目的関数の設計書**（優先順位の採点は 3.727.37 で実装・3.727.40 から既定。段の鍵の比較器は設計のみ、2026-11-01。優先順位の段 T0〜T3＋件数の許容ライン、段の鍵の比較器、公平の leximin、段の順に解く探索と利用者に見せない動的な重み、画面・移行・測り方・段階 P0〜P5・決定事項 Q1〜Q22、文献の根拠と取り入れた概念 C1〜C11（職員ごとのライン・受容度の帯・leximax・NuWLS 型の重み更新・見込み表示）、§3.2 取り入れる根拠（強さ A〜D・取り下げる条件）、§3.3 外部提案の照合（許容スラック・職員ごとの不満の leximax・案の保持を採用、競合グラフ破壊と GLS は既存と重なり不採用）、§3.4 実機ログ 3.727.14 の頭打ち盤面の照合と §7.3b 存在の判定） |
 | [`docs/cpsat_formal.md`](./docs/cpsat_formal.md) | **CP-SAT による根拠ある最適化（下限・ギャップ・説明）と形式的な検証**（Z3 の証明・有界の全数検証、2026-11-10） |
-| [`docs/cpsat_relay.md`](./docs/cpsat_relay.md) | **CP-SAT の使い方の作り直し（設計・未実装）**: 実機で CP-SAT が探索に負ける理由の測定（CPU 不足で T1 寄りのまま打ち切られる）と、証明役・改善役・探索との受け渡し・コアの配分の案（2026-11-16） |
+| [`docs/cpsat_relay.md`](./docs/cpsat_relay.md) | **CP-SAT の使い方の作り直し（一部は 3.727.89・172 で実装）**: 実機で CP-SAT が探索に負ける理由の測定（CPU 不足で T1 寄りのまま打ち切られる）と、証明役・改善役・探索との受け渡し・コアの配分の案（2026-11-16） |
 | [`docs/delta_cpp_unification.md`](./docs/delta_cpp_unification.md) | **差分計算の C++ 一本化・高速化と並列処理**（仕様＝ユーザー提示の方針 5 点・変えてはならないもの・§12 並列処理、現行コードの対応・残りの段・テスト、2026-11-10） |
 | [`docs/seesaw.md`](./docs/seesaw.md) | **シーソー（族のあいだの違反の移動）の仕様**（2026-11-24 に他社 AI 向けに書き直し、K 人の組の厳密スイープの結果を反映）。定義・してはいけないこと（I1〜I9）・採否の規則・測定済みの事実 F1〜F10・判定の手順・コードの地図・S1〜S5 と 1 組の手の状態・否決した案・利用者の判断が要るもの |
 | [`docs/seesaw_detail.md`](./docs/seesaw_detail.md) | シーソーの詳細記録（旧本文、節番号はそのまま＝コードの「seesaw.md §N」はここを指す）。論文の見直し §11・ドッグフーディング §13・実装の記録 §14 |
@@ -39,14 +39,14 @@ This project contains a Kotlin/Jetpack Compose Android app that ports the MAGI w
 | [`docs/stall_escape.md`](./docs/stall_escape.md) | **停滞検知・脱出・終了制御の仕様**（他社 AI 向けに一本化: DEFAULT／PROPOSAL の分離・不変条件・チェックリスト・測定の規則を含む。層 A〜E の地図・比較と監視の契約・保証の範囲・閾値の式と実値・頭打ちの床・既定 OFF と否決・ログ行・レビュー手順。経緯は history） |
 | [`docs/algorithm_portfolio.md`](./docs/algorithm_portfolio.md) | 探索・研磨の**入口と責務の台帳**（どの手がどこで走るか・横断機構・既定OFF・廃止済み・未実施の提案） |
 | [`docs/environment.md`](./docs/environment.md) | **環境固有の手順**（ホスト JVM ビルド・CI 監視・probe・プラグイン・Serena。CLAUDE.md から移設） |
-| [`docs/s6_relax_trial.md`](./docs/s6_relax_trial.md) | **S6「設定を緩めたら」試算の設計・実データ検証・安全仕様**（Android・C# とも実装済み。候補は個人の上限 0 の組・0→1、確定＝緩和＋試算の手順を Undo 1 段、確定は承認フロー R1〜R5（理由必須・事後確認で復旧・操作ログ、§15）、鮮度・背景探索・利用者の決定 Q1〜Q9） |
+| [`docs/s6_relax_trial.md`](./docs/s6_relax_trial.md) | **S6「設定を緩めたら」試算の設計・実データ検証・安全仕様**（Android・C# とも部品は実装済み、3.620.0 から画面には出していない。候補は個人の上限 0 の組・0→1、確定＝緩和＋試算の手順を Undo 1 段、確定は承認フロー R1〜R5（理由必須・事後確認で復旧・操作ログ、§15）、鮮度・背景探索・利用者の決定 Q1〜Q9） |
 | [`docs/s5_wish_trial.md`](./docs/s5_wish_trial.md) | **S5「この希望を取り消したら」試算の設計・机上評価・安全仕様**（Android・C# とも実装済み、任意の残りは backlog #37。試算＝確定分＋違反起点修復の見込み（対照差し引き）、確定＝取り消し＋本実行を Undo 1 段、鮮度・並行・C# 移植・テスト計画・利用者の判断事項） |
 | [`docs/automation.md`](./docs/automation.md) | **自動化方針と実装の対応**（済／部分／未、採用ゲート・探索段階・必須修正 10 項目） |
 | [`docs/backlog.md`](./docs/backlog.md) | **バックログ / 未対応**（完了項目は打消し線で保持。CLAUDE.md から移設） |
 | [`docs/schedule_display_ideas.md`](./docs/schedule_display_ideas.md) | **勤務表の見せ方に論文から借りたもの**（抽出シート・机上で測った値・現場で確かめる方法） |
 | [`docs/idea_scouting_plan.md`](./docs/idea_scouting_plan.md) | **海外の論文・掲示板から改善案を探す計画**（2026-12-24。3 ステップ・1 日 1 回の定期実行） |
 | [`docs/idea_scouting_2026-12-24.md`](./docs/idea_scouting_2026-12-24.md) | 上の計画の第 1 回の候補 5 件（どれも未着手。推奨は月の境目） |
-| [`docs/claudemd-tune-proposal.md`](./docs/claudemd-tune-proposal.md) | **CLAUDE.md 見直し提案**（棚卸し・削除/書き直し/移動/残す/矛盾の表と全文案。承認待ち） |
+| [`docs/claudemd-tune-proposal.md`](./docs/claudemd-tune-proposal.md) | **CLAUDE.md 見直し提案**（棚卸し・削除/書き直し/移動/残す/矛盾の表と全文案。3.505.9 で反映済み） |
 | [`docs/invariants.md`](./docs/invariants.md) | **不変条件 INV-01〜12 と検証 T の対応表**（希望・上限0・手動固定・採否・試算の純粋性・parity・HF77。統合仕様書 v2 から現行と一致する部分を取り込み、食い違う点を明記） |
 | [`docs/sudo_model.md`](./docs/sudo_model.md) | **SUDO モデル**（2026-09-25・3.612.0 で再照合）（S 関連図／U ユースケース／D ドメイン／O オブジェクト。実装から起こした全体像。D の不変条件と O の実測値つき） |
 | [`docs/history/`](./docs/history/) | **作業記録の本文**（版数付き約360節・版数でバケツ分け: `2.x` / `3.0xx` / `3.1xx` / `3.2xx` / `3.3xx` / `3.4xx`）。見出し一覧は [`INDEX.md`](./docs/history/INDEX.md)、話題別の叙述（ネイティブ加速・停滞脱出・ドッグフーディング等）は [`topics.md`](./docs/history/topics.md)（3.497.3 で `CLAUDE.md` 本体から分離）。`grep -n 'キーワード' docs/history/INDEX.md` で当たりを付けてから版数で引く。毎ターン自動では読み込まれない＝過去に測って否決した案・同型のバグ・決定記録を再発させないため、同じ領域を触る前に INDEX.md を必ず確認する |

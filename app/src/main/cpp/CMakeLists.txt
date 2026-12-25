@@ -25,7 +25,7 @@ target_link_libraries(magi_native ${log-lib})
 target_link_options(magi_native PRIVATE "-Wl,-z,max-page-size=16384")
 
 # CP-SAT（OR-Tools）による下限・ギャップ・説明（docs/cpsat_formal.md）。この ABI 向けに組んだ OR-Tools の install prefix が
-#   渡されたときだけ組み込む（tools/native/build_ortools_android.sh、CI は ortools-android.yml）。無ければ従来どおり＝Kotlin 側は
+#   渡されたときだけ組み込む（tools/native/build_ortools_android.sh、CI は android-sdk.yml・release-build.yml）。無ければ従来どおり＝Kotlin 側は
 #   CpsatBridge.available=false で CP-SAT を使わない。
 set(MAGI_ORTOOLS_PREFIX "" CACHE PATH "OR-Tools install prefix for this ABI")
 if(MAGI_ORTOOLS_PREFIX AND EXISTS "${MAGI_ORTOOLS_PREFIX}/lib/cmake/ortools")

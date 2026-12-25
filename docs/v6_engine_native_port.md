@@ -55,9 +55,9 @@ Each action launches a cancellable `job`; **計算を止める** calls `job?.can
 - **最適化する** → `MagiViewModel.runV6FullOptimize()` →
   `V6FinalPort.handleOptimize(state, schedule, secondsRaw = _ui.value.budgetSec,
   workers, softPolish, requestedAlgorithm, allowImpossible)`.
-  - **予算秒数は UI 設定値** (`budgetSec`)。初期値 **300 秒**・上限 **300 秒（＝5分）**
-    (`MAX_BUDGET_SEC = MAX_OPTIMIZE_SEC = 300`、`setBudget` は `coerceIn(10, 300)`)。
-    停滞時はさらに早期終了する。旧仕様の「30 秒固定」「600 秒」は撤去済み。
+  - **予算秒数は UI 設定値** (`budgetSec`)。3.727.90 から 3・5・7 分か、自分で選ぶ 2〜10 分
+    （上限は `MAX_OPTIMIZE_SEC = 600`）。
+    停滞時はさらに早期終了する。旧仕様の「30 秒固定」は撤去済み。
   - **方式は選択式**: `AUTO / V5 / ALNS / RSI / RSI_PLUS`。AUTO は予算からプランを自動選択。
   - `handleOptimize` 自身が `withContext(Dispatchers.Default)` で実行。
 - **初期解生成** → `V6FinalPort.handleSmartInitial(state)`（希望・C1 優先の下書き、ViewModel 経由）。

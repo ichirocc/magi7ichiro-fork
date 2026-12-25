@@ -1440,7 +1440,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun setWorkers(n: Int) { if (structuralEditBlocked()) return; val v = n.coerceIn(1, 16); _ui.update { it.copy(workers = v) }; logOp("I", "設定変更: 並列数 → $v") }
-    // タイムアウト上限は5分(300s)。エンジンは budgetMs を全フェーズで厳守し、超過しない（停滞時はさらに早期終了）。
+    // タイムアウト上限は10分（`MAX_OPTIMIZE_SEC`）。エンジンは budgetMs を全フェーズで厳守し、超過しない（停滞時はさらに早期終了）。
     /** [ネイティブ加速 Stage4] ユーザートグル。OFF=C++チャンク不使用（番兵ゲートとは独立の意思表示）。 */
     fun setNativeAccel(on: Boolean) {
         if (structuralEditBlocked()) return

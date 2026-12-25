@@ -15,7 +15,7 @@ import kotlinx.coroutines.isActive
  * HF80/HF67/HF66/HF70 chaining.  This object ports those App-level semantics as
  * pure Kotlin so ViewModel/Compose can call the same workflow without WebView.
  */
-/** 勤務表最適化のタイムアウト上限（秒）。高精度を保ったまま5分(300s)以内へ圧縮（停滞早期脱出＋RSI++をこの予算に収める）。 */
+/** 勤務表最適化のタイムアウト上限（秒）。画面で選べる最長の 10 分。 */
 const val MAX_OPTIMIZE_SEC = 600
 /** 後処理（研磨）の取り分（秒）。制限時間＝探索の時間で、後処理はその後ろにこの秒数だけ足す（3.659.0 利用者指示「60秒 + 10秒」）。 */
 const val POST_RESERVE_SEC = 10

@@ -79,7 +79,7 @@ jobs:
         run: gradle --version
 
       # [CP-SAT] OR-Tools（CP-SAT）を Android 向けに組んで APK の magi_native へ静的リンクする（docs/cpsat_formal.md）。
-      #   初回は 1 時間前後かかるのでキャッシュする（OR-Tools の版とビルド手順のハッシュで鍵）。無ければ CP-SAT なしで組む（安全側）。
+      #   初回は 23〜38 分かかるのでキャッシュする（OR-Tools の版とビルド手順のハッシュで鍵）。無ければ CP-SAT なしで組む（安全側）。
       - name: Install NDK for OR-Tools
         run: sdkmanager "ndk;26.1.10909125"
 
