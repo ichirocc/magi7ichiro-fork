@@ -250,7 +250,7 @@ object ConstraintCatalog { val all: List<ConstraintSpec> /* 21 件 */ }
 | `EditController` | セル編集・固定・元に戻す | 編集系 |
 | `PersistenceController` | 自動保存・読込・取込・書き出し・再試行 | 保存系 |
 | `ConsultController` | 相談中（D10）・変更案・試算と承認 | 相談・変更案系 |
-| `AnalysisController` | 分析タブの派生値 | 分析系 |
+| `AnalysisController` | 今月タブの診断の派生値 | 分析系 |
 `MagiViewModel` はこれらを束ね、`UiState` を 1 本にまとめるだけにします。C# の `MagiApp.ViewModels` も同じ境界で分けます（停止明け）。
 
 ### 3.6 変えない内部型【確定】

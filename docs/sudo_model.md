@@ -349,7 +349,7 @@ classDiagram
 
 ### 不変条件（すべて実装から）
 
-**21族と重み** — `breakdown` は `MirrorKeys.all` の21キーを 0 で初期化してから加算するのでキー数は常に21（3.653.0 で `extWish` を末尾に追加）。
+**24族と重み** — `breakdown` は `MirrorKeys.all` の24キーを 0 で初期化してから加算するのでキー数は常に24（3.653.0 で `extWish`、その後 `gap`・`freeDay`・`allHands` を追加）。
 HARD 6族 = `groupViol` / `c3n` / `covU` / `pref` / `c3w` / `extWish`、SOFT 15族。
 
 ```

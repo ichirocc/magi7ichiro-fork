@@ -29,7 +29,7 @@ MAGI ShiftOptimizer は、看護師の勤務表（シフト表）を自動で作
 | 用語 | 意味 |
 |---|---|
 | 盤面（board / schedule） | 職員×日の 2 次元配列。値はシフトの番号。未割当は −1 |
-| 違反の族（family） | ルールの種類。21 族ある（例: covU＝人員不足、c3n＝禁止の並び、pref＝希望が叶っていない） |
+| 違反の族（family） | ルールの種類。24 族ある（例: covU＝人員不足、c3n＝禁止の並び、pref＝希望が叶っていない） |
 | 必須（HARD） | 6 族: groupViol・covU・c3n・c3w・pref・extWish。これが 0 で「配れる」 |
 | 要調整（SOFT） | 残り 15 族。重み付きで少ないほど良い |
 | weightedScore | Σ（族の件数×重み）。重みは `MirrorKeys.weights` だけが持つ |
@@ -47,7 +47,7 @@ MAGI ShiftOptimizer は、看護師の勤務表（シフト表）を自動で作
 ### 1.3 いまの構造（層）
 ```
 MainActivity
-  └ MagiApp（画面の骨格・5 タブ）
+  └ MagiApp（画面の骨格・4 タブ）
        └ MagiRoot ─ 描画値を配る → 各 Composable（受け身の表示）
               ↑ MagiEvent を上げる
          MagiMediator（段階機械）＋ MagiArbiter（今その操作を通してよいか）
@@ -124,15 +124,15 @@ UI 層は 3.558.0〜3.565.0 で「受け身の表示＋裁定の一元化」に�
 | F1 | 未読込・読込（JSON）・保存・自動保存 | `StateParser`、`RunFiles`、保存の世代 | 往復テスト、保存系テスト（G6） | 読込→保存→再読込で同じ |
 | F2 | CSV 取込・書き出し（勤務表・名簿・制約） | `ScheduleCsvBridge`、`CsvPartialImport` | CSV 往復テスト、`CsvSavedMarkTest` | 取込の完了メッセージ |
 | F3 | 勤務表をつくる（前景・背景・中断復帰） | `V6FinalPort.handleOptimize`、`OptimizationWorker`、`BgHandoff` | P0 の盤面ハッシュ、G15 | 実行中の表示・中断からの復帰 |
-| F4 | 違反の判定と内訳（21 族） | `UnifiedViolationChecker` | チェッカーのスナップショット（G1・G8） | ― |
+| F4 | 違反の判定と内訳（24 族） | `UnifiedViolationChecker` | チェッカーのスナップショット（G1・G8） | ― |
 | F5 | 設定ミスの診断・つくる前の確認 | `V6SanityPort`、`PreRunCheck`、`ConstraintMus` | 診断文のスナップショット、`PreRunCheckTextTest` | ― |
 | F6 | ホーム（主カード・状態の 1 行・停止の説明） | `MagiDashboardCards`、`StopExplanation` | ビューデータのテスト、`StopExplanationBoundaryTest` | 画面の文言 |
 | F7 | 勤務表タブ（グリッド・問題パネル・セル編集シート） | `MagiScheduleViews`、`SchedulePanel`、`CellEditSheet`、`CellSheetLogic` | `CellSheetLogicTest`・`Review37xxTest` 群、`ScheduleWriteSitesTest` | セルの印・パネル・シート |
 | F8 | 変更案（探す・確認・適用）・連鎖の変更案 | `V6SwapSuggester`（`FixSuggester`）、`FixApplyGate`、`ChainFixPreview` | 適用ゲートのテスト | 案の一覧と適用 |
 | F9 | 希望の試算（S5）・設定を緩める試算と承認（S6、非表示） | `WishTrial`、`RelaxTrial`、`RelaxApproval`、`RelaxRollback` | `RelaxApprovalTest`・`RelaxRollbackTest`、試算の純粋性テスト | S6 は非表示のまま |
 | F10 | 相談（保留） | `ConsultList` | 相談のテスト（ID で引く） | ― |
-| F11 | 編集タブ（月次条件・職員管理・年間マスター・各エディタ） | `Ws1Editor` ほか、`MagiConstraintsView`、`MagiConditionsView` | エディタの入力検査のテスト | 入力・並び替え |
-| F12 | 分析タブ | `AnalysisTriage`、`V6PortAnalyzer` | 分析の集約のテスト | ― |
+| F11 | 条件タブ（月次条件・職員管理・年間マスター・各エディタ） | `Ws1Editor` ほか、`MagiConstraintsView`、`MagiConditionsView` | エディタの入力検査のテスト | 入力・並び替え |
+| F12 | 今月タブの診断 | `AnalysisTriage`、`V6PortAnalyzer` | 分析の集約のテスト | ― |
 | F13 | 設定（時間・並列・探索の強さ・玉突き・外観・データ） | `MagiSetupCards`、`SearchStrength` | 設定の既定値の表テスト（P2a） | フラグ整理で消すスイッチは §10 の決定分だけ |
 | F14 | 視覚対応（拡大・読み上げ・コントラスト） | `A11y`、各 Composable | `design_lint`、A11y のテスト | TalkBack・文字拡大 |
 | F15 | 操作ログ・端末ログ | `logOp` ほか | ログの行の形式のテスト（S6 の結果行など） | 実機ログの読み方が変わらない |
@@ -170,7 +170,7 @@ UI 層は 3.558.0〜3.565.0 で「受け身の表示＋裁定の一元化」に�
 | 区分 | 固定する内容 | 確かめ方 |
 |---|---|---|
 | 入出力 | 保存 JSON の項目と意味（`docs/data-models.md`）、既存 JSON の読込互換、CSV の列・種別タグ（`群回数`/`群組合せ禁止` を含む）、CSV 書き出しの内容 | 既存 JSON の往復テスト、CSV 取込・書き出しのテスト（§2.5 F1・F2） |
-| 業務ルール | 21 族の定義・重み（`MirrorKeys.weights`）・HARD/SOFT の別、被覆は同日のみ、MIN/OR、`mayPlace`/`mayPlaceAt` の意味、決定記録 D3〜D10 | G2・G3（チェッカーのスナップショット）、weight_lint |
+| 業務ルール | 24 族の定義・重み（`MirrorKeys.weights`）・HARD/SOFT の別、被覆は同日のみ、MIN/OR、`mayPlace`/`mayPlaceAt` の意味、決定記録 D3〜D10 | G2・G3（チェッカーのスナップショット）、weight_lint |
 | 採用基準 | `reportComparator`（hard→weightedScore→total）、例外は `aptFairSoftTolerance` のみ | 盤面ハッシュ（G5）、grep で比較器の単一ソースを確認 |
 | 探索の動き | 手の種類・確率・温度・再起動の規則・各段の順序 | 決定的モードの盤面ハッシュ一致、時間制の対比較（S3） |
 | 規模 | 職員 30 名・31 日まで（ビット化経路が常に有効） | 境界 fixture（§2.9） |
@@ -251,7 +251,7 @@ UI 層は 3.558.0〜3.565.0 で「受け身の表示＋裁定の一元化」に�
 ### 4.2 すでにある土台（壊さない）
 | 土台 | 中身 |
 |---|---|
-| 判定の正 | `UnifiedViolationChecker`。`breakdown` は `MirrorKeys.all` の 21 キーで初期化 |
+| 判定の正 | `UnifiedViolationChecker`。`breakdown` は `MirrorKeys.all` の 24 キーで初期化 |
 | 目的関数 | `Evaluator`／`DeltaEvaluator`。SA が Δ×フルを照合 |
 | 言語間の一致 | `native-parity` CI、`NativeParityFixtureTest`、`*_eval_expected.txt` |
 | 2 層番兵 | C++ 自己整合＋Kotlin 照合、`NativeGate` |

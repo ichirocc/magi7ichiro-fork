@@ -34,7 +34,7 @@
 | 記号・用語 | 定義 |
 |---|---|
 | 盤面 x | 職員×日のシフトの割り当て（`Array<IntArray>`）。希望固定・手動固定・置けないシフト（`Problem.mayPlace`・`mayPlaceAt`）を守るものだけを考える |
-| 族 | 違反の種類。21 族（`MirrorKeys.all`）。必須は 6 族（`MirrorKeys.hard`＝groupViol・covU・c3n・c3w・pref・extWish）、残り 15 族が SOFT |
+| 族 | 違反の種類。24 族（`MirrorKeys.all`）。必須は 6 族（`MirrorKeys.hard`＝groupViol・covU・c3n・c3w・pref・extWish）、残り 15 族が SOFT |
 | 件数ベクトル f(x) | 盤面 x の族ごとの件数。`UnifiedViolationChecker` が出す `ViolationReport.breakdown`（`MirrorCore.kt:48`）を族の順に並べたもの。f_A(x) は族 A の件数 |
 | 必須の件数 h(x) | 必須 6 族の件数の和＝`ViolationReport.hard` |
 | 優越 x ≺ y | 「どの族でも f(x) ≤ f(y)、かつ少なくとも 1 族で f(x) < f(y)」。重みを使わない比較（多目的最適化のパレート優越） |

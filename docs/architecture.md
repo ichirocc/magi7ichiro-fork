@@ -14,7 +14,7 @@
 MainActivity (Activity)
         │ hosts
         ▼
-MagiApp (UI シェル・5タブ)
+MagiApp (UI シェル・4タブ)
         │ observes / calls
         ▼
 MagiViewModel  ── produces ─▶ UiState ──▶ UI 画面群（勤務表/分析/編集…）
@@ -28,7 +28,7 @@ V6FinalPort.handleOptimize（実行の組み立て。EngineConfig を 1 回写�
 V6NativeOptimizer（公開入口・方針の選択）── 実行状態 ─▶ OptimizerRuntime
    ├ runs ─▶ PortfolioSearch / AlnsSearch / RsiSearch（探索器）── 最後に ─▶ SearchPolish（探索直後の研磨）
    ├ uses ─▶ SaOptimizer / V6 operators / V6 seeders / V6 web-parity
-   ├ scores-with ─▶ Evaluator / DeltaEvaluator ── use ─▶ MirrorCore（21族・重み）／ ConstraintCatalog（位置の空間）
+   ├ scores-with ─▶ Evaluator / DeltaEvaluator ── use ─▶ MirrorCore（24族・重み）／ ConstraintCatalog（位置の空間）
    └ depends-on ─▶ Problem ◀── built-from ── MagiState
 V6HotfixPasses.runPostOptimization（後処理チェーン: 前段→中段→終段、段の名前は PostStages）
 
@@ -84,7 +84,7 @@ MagiRoot（唯一の合成ルート）
 | Entity | type | 役割 |
 |---|---|---|
 | `MainActivity` | Activity | アプリの入口。テーマ/Shapes を設定し `MagiApp` をホストする |
-| `MagiApp` | UI-Shell | 画面骨格。5タブ（ホーム/勤務表/編集/分析/設定）＋ TopBar（状態チップ）＋ BottomCommandBar |
+| `MagiApp` | UI-Shell | 画面骨格。4タブ（今月/勤務表/条件/設定）＋ TopBar（状態チップ）＋ BottomCommandBar |
 | `MagiViewModel` | ViewModel-Hub | **中央ハブ**。状態保持・全操作・最適化起動・I/O・`UiState` 生成（最大級・約250KB。責務の一部は `MagiViewModel*.kt` の extension 関数へ分割、下の「主要ファイルと役割」） |
 | `UiState` | UI-State | UI 表示用の派生状態（違反/breakdown/schedule/色/満足度 等） |
 
@@ -105,8 +105,8 @@ MagiRoot（唯一の合成ルート）
 | `EngineConfig` / `TimeBudget` | Engine-Config | 実行の開始時に 1 回だけ作る設定の写し（`PolishGate` を読むのはここだけ＝T-7 `PolishGateAccessTest`）／時間予算と取り分（`BudgetShare`、P3） |
 | `SaOptimizer` | Engine-SA | 焼きなまし（Metropolis 基準）本体 |
 | `Evaluator` / `DeltaEvaluator` | Engine-Scoring | 違反スコアの計算 / 差分評価（高速化） |
-| `MirrorCore`（`MirrorKeys`） | Constraint-Defs | **21 族と重み**＝`weightedScore` の唯一の真実 |
-| `ConstraintCatalog` | Constraint-Defs | 21 族の表（必須か・位置の空間 CELL/COUNT/NEED/DIST）。重みは `MirrorKeys` を読むだけ（P5、T-11） |
+| `MirrorCore`（`MirrorKeys`） | Constraint-Defs | **24 族と重み**＝`weightedScore` の唯一の真実 |
+| `ConstraintCatalog` | Constraint-Defs | 24 族の表（必須か・位置の空間 CELL/COUNT/NEED/DIST）。重みは `MirrorKeys` を読むだけ（P5、T-11） |
 | `PenaltyWeights` | Constraint-Defs | 修復の候補選び・研磨の見積りが掛ける重み（`MirrorKeys.weights` を初期化時に 1 回読む写し） |
 | `mapParallel`（`MirrorCore.kt`） | Util | 純関数を並列に適用し**入力順**で返す。後処理の共同 LNS 2 本が候補の評価だけをこれへ配る（生成・採否は逐次＝決定論モードの結果は不変、3.569.0） |
 | `V6SearchOperators` / `V6LateOperators` / `V6SwapSuggester` | Engine-Operators | 近傍・交換・修復などの探索手 |
