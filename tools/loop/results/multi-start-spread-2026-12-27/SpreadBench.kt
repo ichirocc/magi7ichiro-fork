@@ -6,13 +6,14 @@ import java.io.File
 
 private data class Arm(val name: String, val runs: Int, val searchPercent: Int, val stallMs: Long = 0L)
 
-/** 300 秒の「おまかせ」を 5 つの形で 1 回ずつ。now＝3 回・解き直し 2 割（今の形）、polish40＝3 回・解き直し 4 割、runs5＝5 回・解き直し 2 割、stall4・stall8＝段の最良が 4・8 秒改善しなければ次の段へ進み、空いた時間で回数を足す。引数: データの場所 データ名 種 [秒]。 */
+/** 300 秒の「おまかせ」を形ごとに 1 回ずつ。now＝3 回・解き直し 2 割（今の形）、polish40＝3 回・解き直し 4 割、runs5＝5 回・解き直し 2 割、stall2・stall4・stall8＝段の最良が 2・4・8 秒改善しなければ次の段へ進み、空いた時間で回数を足す。引数: データの場所 データ名 種 [秒] [形の名前を / で並べる]。 */
 fun main(a: Array<String>) {
     ObjectiveWeights.method = ObjectiveMethod.PRIORITY; PolishGate.seesawRelink = true
     val fx = a[1]; val seed = a[2].toLong(); val sec = a.getOrNull(3)?.toInt() ?: 300
     val st = StateParser.parse(File(a[0], "$fx.json").readText())!!
     check(CpsatBridge.available) { "no cpsat" }
-    val arms = listOf(Arm("now", 3, 80), Arm("polish40", 3, 60), Arm("runs5", 5, 80), Arm("stall4", 3, 80, 4_000L), Arm("stall8", 3, 80, 8_000L))
+    val arms = listOf(Arm("now", 3, 80), Arm("polish40", 3, 60), Arm("runs5", 5, 80), Arm("stall4", 3, 80, 4_000L), Arm("stall8", 3, 80, 8_000L), Arm("stall2", 3, 80, 2_000L))
+        .filter { a.size < 5 || it.name in a[4].split("/") }
     // 走る順は種ごとに回す。乱数の種も形ごとに変え、同じ探索を 2 度使わない。
     for (x in arms.indices) {
         val k = ((x + seed) % arms.size).toInt(); val (name, runs, share, stall) = arms[k]

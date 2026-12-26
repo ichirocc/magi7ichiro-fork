@@ -1,5 +1,5 @@
 #!/bin/bash
-# run.sh <OR-Tools の場所> <データ名> <種> [秒=300]  （先に build を MAGI_BUILD=1 で）
+# run.sh <OR-Tools の場所> <データ名> <種> [秒=300] [形]  （先に build を MAGI_BUILD=1 で）
 set -e
 export LANG=C.utf8 LC_ALL=C.utf8
 HERE=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$HERE/../../../.." && pwd); O=$1; W=${WORK:-/tmp/spread}
@@ -22,4 +22,4 @@ if [ -n "$MAGI_BUILD" ]; then
     $(find "$W/src" -name '*.kt') "$ROOT"/tools/host/stubs/*.kt "$HERE/SpreadBench.kt" 2>&1 | grep -E "^e: |error:" && exit 1
   wait %1; exit 0
 fi
-java -Xmx3g -Dfile.encoding=UTF-8 -Djava.library.path="$W/lib" -cp "$CP:$W/main" probe.spread.SpreadBenchKt "$ROOT/app/src/test/resources" "$2" "$3" "${4:-300}" 2>&1 | grep --line-buffered -E "^(RUN|LINE|TRACE)|xception"
+java -Xmx3g -Dfile.encoding=UTF-8 -Djava.library.path="$W/lib" -cp "$CP:$W/main" probe.spread.SpreadBenchKt "$ROOT/app/src/test/resources" "$2" "$3" "${4:-300}" ${5:+"$5"} 2>&1 | grep --line-buffered -E "^(RUN|LINE|TRACE)|xception"
