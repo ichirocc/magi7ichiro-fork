@@ -107,6 +107,5 @@ class StopExplanationTest {
             assertTrue(e.line, e.line.contains("1件"))
         }
         assertTrue(stopExplanationOf(s(StopKind.NORMAL_STALL, 3))!!.line.contains("45 秒"))
-        assertNull(stopNextLabel(StopNext.NONE))
     }
 }

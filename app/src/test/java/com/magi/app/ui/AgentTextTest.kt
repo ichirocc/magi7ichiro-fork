@@ -42,11 +42,6 @@ class AgentTextTest {
         assertEquals("代行で 12 手を当てました（必須違反 9999→0）", agentHeadline(rec(12, 9999, 0)))
     }
 
-    @Test fun homeDiagnosisCountAllCards() {
-        val u = UiState(copilotHint = "x", observedPinBlockedAttempts = 1)
-        assertEquals(2, homeDiagnosisCount(u))
-    }
-
     @Test
     fun agentRunsOnlyWhenTheSettingsAreUnchangedSinceTheLastRun() {
         assertTrue(agentAfterRun(42L, 42L))

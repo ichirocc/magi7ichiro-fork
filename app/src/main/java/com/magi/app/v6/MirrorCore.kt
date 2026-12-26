@@ -41,7 +41,7 @@ data class ViolationReport(
      * [/code-review, 3.111.0/3.353.0と同根の第3キー空間] 被覆キー("k,j")に重なった全違反クラスを
      * 重み降順で保持（`needViolations` は最重1クラス＝後方互換のまま）。`cellFamilies`/`countFamilies`の
      * 被覆空間版。covU(HARD)と同じ(シフト,日)に c41/c41s(SOFT)が重なると、covUが表示を独占し
-     * `needViolations` からc41/c41sが消えていた（`breakdownLocations`の「群のレンジ」タップ→場所一覧が
+     * `needViolations` からc41/c41sが消えていた（内訳の「群のレンジ」タップ→場所一覧が
      * 内訳件数より少なく見える）。表示のみ。
      */
     val needFamilies: Map<String, List<String>> = emptyMap(),

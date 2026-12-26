@@ -150,10 +150,7 @@ class CsvPartialImportTest {
         assertEquals(3, v.endLine)
         assertEquals(2, v.matched)
         assertFalse("読めた部分は閉じている", v.result.unclosedQuote)
-        assertEquals(
-            "CSV の 3行目までは読めました（2 名分）。その先は引用符が閉じていないため読めません。この部分だけ取り込みますか？",
-            v.prompt,
-        )
+        assertEquals("CSV の3行目より後ろは、引用符が閉じていないため読めない", CsvPartialImport.promptText(v.endLine))
     }
 
     @Test fun judgeCountsTheLinesOfAMultiLineNameCellThatStillMatchesTheStaff() {
@@ -163,7 +160,6 @@ class CsvPartialImportTest {
         // 行: 1=ヘッダ, 2〜3=山田（氏名セルが 2 行）, 4=鈴木, 5=佐藤（引用符が開く）。
         assertEquals(4, v.endLine)
         assertEquals(2, v.matched)
-        assertEquals("CSV の 4行目までは読めました（2 名分）。その先は引用符が閉じていないため読めません。この部分だけ取り込みますか？", v.prompt)
         assertArrayEquals(intArrayOf(0, 1, 2), v.result.schedule[0])
         assertArrayEquals(intArrayOf(2, 2, 0), v.result.schedule[1])
         assertArrayEquals("佐藤は元のまま", intArrayOf(2, 2, 2), v.result.schedule[2])
@@ -203,22 +199,5 @@ class CsvPartialImportTest {
         assertEquals("勤務表か設定が変わったため、取込をやめました。もう一度取り込んでください", CsvPartialImport.STALE)
         assertEquals("取込をやめました", CsvPartialImport.CANCELLED)
         assertEquals("この部分だけ取り込む", CsvPartialImport.CONFIRM_LABEL)
-        assertEquals("取り込まない", CsvPartialImport.CANCEL_LABEL)
-    }
-
-    private fun ask(): CsvPartialImport.Verdict.Ask =
-        CsvPartialImport.judge("山田,日,夜,休\n鈴木,\"日\n", StateParser.parse(json), base()) as CsvPartialImport.Verdict.Ask
-
-    @Test fun resolveAppliesOnlyWhileStateAndBoardAreUnchanged() {
-        val pending = CsvPartialImport.Pending(ask(), stateKey = 11L, boardKey = 22L)
-        val same = CsvPartialImport.resolve(pending, 11L, 22L)
-        assertTrue(same is CsvPartialImport.Resolution.Apply)
-        assertEquals(pending, (same as CsvPartialImport.Resolution.Apply).pending)
-        assertTrue(CsvPartialImport.resolve(pending, 12L, 22L) is CsvPartialImport.Resolution.Stale)
-        assertTrue(CsvPartialImport.resolve(pending, 11L, 23L) is CsvPartialImport.Resolution.Stale)
-    }
-
-    @Test fun resolveWithoutPendingDoesNothing() {
-        assertTrue(CsvPartialImport.resolve(null, 1L, 2L) is CsvPartialImport.Resolution.NoPending)
     }
 }

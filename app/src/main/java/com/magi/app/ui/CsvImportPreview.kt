@@ -4,6 +4,7 @@ import com.magi.app.v6.ScheduleRunResult
 
 /** 勤務表 CSV（重ね合わせ）を反映する前の確認（ユーザー提示のスマホ設計案「読み込み内容を確認」）。 */
 internal const val CSV_PREVIEW_TITLE = "この内容で取り込みますか？"
+internal const val CSV_PREVIEW_PARTIAL_TITLE = "読める部分だけ取り込みますか？"
 internal const val CSV_PREVIEW_CONFIRM = "取り込む"
 internal const val CSV_PREVIEW_CANCEL = "取り込まない"
 
@@ -13,10 +14,10 @@ internal class ImageImport(val wishes: Map<String, Int>)
 /** 取込元の語（画面の文・ログ・元に戻すの段の名前）。 */
 internal fun importWord(fromImage: Boolean): String = if (fromImage) "画像の取込" else "CSV取込"
 
-/** 確認の行（3 点まで＝`CONFIRM_MAX_POINTS`）: 取り込む人数と変わるセル／必須違反の前後／注意（あれば 1 行にまとめる）。[wishes]＝一緒に入れる希望の件数。[fromImage]＝画像は読んだ職員だけを取り込む（残りを氏名の不一致とは言わない）。 */
-internal fun csvImportPreviewLines(res: ScheduleRunResult, total: Int, base: Array<IntArray>, hardNow: Int, wishes: Int = 0, fromImage: Boolean = false): List<String> {
+/** 確認の行（3 点まで＝`CONFIRM_MAX_POINTS`）: 取り込む人数と変わるセル／必須違反の前後／注意（あれば 1 行にまとめる）。[wishes]＝一緒に入れる希望の件数。[fromImage]＝画像は読んだ職員だけを取り込む（残りを氏名の不一致とは言わない）。[brokenAfter]＝引用符が閉じておらず、ここまでしか読めない行。 */
+internal fun csvImportPreviewLines(res: ScheduleRunResult, total: Int, base: Array<IntArray>, hardNow: Int, wishes: Int = 0, fromImage: Boolean = false, brokenAfter: Int? = null): List<String> {
     val changed = base.indices.sumOf { i -> base[i].indices.count { j -> res.schedule.getOrNull(i)?.getOrNull(j)?.let { it != base[i][j] } == true } }
-    val notes = listOfNotNull(if (fromImage) null else csvSkipNote(res, total)) + csvLostNotes(res, "取り込まない") + listOfNotNull(
+    val notes = listOfNotNull(brokenAfter?.let { com.magi.app.v6.CsvPartialImport.promptText(it) }, if (fromImage || brokenAfter != null) null else csvSkipNote(res, total)) + csvLostNotes(res, "取り込まない") + listOfNotNull(
         if (res.unknownCells > 0) "読めない記号 ${res.unknownCells}セル（${res.unknownSymbols.joinToString("・")}）は取り込まない" else null,
         if (res.headerDateMismatches > 0) "見出しの日付が今の期間と${res.headerDateMismatches}列ズレている（列の位置で取り込む）" else null,
         if (res.ambiguousNames.isNotEmpty()) "同じ名前の職員が複数いる${res.ambiguousNames.joinToString("・") { "${it}さん" }}の行は取り込まない" else null,

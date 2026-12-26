@@ -68,6 +68,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -531,7 +532,7 @@ internal fun GuidedFixDialog(
     // [3.401.0] 旧: target を `verdict == FIXABLE && miss > 0` だけで選び、無条件に「この日に動かせる人が
     //   います」と断言していた。しかし `verdict` は「担当できる人数 >= 必要数」という**静的判定**で、
     //   いまの希望・盤面では埋められない枠(blockedNow)も FIXABLE のまま残る（3.344.0 の意図的な区別）。
-    //   その結果、**同じホーム画面の CoverageDiagnosisCard が「いまの希望のままでは埋められません」と
+    //   その結果、**同じホーム画面の CoverageDiagnosis が「いまの希望のままでは埋められません」と
     //   言っている枠に対して、この画面だけが「動かせる人がいます」と正反対の約束をしていた**。
     //   押しても必須違反は減らず、何度押しても同じ日が出続ける。→ blockedNow は target にしない。
     val target = guidedFixTarget(shortfalls)
@@ -756,10 +757,10 @@ internal fun OperatorNextActionCard(
     nextTotal: Int = 0,                            // 必須違反の件数（見出しの「N件」と「問題をすべて見る」の有無）
     onOpenNext: (Int) -> Unit = {},                // 行を押す＝その必須違反のセルのシートを開く（巡回の何件目）
     onOpenAll: () -> Unit = {},                    // 問題をすべて見る（勤務表タブの問題一覧）
+    guide: @Composable (Color) -> Unit = {},       // ほかの候補（[HomeGuideList]、カードの文字色を渡す）
 ) {
     val cs = MaterialTheme.colorScheme
     val infeasible = ui.coverageDiag?.allInfeasible == true
-    val topFix = ui.fixSuggestions.firstOrNull { it.deltaHard < 0 }
     val topResolved = topFixResolvedLabels(ui)   // VM が盤面・手ごとに作る（main で検査しない）
     // [S5 §2.1] 関わる希望（S5a の行か S5b の行）があるか。WISH・FLOOR の分岐がこれを見る。
     val wishCands = remember(ui.violationCellFamilies, ui.wishes, ui.lockedWishKeys, ui.wishSelfConflicts, ui.coverageDiag) { wishTrialCandidates(ui) }
@@ -807,12 +808,12 @@ internal fun OperatorNextActionCard(
         HomePlanKind.RUNNING -> OpNextPlan(cs.primaryContainer, cs.onPrimaryContainer, "", "", {}, false, null, onStop)
         HomePlanKind.MAKE -> OpNextPlan(cs.primaryContainer, cs.onPrimaryContainer, "",
             "勤務表をつくる", onMake, true, "希望と期間の制約で下書きをつくる", onSmartInitial)
-        HomePlanKind.DRAFT -> OpNextPlan(cs.primaryContainer, cs.onPrimaryContainer, homeDraftStatus(hardNow, ui.bestHard),
+        HomePlanKind.DRAFT -> OpNextPlan(cs.primaryContainer, cs.onPrimaryContainer, HOME_DRAFT_STATUS,
             "勤務表をつくる", onMake, true, HOME_SCHEDULE_HELPER, onSchedule)
         HomePlanKind.PRE_DIST -> OpNextPlan(cs.tertiaryContainer, cs.onTertiaryContainer, "",
             HOME_PRE_DIST_BUTTON, onPreDist, true, HOME_SCHEDULE_HELPER, onSchedule,
             // [3.509.4/自動化方針] 前後比較（変更人数・セル数・希望充足・個人回数）の 1 行は主ボタンの下。
-            body = ui.runSummary, note = if (ui.impossibleWishCount > 0) "担当外の希望が ${ui.impossibleWishCount} 件あります。" else null)
+            body = ui.runSummary?.substringBefore('\n'), note = if (ui.impossibleWishCount > 0) "担当外の希望が ${ui.impossibleWishCount} 件あります。" else null)
         HomePlanKind.WISH_INFEASIBLE -> OpNextPlan(cs.errorContainer, cs.onErrorContainer,
             "いまの希望のままでは、ここは埋められません。" + (wishDay?.let { "（例：$it）" } ?: ""),
             wishLabel, onShowWishes, true, "データを見直す", { onLanding(pinnedLanding) })
@@ -915,6 +916,7 @@ internal fun OperatorNextActionCard(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text(plan.helperLabel ?: HOME_SCHEDULE_HELPER, color = plan.fg, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis) }
                 HomeSection.OTHERS -> if (creation != null) MagiTextButton(onClick = creation.onOthers, modifier = Modifier.heightIn(min = 48.dp)) { Text(HOME_OTHERS_BUTTON, color = plan.fg) }
+                HomeSection.GUIDE -> guide(plan.fg)
                 HomeSection.DETAIL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     plan.body?.let { Text(it, style = body, color = plan.fg) }
                     plan.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = plan.fg) }
@@ -941,13 +943,13 @@ internal fun OperatorNextActionCard(
                     val remainingLabel = homeRemainingLabel(ui.bestHard, shortDays, ui.breakdown, ui.hardWishConflict)
                     // [リデザイン 手順7] 数値ヒーロー: 同じ 1 文を「1 語・大きい数字（displaySmall）・小さい単位」に分けて描く（文言・数値は不変）。
                     //   読み上げは分けずに元の 1 文のまま。残りの括弧は次の行（文字拡大でも数字が折り返さない）。
-                    Column(Modifier.clearAndSetSemantics { contentDescription = "でき具合：${ui.satisfaction}%（${remainingLabel}）" }) {
+                    Column(Modifier.clearAndSetSemantics { contentDescription = "でき具合：${ui.satisfaction}%" + if (remainingLabel.isNotEmpty()) "（$remainingLabel）" else "" }) {
                         Row {
                             Text("でき具合：", style = body, color = plan.fg, fontWeight = FontWeight.Bold, modifier = Modifier.alignByBaseline())
                             Text("${ui.satisfaction}", style = MaterialTheme.typography.displaySmall, color = plan.fg, maxLines = 1, modifier = Modifier.alignByBaseline())
                             Text("%", style = MaterialTheme.typography.titleMedium, color = plan.fg, modifier = Modifier.alignByBaseline())
                         }
-                        Text("（${remainingLabel}）", style = body, color = plan.fg, fontWeight = FontWeight.Bold)
+                        if (remainingLabel.isNotEmpty()) Text("（${remainingLabel}）", style = body, color = plan.fg, fontWeight = FontWeight.Bold)
                     }
                     LinearProgressIndicator(
                         progress = { ui.satisfaction.coerceIn(0, 100) / 100f },
@@ -1018,38 +1020,33 @@ private fun DiagDetailToggle(
     }
 }
 
-/** [対象月の選択] 勤務表を作る月を前月/翌月/今月で選ぶ。変更でその月の日数に合わせて表を作り直す。 */
-
+/** 直せない理由（[unfixableRows]）を 1 枚に。種類ごとの行を押すと、その場で中身が開く（1 つずつ）。 */
 @Composable
-internal fun CopilotCard(
-    ui: UiState,
-    onGoEdit: () -> Unit,
-    // 希望の編集は月次条件（D7）＝条件タブの今の節に任せない。
-    onEditWishes: () -> Unit = {},
-    onSoftPolish: () -> Unit = {},
-) {
-    // [冗長性削減] できあがり度・進捗は OperatorNextActionCard が表示するため、ここは助言/警告だけに専念。
-    //   担当外の希望は主カードの見出しと「設定の見直し」が言う（ここで 3 度目を言わない）。
+internal fun UnfixableReasonsCard(ui: UiState, onCancelWish: (Int, Int) -> Unit, onRelaxRule: (String) -> Unit, onGoEdit: () -> Unit,
+                                  onRelaxPin: (Int, Int, Int, Int) -> Unit) {
+    val rows = unfixableRows(ui)
+    if (rows.isEmpty()) return
     val cs = MaterialTheme.colorScheme
-    val show = ui.copilotHint != null || (ui.polishExhausted && !ui.running)
-    if (!show) return
+    var openKind by rememberSaveable { mutableStateOf<UnfixableKind?>(null) }
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            // ガチャ操作の助言＋修正導線（NextActionBar相当）
-            ui.copilotHint?.let {
-                Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("💡 $it", color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
-                        MagiOutlinedButton(onClick = onGoEdit) { Text("条件タブで見直す") }
+        Column(Modifier.padding(16.dp)) {
+            TileTitle(UNFIXABLE_TITLE)
+            rows.forEach { r ->
+                val open = openKind == r.kind
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button) { openKind = if (open) null else r.kind }
+                    .semantics { stateDescription = disclosureState(open) }.padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(r.title, style = MaterialTheme.typography.bodyLarge, color = if (r.hard) cs.error else cs.onSurface)
+                        Text(r.sub, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
+                    Text(if (open) "▾" else "▸", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })
                 }
-            }
-            if (ui.polishExhausted && !ui.running) {
-                Surface(color = cs.tertiaryContainer, shape = MaterialTheme.shapes.small) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MagiTextButton(onClick = onSoftPolish, modifier = Modifier.heightIn(min = 48.dp)) { Text(SOFT_POLISH_LINK, color = cs.onTertiaryContainer) }
-                        Text(SOFT_POLISH_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onTertiaryContainer)
-                    }
+                if (open) when (r.kind) {
+                    UnfixableKind.COVERAGE -> CoverageDiagnosis(ui, onCancelWish)
+                    UnfixableKind.FORBIDDEN -> ForbiddenRunDiagnosis(ui, onRelaxRule)
+                    UnfixableKind.C1 -> C1PlateauReasons(ui, onGoEdit)
+                    UnfixableKind.PIN -> PinFixedImpact(ui, onGoEdit, onRelaxPin)
                 }
             }
         }
@@ -1063,105 +1060,101 @@ internal fun CopilotCard(
  */
 
 @Composable
-internal fun CoverageDiagnosisCard(ui: UiState, onCancelWish: (Int, Int) -> Unit = { _, _ -> }) {
+private fun CoverageDiagnosis(ui: UiState, onCancelWish: (Int, Int) -> Unit = { _, _ -> }) {
     val diag = ui.coverageDiag ?: return
     if (!diag.hasShortage && !diag.hasSurplus) return
     val cs = MaterialTheme.colorScheme
     var allShortfalls by remember { mutableStateOf(false) }
     var allSurpluses by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (diag.hasShortage) {
-                TileTitle("人員不足", hard = true)
-                Text(shortageCardLine(diag.shortfalls.map { it.dayIndex }.distinct().size, diag.shortfalls.any { it.verdict != CoverageVerdict.INFEASIBLE && !it.blockedNow }),
-                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                // [3.344.0] 「充足可能N枠」と言いながら各枠の説明が「いまの希望のままでは解消できません」
-                //   という矛盾を解消する。枠の数（静的に足りているか）と、いま実際に埋められるかは別軸。
-                val headline = when {
-                    diag.allInfeasible -> "不足 ${diag.totalShortfall} 人はすべて、担当できる人が足りません。今のデータでは満たせません。" +
-                        "担当できる職員を確認すると直せます（条件タブ＞年間マスター①）。"
-                    diag.allBlockedNow && diag.searchMissSlots == 0 -> "不足 ${diag.totalShortfall} 人は、いまの希望・担当のままでは埋められません。" +
-                        "希望を1件調整する（条件タブ＞月次条件）か、担当を追加してください（条件タブ＞年間マスター①）。"
-                    diag.allBlockedNow -> "不足 ${diag.totalShortfall} 人は、試した入れ替えでは埋まりませんでした（埋められないと決まったわけではありません）。" +
-                        "再作成するか、希望を1件調整するか（月次条件）、担当を増やすと埋まりやすくなります（年間マスター①）。"
-                    diag.provenBlockedSlots > 0 -> "不足 ${diag.totalShortfall} 人。うち ${diag.provenBlockedSlots} 枠は" +
-                        "いまの希望のままでは埋まりません。希望を1件調整するか（月次条件）、担当を増やしてください（年間マスター①）。" +
-                        "残りは再作成すると解消する場合があります。"
-                    diag.searchMissSlots > 0 -> "不足 ${diag.totalShortfall} 人。うち ${diag.searchMissSlots} 枠は試した入れ替えでは埋まりませんでした。" +
-                        "再作成すると解消する場合があります。"
-                    diag.infeasibleSlots == 0 -> "不足 ${diag.totalShortfall} 人。$SHORTAGE_ENOUGH_TEXT"
-                    else -> "不足 ${diag.totalShortfall} 人。${SHORTAGE_LABEL_INFEASIBLE} ${diag.infeasibleSlots} 枠、${SHORTAGE_LABEL_FIXABLE} ${diag.fixableSlots} 枠。" +
-                        "動かせば埋まる枠は再作成で解消する場合があります。担当できる人が足りない枠は、担当を見直してください（年間マスター①）。"
-                }
-                // [3.712.0] 見出しの長い説明は「詳しく」の中へ。
-                if (details) Text(headline, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                val shownShortfalls = if (allShortfalls) diag.shortfalls else diag.shortfalls.take(6)
-                for (s in shownShortfalls) {
-                    val infeasible = s.verdict == CoverageVerdict.INFEASIBLE
-                    val container = if (infeasible) cs.errorContainer else cs.secondaryContainer
-                    val onContainer = if (infeasible) cs.onErrorContainer else cs.onSecondaryContainer
-                    Surface(color = container, shape = MaterialTheme.shapes.small) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(shortageRowLine(s.dayLabel, s.shiftSymbol, s.miss),
-                                    color = onContainer, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                MagiTagChip(
-                                    text = shortageRowTag(infeasible, s.blockedNow),
-                                    color = when {
-                                        infeasible -> MagiAccent.red
-                                        s.blockedNow -> MagiAccent.orange
-                                        else -> MagiAccent.blue
-                                    },
-                                )
-                            }
-                            shortageRowNote(infeasible, s.blockedNow)?.let { Text(it, color = onContainer, style = MaterialTheme.typography.bodySmall) }
-                            if (details) Text(s.reason, color = onContainer, style = MaterialTheme.typography.bodySmall)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (diag.hasShortage) {
+            Text(shortageCardLine(diag.shortfalls.map { it.dayIndex }.distinct().size, diag.shortfalls.any { it.verdict != CoverageVerdict.INFEASIBLE && !it.blockedNow }),
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            // [3.344.0] 「充足可能N枠」と言いながら各枠の説明が「いまの希望のままでは解消できません」
+            //   という矛盾を解消する。枠の数（静的に足りているか）と、いま実際に埋められるかは別軸。
+            val headline = when {
+                diag.allInfeasible -> "不足 ${diag.totalShortfall} 人はすべて、担当できる人が足りません。今のデータでは満たせません。" +
+                    "担当できる職員を確認すると直せます（条件タブ＞年間マスター①）。"
+                diag.allBlockedNow && diag.searchMissSlots == 0 -> "不足 ${diag.totalShortfall} 人は、いまの希望・担当のままでは埋められません。" +
+                    "希望を1件調整する（条件タブ＞月次条件）か、担当を追加してください（条件タブ＞年間マスター①）。"
+                diag.allBlockedNow -> "不足 ${diag.totalShortfall} 人は、試した入れ替えでは埋まりませんでした（埋められないと決まったわけではありません）。" +
+                    "再作成するか、希望を1件調整するか（月次条件）、担当を増やすと埋まりやすくなります（年間マスター①）。"
+                diag.provenBlockedSlots > 0 -> "不足 ${diag.totalShortfall} 人。うち ${diag.provenBlockedSlots} 枠は" +
+                    "いまの希望のままでは埋まりません。希望を1件調整するか（月次条件）、担当を増やしてください（年間マスター①）。" +
+                    "残りは再作成すると解消する場合があります。"
+                diag.searchMissSlots > 0 -> "不足 ${diag.totalShortfall} 人。うち ${diag.searchMissSlots} 枠は試した入れ替えでは埋まりませんでした。" +
+                    "再作成すると解消する場合があります。"
+                diag.infeasibleSlots == 0 -> "不足 ${diag.totalShortfall} 人。$SHORTAGE_ENOUGH_TEXT"
+                else -> "不足 ${diag.totalShortfall} 人。${SHORTAGE_LABEL_INFEASIBLE} ${diag.infeasibleSlots} 枠、${SHORTAGE_LABEL_FIXABLE} ${diag.fixableSlots} 枠。" +
+                    "動かせば埋まる枠は再作成で解消する場合があります。担当できる人が足りない枠は、担当を見直してください（年間マスター①）。"
+            }
+            // [3.712.0] 見出しの長い説明は「詳しく」の中へ。
+            if (details) Text(headline, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            val shownShortfalls = if (allShortfalls) diag.shortfalls else diag.shortfalls.take(6)
+            for (s in shownShortfalls) {
+                val infeasible = s.verdict == CoverageVerdict.INFEASIBLE
+                val container = if (infeasible) cs.errorContainer else cs.secondaryContainer
+                val onContainer = if (infeasible) cs.onErrorContainer else cs.onSecondaryContainer
+                Surface(color = container, shape = MaterialTheme.shapes.small) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(shortageRowLine(s.dayLabel, s.shiftSymbol, s.miss),
+                                color = onContainer, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            MagiTagChip(
+                                text = shortageRowTag(infeasible, s.blockedNow),
+                                color = when {
+                                    infeasible -> MagiAccent.red
+                                    s.blockedNow -> MagiAccent.orange
+                                    else -> MagiAccent.blue
+                                },
+                            )
                         }
-                    }
-                }
-                if (shownShortfalls.size < diag.shortfalls.size) SettingIssuesShowAll(diag.shortfalls.size - shownShortfalls.size) { allShortfalls = true }
-                if (diag.relaxations.isNotEmpty()) {
-                    Surface(color = cs.tertiaryContainer, shape = MaterialTheme.shapes.small) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("解けるようにするには（担当追加の案）", color = cs.onTertiaryContainer, style = MaterialTheme.typography.titleSmall)
-                            for (r in diag.relaxations.take(4)) {
-                                Text("・$r", color = cs.onTertiaryContainer, style = MaterialTheme.typography.bodySmall)
-                            }
-                            Text("※ 担当追加の提案です（設定は変えません）。採用するなら年間マスター①で追加してください。",
-                                color = cs.onTertiaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
-                        }
+                        shortageRowNote(infeasible, s.blockedNow)?.let { Text(it, color = onContainer, style = MaterialTheme.typography.bodySmall) }
+                        if (details) Text(s.reason, color = onContainer, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            if (diag.hasSurplus) {
-                TileTitle("人員過剰がなぜ減らないか")
-                Text("過剰 ${diag.totalSurplus} 人", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                val shownSurpluses = if (allSurpluses) diag.surpluses else diag.surpluses.take(6)
-                for (s in shownSurpluses) {
-                    Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("${s.dayLabel}  ${s.shiftSymbol}  必要${s.need}/現状${s.got}（過剰${s.excess}）",
-                                color = cs.onSecondaryContainer, style = MaterialTheme.typography.titleSmall)
-                            // [3.406.0] 主因は画面では日本語で出す（ログは生キー＝C1Plateau と同じ規約）。
-                            val famJp = s.blockedFamily?.let { breakdownLabels[it] ?: it }
-                            Text((if (details) s.reason else surplusShortReason(s.reason)) + (famJp?.let { "（主因: $it）" } ?: ""),
-                                color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodySmall)
-                            // [3.492.0] 「希望固定N人」の中身を名指しし、その場で希望を取り消せる（データ修正の導線）。
-                            for (i in s.pinnedStaff) {
-                                MagiOutlinedButton(
-                                    onClick = { onCancelWish(i, s.dayIndex) },
-                                    enabled = !ui.running,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("${ui.staffNames.getOrNull(i) ?: "#$i"}さんの希望（${s.shiftSymbol}）を外す", color = cs.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                            }
+            if (shownShortfalls.size < diag.shortfalls.size) SettingIssuesShowAll(diag.shortfalls.size - shownShortfalls.size) { allShortfalls = true }
+            if (diag.relaxations.isNotEmpty()) {
+                Surface(color = cs.tertiaryContainer, shape = MaterialTheme.shapes.small) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("解けるようにするには（担当追加の案）", color = cs.onTertiaryContainer, style = MaterialTheme.typography.titleSmall)
+                        for (r in diag.relaxations.take(4)) {
+                            Text("・$r", color = cs.onTertiaryContainer, style = MaterialTheme.typography.bodySmall)
                         }
+                        Text("※ 担当追加の提案です（設定は変えません）。採用するなら年間マスター①で追加してください。",
+                            color = cs.onTertiaryContainer.copy(alpha = 0.8f), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (shownSurpluses.size < diag.surpluses.size) SettingIssuesShowAll(diag.surpluses.size - shownSurpluses.size) { allSurpluses = true }
             }
-            DiagDetailToggle(details, { details = !details }, closedText = DIAG_DETAILS_LABEL, openText = DIAG_DETAILS_LABEL)
         }
+        if (diag.hasSurplus) {
+            Text("過剰 ${diag.totalSurplus} 人", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            val shownSurpluses = if (allSurpluses) diag.surpluses else diag.surpluses.take(6)
+            for (s in shownSurpluses) {
+                Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${s.dayLabel}  ${s.shiftSymbol}  必要${s.need}/現状${s.got}（過剰${s.excess}）",
+                            color = cs.onSecondaryContainer, style = MaterialTheme.typography.titleSmall)
+                        // [3.406.0] 主因は画面では日本語で出す（ログは生キー＝C1Plateau と同じ規約）。
+                        val famJp = s.blockedFamily?.let { breakdownLabels[it] ?: it }
+                        Text((if (details) s.reason else surplusShortReason(s.reason)) + (famJp?.let { "（主因: $it）" } ?: ""),
+                            color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodySmall)
+                        // [3.492.0] 「希望固定N人」の中身を名指しし、その場で希望を取り消せる（データ修正の導線）。
+                        for (i in s.pinnedStaff) {
+                            MagiOutlinedButton(
+                                onClick = { onCancelWish(i, s.dayIndex) },
+                                enabled = !ui.running,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("${ui.staffNames.getOrNull(i) ?: "#$i"}さんの希望（${s.shiftSymbol}）を外す", color = cs.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                }
+            }
+            if (shownSurpluses.size < diag.surpluses.size) SettingIssuesShowAll(diag.surpluses.size - shownSurpluses.size) { allSurpluses = true }
+        }
+        DiagDetailToggle(details, { details = !details }, closedText = DIAG_DETAILS_LABEL, openText = DIAG_DETAILS_LABEL)
     }
 }
 
@@ -1173,117 +1166,111 @@ internal fun CoverageDiagnosisCard(ui: UiState, onCancelWish: (Int, Int) -> Unit
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun HardCauseCard(ui: UiState, onOpen: (com.magi.app.v6.HardCauses.Cause, EditLanding?, String) -> Unit) {
-    if (!ui.hasResult || ui.stopSummary == null || ui.hardCauses.isEmpty()) return
+private fun HardCauseBlocks(ui: UiState, onOpen: (com.magi.app.v6.HardCauses.Cause, EditLanding?, String) -> Unit) {
     val cs = MaterialTheme.colorScheme
     var all by remember(ui.hardCauses) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle(com.magi.app.v6.HARD_CAUSE_CARD_TITLE, hard = true)
-            Text(com.magi.app.v6.HARD_CAUSE_CARD_LEAD, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            val shown = if (all) ui.hardCauses else ui.hardCauses.take(com.magi.app.v6.HARD_CAUSE_PREVIEW)
-            for (b in shown) {
-                Surface(color = cs.errorContainer, shape = MaterialTheme.shapes.small) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(b.title, color = cs.onErrorContainer, style = MaterialTheme.typography.titleSmall)
-                        for (g in b.groups) {
-                            Text(g.label, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for (x in g.items) {
-                                    val to = landingForHardCause(x.cause, extWishDayOf(x.cause.staff, ui.schedule, ui.extBanned))
-                                    MagiTextButton(onClick = { onOpen(x.cause, to, b.title) }, contentColor = cs.onErrorContainer,
-                                        modifier = Modifier.heightIn(min = 48.dp).semantics { onClick(label = hardCauseActionLabel(to), action = null) }) {
-                                        DisclosureText(x.text, open = null)
-                                    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        TileTitle(com.magi.app.v6.HARD_CAUSE_CARD_TITLE, hard = true)
+        Text(com.magi.app.v6.HARD_CAUSE_CARD_LEAD, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        val shown = if (all) ui.hardCauses else ui.hardCauses.take(com.magi.app.v6.HARD_CAUSE_PREVIEW)
+        for (b in shown) {
+            Surface(color = cs.errorContainer, shape = MaterialTheme.shapes.small) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(b.title, color = cs.onErrorContainer, style = MaterialTheme.typography.titleSmall)
+                    for (g in b.groups) {
+                        Text(g.label, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (x in g.items) {
+                                val to = landingForHardCause(x.cause, extWishDayOf(x.cause.staff, ui.schedule, ui.extBanned))
+                                MagiTextButton(onClick = { onOpen(x.cause, to, b.title) }, contentColor = cs.onErrorContainer,
+                                    modifier = Modifier.heightIn(min = 48.dp).semantics { onClick(label = hardCauseActionLabel(to), action = null) }) {
+                                    DisclosureText(x.text, open = null)
                                 }
                             }
                         }
-                        b.note?.let { Text(it, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall) }
-                        if (!b.minimal) Text(com.magi.app.v6.HARD_CAUSE_NOT_MINIMAL, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                     }
+                    b.note?.let { Text(it, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall) }
+                    if (!b.minimal) Text(com.magi.app.v6.HARD_CAUSE_NOT_MINIMAL, color = cs.onErrorContainer, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (shown.size < ui.hardCauses.size) SettingIssuesShowAll(ui.hardCauses.size - shown.size) { all = true }
         }
+        if (shown.size < ui.hardCauses.size) SettingIssuesShowAll(ui.hardCauses.size - shown.size) { all = true }
     }
 }
 
 /**
- * [3.280.0] 禁止連続(c3n)の「なぜ崩せないか」診断カード。CoverageDiagnosisCard（人員不足/過剰の原因）の
+ * [3.280.0] 禁止連続(c3n)の「なぜ崩せないか」診断カード。CoverageDiagnosis（人員不足/過剰の原因）の
  * c3n 版＝同じ作り。必須違反が残っているのに探索が進まないとき、「構造的に不能（希望調整が必要）」か
  * 「多段手が必要（再実行で解消し得る）」かを違反 run ごとに示す。読取専用・スコア不変。
  */
 @Composable
-internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Unit = {}) {
+private fun ForbiddenRunDiagnosis(ui: UiState, onRelaxRule: (String) -> Unit = {}) {
     val diag = ui.forbiddenDiag ?: return
     if (!diag.hasRuns) return
     val cs = MaterialTheme.colorScheme
     var allRuns by remember { mutableStateOf(false) }
     var confirmRule by remember { mutableStateOf<Pair<String, Int>?>(null) }   // 並びと、崩す手が見つからない件数
     var details by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle("禁止の並びがなぜ崩せないか", hard = true)
-            Text(forbiddenHeadline(diag), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            val shownRuns = if (allRuns) diag.runs else diag.runs.take(6)
-            for (r in shownRuns) {
-                val blocked = !r.escapable
-                val container = if (blocked) cs.errorContainer else cs.secondaryContainer
-                val onContainer = if (blocked) cs.onErrorContainer else cs.onSecondaryContainer
-                Surface(color = container, shape = MaterialTheme.shapes.small) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text("${r.staffName}  ${r.seqLabel}",
-                                color = onContainer, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            MagiTagChip(
-                                text = forbiddenRunTag(!blocked, r.certified),
-                                color = if (blocked) MagiAccent.red else MagiAccent.blue,
-                            )
-                        }
-                        Text(forbiddenRunCellsLine(r.cells.map { it.dayLabel to it.shiftSymbol }), color = onContainer, style = MaterialTheme.typography.bodySmall)
-                        // [3.712.0] セルごとの判定と理由は「詳しく」の中だけ。玉突きの定型文は行に出さず末尾に 1 回。
-                        if (details) {
-                        Text(r.cells.joinToString(" ・ ") { "${it.dayLabel} ${it.shiftSymbol}=${forbiddenCellTag(it)}" },
-                            color = onContainer, style = MaterialTheme.typography.bodySmall)
-                        if (r.hint != com.magi.app.v6.V6PortAnalyzer.FORBIDDEN_CHAIN_HINT) Text(r.hint, color = onContainer, style = MaterialTheme.typography.bodySmall)
-                        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(forbiddenHeadline(diag), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        val shownRuns = if (allRuns) diag.runs else diag.runs.take(6)
+        for (r in shownRuns) {
+            val blocked = !r.escapable
+            val container = if (blocked) cs.errorContainer else cs.secondaryContainer
+            val onContainer = if (blocked) cs.onErrorContainer else cs.onSecondaryContainer
+            Surface(color = container, shape = MaterialTheme.shapes.small) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("${r.staffName}  ${r.seqLabel}",
+                            color = onContainer, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        MagiTagChip(
+                            text = forbiddenRunTag(!blocked, r.certified),
+                            color = if (blocked) MagiAccent.red else MagiAccent.blue,
+                        )
+                    }
+                    Text(forbiddenRunCellsLine(r.cells.map { it.dayLabel to it.shiftSymbol }), color = onContainer, style = MaterialTheme.typography.bodySmall)
+                    // [3.712.0] セルごとの判定と理由は「詳しく」の中だけ。玉突きの定型文は行に出さず末尾に 1 回。
+                    if (details) {
+                    Text(r.cells.joinToString(" ・ ") { "${it.dayLabel} ${it.shiftSymbol}=${forbiddenCellTag(it)}" },
+                        color = onContainer, style = MaterialTheme.typography.bodySmall)
+                    if (r.hint != com.magi.app.v6.V6PortAnalyzer.FORBIDDEN_CHAIN_HINT) Text(r.hint, color = onContainer, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
-            if (shownRuns.size < diag.runs.size) SettingIssuesShowAll(diag.runs.size - shownRuns.size) { allRuns = true }
-            if (details && diag.runs.any { it.hint == com.magi.app.v6.V6PortAnalyzer.FORBIDDEN_CHAIN_HINT }) Text(FORBIDDEN_RETRY_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            DiagDetailToggle(details, { details = !details }, closedText = DIAG_DETAILS_LABEL, openText = DIAG_DETAILS_LABEL)
+        }
+        if (shownRuns.size < diag.runs.size) SettingIssuesShowAll(diag.runs.size - shownRuns.size) { allRuns = true }
+        if (details && diag.runs.any { it.hint == com.magi.app.v6.V6PortAnalyzer.FORBIDDEN_CHAIN_HINT }) Text(FORBIDDEN_RETRY_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        DiagDetailToggle(details, { details = !details }, closedText = DIAG_DETAILS_LABEL, openText = DIAG_DETAILS_LABEL)
 
-            // [壁の名指しと緩和] 塞がっている run を並び（ルール）ごとに集約し、そのルールを
-            //   その場で削除できるようにする。制約画面へ行って行を探す往復を省く導線。
-            //   崩す手が残っている並びは探索で解けうるので出さない（先にルールを消させない）。
-            val walls = diag.runs.filter { !it.escapable }
-                .groupBy { it.seqLabel }
-                .toList()
-                .sortedByDescending { it.second.size }
-            if (walls.isNotEmpty()) {
-                Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
-                Text(FORBIDDEN_WALL_HEADING, style = MaterialTheme.typography.titleSmall)
-                Text(forbiddenWallNote(proven = walls.all { (_, rows) -> rows.all { it.certified } }),
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                for ((seqLabel, rows) in walls) {
-                    val who = rows.map { it.staffName }.distinct()
-                    val whoTxt = who.take(3).joinToString("・") + if (who.size > 3) " ほか${who.size - 3}名" else ""
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(seqLabel, style = MaterialTheme.typography.titleSmall)
-                            Text("${rows.size}件（$whoTxt）", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                        }
-                        MagiTextButton(
-                            onClick = { confirmRule = seqLabel to rows.size },
-                            enabled = !ui.running,
-                            contentColor = cs.error,
-                        ) { Text("この並びの禁止を解除") }
+        // [壁の名指しと緩和] 塞がっている run を並び（ルール）ごとに集約し、そのルールを
+        //   その場で削除できるようにする。制約画面へ行って行を探す往復を省く導線。
+        //   崩す手が残っている並びは探索で解けうるので出さない（先にルールを消させない）。
+        val walls = diag.runs.filter { !it.escapable }
+            .groupBy { it.seqLabel }
+            .toList()
+            .sortedByDescending { it.second.size }
+        if (walls.isNotEmpty()) {
+            Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
+            Text(FORBIDDEN_WALL_HEADING, style = MaterialTheme.typography.titleSmall)
+            Text(forbiddenWallNote(proven = walls.all { (_, rows) -> rows.all { it.certified } }),
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            for ((seqLabel, rows) in walls) {
+                val who = rows.map { it.staffName }.distinct()
+                val whoTxt = who.take(3).joinToString("・") + if (who.size > 3) " ほか${who.size - 3}名" else ""
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(seqLabel, style = MaterialTheme.typography.titleSmall)
+                        Text("${rows.size}件（$whoTxt）", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
+                    MagiTextButton(
+                        onClick = { confirmRule = seqLabel to rows.size },
+                        enabled = !ui.running,
+                        contentColor = cs.error,
+                    ) { Text("この並びの禁止を解除") }
                 }
             }
         }
@@ -1309,80 +1296,72 @@ internal fun ForbiddenRunDiagnosisCard(ui: UiState, onRelaxRule: (String) -> Uni
  * 試していない手の存在は否定しない。回数の幅を見直せば通る可能性が残る、という含みを文言で明示する。
  *
  * [3.325.0] 回数固定の横断集計（研磨パス全体の観測）は c1 固有の話ではないので
- * [PinFixedImpactCard] へ分離した。このカードは c1 の理由だけを扱う。
+ * [PinFixedImpact] へ分離した。このカードは c1 の理由だけを扱う。
  */
 @Composable
-internal fun C1PlateauCard(ui: UiState, onGoEdit: () -> Unit = {}) {
+private fun C1PlateauReasons(ui: UiState, onGoEdit: () -> Unit = {}) {
     val diag = ui.c1Plateau ?: return
     val cs = MaterialTheme.colorScheme
     // [3.325.0] c1 が残っているのに却下の観測が1件も無い場合。研磨が起点を取れなかった／後続パスが
     //   別の窓を直して観測分だけ消えた、などで起こる。ここで理由を語ると観測していないことを語ることに
     //   なるので、「原因未確定」と明示して次の一手だけ示す。
     if (diag.causeUnknown) {
-        Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TileTitle("期間の制約が残っています（原因未確定）")
-                Text("残り ${diag.remainingC1} 件。今回の整えでは、この残りについて直し方を試した記録が" +
-                    "残っていません。原因は特定できていません。再作成すると記録が取れる場合があります。",
-                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            }
-        }
+        Text("残り ${diag.remainingC1} 件。今回の整えでは、この残りについて直し方を試した記録が" +
+            "残っていません。原因は特定できていません。再作成すると記録が取れる場合があります。",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
         return
     }
     if (!diag.hasEntries) return
     var detailOpen by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle("期間の制約がなぜ直せなかったか")
-            // [3.480.0 ホームAIリデザイン] 旧: この注記は常時表示だった。grilling決定#1どおり
-            // 文言は変えず、既定折りたたみへ移す（内容は下の DiagDetailToggle 展開時のみ表示）。
-            if (detailOpen) {
-                // [3.324.0→3.328.0] 断定を外す。3.326.0 で内訳は**決まりごと**に分けたので、
-                //   「まとめて数えている」という 3.324.0 当時の注記はもう実態と合わない。
-                Text("※ 直近の最適化で試した直し方の記録です。期間の制約は職員・シフト・決まりごとに分けています" +
-                    "（同じ決まりの中に複数の期間がある場合はまとめて数えています）。",
-                    style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            }
-            val shown = if (showAll) diag.entries else diag.entries.take(6)
-            for (e in shown) {
-                val pin = e.cause == com.magi.app.v6.C1PlateauCause.PIN_CONSTRAINED
-                val container = if (pin) cs.errorContainer else cs.secondaryContainer
-                val onContainer = if (pin) cs.onErrorContainer else cs.onSecondaryContainer
-                Surface(color = container, shape = MaterialTheme.shapes.small) {
-                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(e.label + (if (e.remaining > 0) " 残${e.remaining}件" else ""), color = onContainer,
-                                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                            MagiTagChip(
-                                text = when (e.cause) {
-                                    com.magi.app.v6.C1PlateauCause.PIN_CONSTRAINED -> "回数固定で却下"
-                                    com.magi.app.v6.C1PlateauCause.SCORE_TRADEOFF -> "他とのトレードオフ"
-                                    com.magi.app.v6.C1PlateauCause.NO_CANDIDATE -> "この直し方では候補なし"
-                                },
-                                color = if (pin) MagiAccent.red else MagiAccent.blue,
-                            )
-                        }
-                        // 根拠の内訳。「試した手が何件あって、何で落ちたか」を数で示す（推測でなく観測）。
-                        // [3.480.0] エンジン内部の観測メトリクスのため既定は折りたたみ（DiagDetailToggle）。
-                        if (detailOpen) {
-                            val parts = ArrayList<String>()
-                            if (e.rejectedByPin > 0) parts.add("回数固定で却下 ${e.rejectedByPin}件")
-                            if (e.rejectedByScore > 0) parts.add("総合評価で却下 ${e.rejectedByScore}件")
-                            if (e.noCandidate > 0) parts.add("候補なし ${e.noCandidate}件")
-                            Text(parts.joinToString(" ・ "), color = onContainer, style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text(e.recommendedAction { fam -> breakdownLabels[fam] ?: fam },
-                            color = onContainer, style = MaterialTheme.typography.bodySmall)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // [3.480.0 ホームAIリデザイン] 旧: この注記は常時表示だった。grilling決定#1どおり
+        // 文言は変えず、既定折りたたみへ移す（内容は下の DiagDetailToggle 展開時のみ表示）。
+        if (detailOpen) {
+            // [3.324.0→3.328.0] 断定を外す。3.326.0 で内訳は**決まりごと**に分けたので、
+            //   「まとめて数えている」という 3.324.0 当時の注記はもう実態と合わない。
+            Text("※ 直近の最適化で試した直し方の記録です。期間の制約は職員・シフト・決まりごとに分けています" +
+                "（同じ決まりの中に複数の期間がある場合はまとめて数えています）。",
+                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        }
+        val shown = if (showAll) diag.entries else diag.entries.take(6)
+        for (e in shown) {
+            val pin = e.cause == com.magi.app.v6.C1PlateauCause.PIN_CONSTRAINED
+            val container = if (pin) cs.errorContainer else cs.secondaryContainer
+            val onContainer = if (pin) cs.onErrorContainer else cs.onSecondaryContainer
+            Surface(color = container, shape = MaterialTheme.shapes.small) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(e.label + (if (e.remaining > 0) " 残${e.remaining}件" else ""), color = onContainer,
+                            style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        MagiTagChip(
+                            text = when (e.cause) {
+                                com.magi.app.v6.C1PlateauCause.PIN_CONSTRAINED -> "回数固定で却下"
+                                com.magi.app.v6.C1PlateauCause.SCORE_TRADEOFF -> "他とのトレードオフ"
+                                com.magi.app.v6.C1PlateauCause.NO_CANDIDATE -> "この直し方では候補なし"
+                            },
+                            color = if (pin) MagiAccent.red else MagiAccent.blue,
+                        )
                     }
+                    // 根拠の内訳。「試した手が何件あって、何で落ちたか」を数で示す（推測でなく観測）。
+                    // [3.480.0] エンジン内部の観測メトリクスのため既定は折りたたみ（DiagDetailToggle）。
+                    if (detailOpen) {
+                        val parts = ArrayList<String>()
+                        if (e.rejectedByPin > 0) parts.add("回数固定で却下 ${e.rejectedByPin}件")
+                        if (e.rejectedByScore > 0) parts.add("総合評価で却下 ${e.rejectedByScore}件")
+                        if (e.noCandidate > 0) parts.add("候補なし ${e.noCandidate}件")
+                        Text(parts.joinToString(" ・ "), color = onContainer, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(e.recommendedAction { fam -> breakdownLabels[fam] ?: fam },
+                        color = onContainer, style = MaterialTheme.typography.bodySmall)
                 }
             }
-            if (shown.size < diag.entries.size) SettingIssuesShowAll(diag.entries.size - shown.size) { showAll = true }
-            DiagDetailToggle(detailOpen, onToggle = { detailOpen = !detailOpen })
-            // 回数固定の影響カードが出ているときは、同じ行き先のボタンをそちらに任せる。
-            if (diag.pinConstrained > 0 && ui.observedPinBlockedAttempts <= 0) {
-                MagiTextButton(onClick = onGoEdit, enabled = !ui.running) { Text("個人の回数を見直す") }
-            }
+        }
+        if (shown.size < diag.entries.size) SettingIssuesShowAll(diag.entries.size - shown.size) { showAll = true }
+        DiagDetailToggle(detailOpen, onToggle = { detailOpen = !detailOpen })
+        // 回数固定の影響カードが出ているときは、同じ行き先のボタンをそちらに任せる。
+        if (diag.pinConstrained > 0 && ui.observedPinBlockedAttempts <= 0) {
+            MagiTextButton(onClick = onGoEdit, enabled = !ui.running) { Text("個人の回数を見直す") }
         }
     }
 }
@@ -1390,7 +1369,7 @@ internal fun C1PlateauCard(ui: UiState, onGoEdit: () -> Unit = {}) {
 
 /**
  * [回数固定の影響 / 3.325.0] 「回数を固定している（下限＝上限）ことだけが理由で却下された候補試行」の
- * 横断集計。C1PlateauCard から分離した理由は2つ:
+ * 横断集計。C1PlateauReasons から分離した理由は2つ:
  *  - この観測は c1 固有ではない（実データでは適切回数・公平化・連続パターンの研磨が大半を占める）。
  *    c1 が 0 でも回数固定の影響はあり得るので、c1 の診断に従属させると出せなくなる。
  *  - c1 の内訳（職員×シフト）と横断集計（研磨の試行回数）は粒度も母集団も違う。同じカードに混ぜると
@@ -1405,7 +1384,7 @@ internal fun C1PlateauCard(ui: UiState, onGoEdit: () -> Unit = {}) {
  * 0 は「緩めても変わらない」の証明にはならない（計測外の経路がある）。
  */
 @Composable
-internal fun PinFixedImpactCard(
+private fun PinFixedImpact(
     ui: UiState,
     onGoEdit: () -> Unit = {},
     onRelax: (Int, Int, Int, Int) -> Unit = { _, _, _, _ -> },
@@ -1415,64 +1394,61 @@ internal fun PinFixedImpactCard(
     val cs = MaterialTheme.colorScheme
     var detailOpen by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle("回数の固定が最適化に与えた影響")
-            Text("回数を固定していることだけが理由で見送られた試行が、少なくとも $attempts 回ありました。" +
-                "これらは他の条件では採用できる手でした。",
-                style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            // [3.480.0 ホームAIリデザイン] 計測範囲の注記は文言を変えず既定折りたたみへ（grilling決定#1）。
-            DiagDetailToggle(detailOpen, onToggle = { detailOpen = !detailOpen })
-            if (detailOpen) {
-                // [3.324.0/外部レビュー] 幅は決め打ちしない（実測で ±1 が良い月と ±3 が良い月があり優劣が
-                //   逆転した）。件数の性質も正直に添える。
-                Text("※ 全部の手数ではなく、仕上げの整えと、上限 0 の日に置いて必須違反を減らす段のうち、計測できた範囲の試行回数です（同じ手を複数回数えている" +
-                    "場合があります）。この数が 0 でも、緩めて変わらないとは限りません。",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                Text("試すときは、対象の職員とシフト、そして緩める幅を決めて、変更する前と後を見比べてください。",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            }
-            // [3.326.0] どのピンが止めたかを対象別に出し、その場で1段だけ緩められるようにする。
-            //   幅は決め打ちせず下限側・上限側を別々に選ばせる（実測で ±1 と ±3 の優劣が逆転したため）。
-            //   押すと設定が変わるので「元に戻す」で戻せることを添える。
-            if (ui.pinTargets.isNotEmpty()) {
-                Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
-                Text("止めていた回数固定", style = MaterialTheme.typography.titleSmall)
-                val shown = orderedPinTargets(ui.pinTargets, ui.stopSummary).let { if (showAll) it else it.take(5) }
-                for (t in shown) {
-                    Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
-                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(pinTargetText(t, ui.stopSummary),
-                                color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                // [3.328.0/外部レビュー] 0回に固定されている行では「下限を1下げる」が
-                                //   0 でクランプされて無操作になる（押しても何も起きないボタンだった）。
-                                //   下げられるときだけ出す。
-                                if (t.pinnedCount > 0) {
-                                    MagiTextButton(onClick = { onRelax(t.staff, t.shift, -1, 0) }, enabled = !ui.running, contentColor = cs.onSecondaryContainer) {
-                                        Text("下限を1下げる（${t.pinnedCount - 1}〜${t.pinnedCount}）")
-                                    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("回数を固定していることだけが理由で見送られた試行が、少なくとも $attempts 回ありました。" +
+            "これらは他の条件では採用できる手でした。",
+            style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+        // [3.480.0 ホームAIリデザイン] 計測範囲の注記は文言を変えず既定折りたたみへ（grilling決定#1）。
+        DiagDetailToggle(detailOpen, onToggle = { detailOpen = !detailOpen })
+        if (detailOpen) {
+            // [3.324.0/外部レビュー] 幅は決め打ちしない（実測で ±1 が良い月と ±3 が良い月があり優劣が
+            //   逆転した）。件数の性質も正直に添える。
+            Text("※ 全部の手数ではなく、仕上げの整えと、上限 0 の日に置いて必須違反を減らす段のうち、計測できた範囲の試行回数です（同じ手を複数回数えている" +
+                "場合があります）。この数が 0 でも、緩めて変わらないとは限りません。",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            Text("試すときは、対象の職員とシフト、そして緩める幅を決めて、変更する前と後を見比べてください。",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        // [3.326.0] どのピンが止めたかを対象別に出し、その場で1段だけ緩められるようにする。
+        //   幅は決め打ちせず下限側・上限側を別々に選ばせる（実測で ±1 と ±3 の優劣が逆転したため）。
+        //   押すと設定が変わるので「元に戻す」で戻せることを添える。
+        if (ui.pinTargets.isNotEmpty()) {
+            Spacer(Modifier.height(0.dp))   // [リデザイン 手順7] 区切りは線でなく余白（前後の 8dp と合わせて 16dp）
+            Text("止めていた回数固定", style = MaterialTheme.typography.titleSmall)
+            val shown = orderedPinTargets(ui.pinTargets, ui.stopSummary).let { if (showAll) it else it.take(5) }
+            for (t in shown) {
+                Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(pinTargetText(t, ui.stopSummary),
+                            color = cs.onSecondaryContainer, style = MaterialTheme.typography.bodyMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // [3.328.0/外部レビュー] 0回に固定されている行では「下限を1下げる」が
+                            //   0 でクランプされて無操作になる（押しても何も起きないボタンだった）。
+                            //   下げられるときだけ出す。
+                            if (t.pinnedCount > 0) {
+                                MagiTextButton(onClick = { onRelax(t.staff, t.shift, -1, 0) }, enabled = !ui.running, contentColor = cs.onSecondaryContainer) {
+                                    Text("下限を1下げる（${t.pinnedCount - 1}〜${t.pinnedCount}）")
                                 }
-                                MagiTextButton(onClick = { onRelax(t.staff, t.shift, 0, 1) }, enabled = !ui.running, contentColor = cs.onSecondaryContainer) {
-                                    Text("上限を1上げる（${t.pinnedCount}〜${t.pinnedCount + 1}）")
-                                }
+                            }
+                            MagiTextButton(onClick = { onRelax(t.staff, t.shift, 0, 1) }, enabled = !ui.running, contentColor = cs.onSecondaryContainer) {
+                                Text("上限を1上げる（${t.pinnedCount}〜${t.pinnedCount + 1}）")
                             }
                         }
                     }
                 }
-                if (shown.size < ui.pinTargets.size) SettingIssuesShowAll(ui.pinTargets.size - shown.size) { showAll = true }
-                Text("押すと設定が変わります（元に戻せます）。効果は再作成で分かります。",
-                    style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
-            MagiTextButton(onClick = onGoEdit, enabled = !ui.running) { Text("個人の回数を見直す") }
+            if (shown.size < ui.pinTargets.size) SettingIssuesShowAll(ui.pinTargets.size - shown.size) { showAll = true }
+            Text("押すと設定が変わります（元に戻せます）。効果は再作成で分かります。",
+                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
+        MagiTextButton(onClick = onGoEdit, enabled = !ui.running) { Text("個人の回数を見直す") }
     }
 }
 
 
 /**
  * [設定ミスの誘導修正] 制約・希望シフトの入力間違いを「どこが・なぜ・どう直すか」で具体的に提示する。
- * CoverageDiagnosisCard（人員不足の原因）と同じ作りで、配布前に設定を直せるようにするのが目的。
+ * CoverageDiagnosis（人員不足の原因）と同じ作りで、配布前に設定を直せるようにするのが目的。
  */
 @Composable
 internal fun SettingIssuesCard(
@@ -1672,68 +1648,6 @@ internal fun WeightTableCard(method: ObjectiveMethod = ObjectiveMethod.WEIGHTS) 
 
 // [3.409.7] 内訳の家族キー → 日本語ラベル（breakdownLabels）は BreakdownLabels.kt へ移した。
 //   Compose に依存しない表なので、切り出して「MirrorKeys.all と過不足なく一致する」をテストで固定する。
-
-/**
- * [分析→場所] 内訳の家族キー(low/covO/c42 等)から、その違反の「場所」と関係スタッフindexを返す。
- *  - count系(low/high/c2)   : スタッフ名「シフト」 / staff=i        (countViolations: i,k)
- *  - 被覆系(covU/covO/c41/c41s): 日付「シフト」 / staff=null         (needViolations: k,j)
- *  - セル系(c1/c3/c3n/c3w/c3m/c3mn/c42/c42s/pref/groupViol/extWish/gap/freeDay/allHands): スタッフ名 日付=実シフト / staff=i (violationCells: i,j)
- * staff!=null の項目はタップで「そのスタッフが関わる交換」を探せる。
- */
-internal fun breakdownLocations(famKey: String, ui: UiState): List<Pair<String, Int?>> {
-    fun nm(i: Int) = ui.staffNames.getOrNull(i) ?: "#$i"
-    fun sym(k: Int) = ui.shiftSymbols.getOrNull(k) ?: "$k"
-    val want = "vio-$famKey"
-    // [/code-review, 3.111.0/3.353.0と同根の第3キー空間] 重い族(covU8000/low90/high45等)と同じセルに
-    //   軽い族(apt/c2/c41/c41s等)が重なると、単一クラスの countViolations/needViolations からは消える
-    //   （内訳の件数は breakdown で正しいのに、タップ→場所一覧だけ件数より少なく見える）。*Families
-    //   （全クラス保持）を先に見て、無ければ単一クラス版へフォールバック（読込直後等ui未充填時の保険）。
-    fun countHits(target: String): List<String> =
-        if (ui.countFamilies.isNotEmpty()) ui.countFamilies.entries.filter { target in it.value }.map { it.key }
-        else ui.countViolations.entries.filter { it.value == target }.map { it.key }
-    fun needHits(target: String): List<String> =
-        if (ui.needFamilies.isNotEmpty()) ui.needFamilies.entries.filter { target in it.value }.map { it.key }
-        else ui.needViolations.entries.filter { it.value == target }.map { it.key }
-    // 位置の空間は族の表（ConstraintCatalog、全面改修 P5）から引く。apt だけは不足/超過の 2 クラスで記録される。
-    val space = com.magi.app.v6.ConstraintCatalog.space(famKey)
-    return when {
-        famKey == "apt" -> (countHits("vio-aptLow") + countHits("vio-aptHigh")).distinct().mapNotNull {
-            val p = it.split(","); val i = p.getOrNull(0)?.toIntOrNull(); val k = p.getOrNull(1)?.toIntOrNull()
-            if (i == null || k == null) null else ("${nm(i)} 「${sym(k)}」" to i)
-        }
-        space == com.magi.app.v6.KeySpace.COUNT -> countHits(want).mapNotNull {
-            val p = it.split(","); val i = p.getOrNull(0)?.toIntOrNull(); val k = p.getOrNull(1)?.toIntOrNull()
-            if (i == null || k == null) null else ("${nm(i)} 「${sym(k)}」" to i)
-        }
-        space == com.magi.app.v6.KeySpace.NEED -> needHits(want).mapNotNull {
-            val p = it.split(","); val k = p.getOrNull(0)?.toIntOrNull(); val j = p.getOrNull(1)?.toIntOrNull()
-            if (k == null || j == null) null else ("${dayMD(ui.startDate, j)} 「${sym(k)}」" to null)
-        }
-        // [場所表示] fair/weekly はセル単位でなく職員×シフト単位の偏り。distLocations から整形。
-        // [3.345.0] weekly も職員×シフト（旧: 職員のみ）。休も1シフトとして出る。
-        famKey == "weekly" -> (ui.distLocations["weekly"] ?: emptyList()).mapNotNull { e ->
-            val i = e.getOrNull(0) ?: return@mapNotNull null; val k = e.getOrNull(1) ?: return@mapNotNull null
-            val dev = e.getOrNull(2) ?: 0
-            "${nm(i)} 「${sym(k)}」（曜日の偏り ${dev}）" to i
-        }
-        famKey == "fair" -> (ui.distLocations["fair"] ?: emptyList()).mapNotNull { e ->
-            val i = e.getOrNull(0) ?: return@mapNotNull null; val k = e.getOrNull(1) ?: return@mapNotNull null; val dev = e.getOrNull(2) ?: 0
-            "${nm(i)} 「${sym(k)}」（偏り ${dev}）" to i
-        }
-        else -> {
-            val hits = if (ui.violationCellFamilies.isNotEmpty())
-                ui.violationCellFamilies.entries.filter { want in it.value }.map { it.key }
-            else ui.violationCells.entries.filter { it.value == want }.map { it.key }
-            hits.mapNotNull {
-                val p = it.split(","); val i = p.getOrNull(0)?.toIntOrNull(); val j = p.getOrNull(1)?.toIntOrNull()
-                if (i == null || j == null) null else {
-                    val cell = ui.schedule.getOrNull(i)?.getOrNull(j) ?: -1
-                    ("${nm(i)} ${dayMD(ui.startDate, j)}=${if (cell >= 0) sym(cell) else "—"}" to i)
-                }
-            }
-        }
-    }
-}
 
 // [死にコード整理] BottleneckCard は 3.81.0 で AttentionCardsSection(全件＋トグル＋タップ修復)が上位互換となり
 //   詳細タブから撤去済み。呼出0の composable 定義もここで撤去した（履歴は git にある）。
@@ -1938,6 +1852,7 @@ internal fun AnalysisCauseCard(
     onShowDay: (Int) -> Unit,
     onFixWish: (Int, Int?) -> Unit,   // 職員と、行の日（希望の登録をその日を選んだ状態で開く）
     onFixNeed: (Int, Int?) -> Unit,   // シフトと、行の日
+    onOpenCause: (com.magi.app.v6.HardCauses.Cause, EditLanding?, String) -> Unit,   // 原因の 1 件（[HardCauseBlocks]）
 ) {
     if (engineBuilding(ui)) return
     val cs = MaterialTheme.colorScheme
@@ -1945,7 +1860,8 @@ internal fun AnalysisCauseCard(
     val items = remember(ui.violationCells, ui.violationCellFamilies, ui.needViolations, ui.countViolations, ui.schedule, ui.staffNames, ui.shiftSymbols, ui.startDate) { confirmItems(ui) }
     val (hardRows, otherBlockers) = t.blockers.partition { it.family != null && it.family in MirrorKeys.hard }
     // 設定の見直しは直すボタンを持つ [SettingIssuesCard] だけに出す（同じ項目を 2 枚に並べない）。
-    if (hardRows.isEmpty() && otherBlockers.isEmpty()) {
+    val hasCauses = ui.hasResult && ui.stopSummary != null && ui.hardCauses.isNotEmpty()
+    if (hardRows.isEmpty() && otherBlockers.isEmpty() && !hasCauses) {
         Text(ANALYSIS_NO_CAUSE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
         return
     }
@@ -1970,6 +1886,7 @@ internal fun AnalysisCauseCard(
                 Text(TRIAGE_SETTINGS_HEADING, style = MaterialTheme.typography.titleSmall, color = cs.error)
                 otherBlockers.forEach { row -> TriageRowLine(row, cs.errorContainer, cs.onErrorContainer) }
             }
+            if (hasCauses) HardCauseBlocks(ui, onOpenCause)
         }
     }
 }
@@ -1989,49 +1906,6 @@ private fun TriageRowLine(row: TriageRow, bg: Color, fg: Color) {
 
 
 
-@Composable
-internal fun BreakdownGroup(title: String, keys: List<String>, severity: Int, ui: UiState, labels: Map<String, String>, expanded: String?, onTap: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        keys.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                row.forEach { key -> SeverityChip(labels[key] ?: key, ui.breakdown[key] ?: 0, severity, key, expanded == key, onTap, Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-
-@Composable
-internal fun SeverityChip(label: String, count: Int, severity: Int, famKey: String, expanded: Boolean, onTap: (String) -> Unit, modifier: Modifier = Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val active = count > 0
-    val container: Color; val onContainer: Color
-    when {
-        !active -> { container = cs.surfaceVariant; onContainer = cs.onSurfaceVariant }
-        severity >= 2 -> { container = cs.errorContainer; onContainer = cs.onErrorContainer }
-        severity == 1 -> { container = cs.secondaryContainer; onContainer = cs.onSecondaryContainer }
-        else -> { container = cs.primaryContainer; onContainer = cs.onPrimaryContainer }
-    }
-    val shape = MagiCorners.capsule
-    var m = modifier.heightIn(min = 48.dp)
-    if (expanded) m = m.border(2.dp, onContainer.copy(alpha = 0.7f), shape)
-    if (active) m = m.clickable { onTap(famKey) }
-        .semantics { contentDescription = "$label $count 件" + (if (expanded) "・展開中" else "・タップで場所を表示") }
-    Surface(color = container, shape = shape, modifier = m) {
-        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = onContainer,
-                modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(count.toString(), style = MaterialTheme.typography.titleMedium, color = onContainer)
-            if (active) {
-                Spacer(Modifier.width(2.dp))
-                Icon(if (expanded) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
-                    contentDescription = null, tint = onContainer, modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-}
 
 @Composable
 internal fun BigStat(label: String, value: String, modifier: Modifier = Modifier) {
@@ -2063,7 +1937,8 @@ internal fun fixKindTag(k: com.magi.app.v6.FixKind): Pair<String, androidx.compo
 
 @Composable
 internal fun FixSuggestionCard(ui: UiState, onSearch: () -> Unit, onApply: (com.magi.app.v6.FixSuggestion) -> Unit, proMode: Boolean = false,
-                               onConsult: (com.magi.app.v6.FixSuggestion) -> Unit = {}, onCancelConsult: (ConsultItem) -> Unit = {}) {
+                               onConsult: (com.magi.app.v6.FixSuggestion) -> Unit = {}, onCancelConsult: (ConsultItem) -> Unit = {},
+                               onGoEdit: () -> Unit = {}, onSoftPolish: () -> Unit = {}) {
     val cs = MaterialTheme.colorScheme
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2108,6 +1983,14 @@ internal fun FixSuggestionCard(ui: UiState, onSearch: () -> Unit, onApply: (com.
                 }
             }
             if (!ui.fixSearching && ui.fixSuggestions.isNotEmpty()) Text(APPLY_UNDO_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            ui.copilotHint?.let {
+                Text("💡 $it", style = MaterialTheme.typography.bodyMedium)
+                MagiOutlinedButton(onClick = onGoEdit) { Text("条件タブで見直す") }
+            }
+            if (ui.polishExhausted && !ui.running) {
+                MagiOutlinedButton(onClick = onSoftPolish) { Text(SOFT_POLISH_LINK) }
+                Text(SOFT_POLISH_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
         }
     }
 }
@@ -2217,11 +2100,11 @@ internal fun AlternativesCard(ui: UiState, onApply: (Int) -> Unit) {
 
 /** 勤務表の下の操作（どれも表を書き換え、元に戻せる）。回数をそろえる方法の説明は、押したあとの画面（[GroupEqualizeDialog]）にある。 */
 @Composable
-internal fun TableActionsGroup(ui: UiState, onApplyWishes: () -> Unit, onBulk: () -> Unit, onEqualize: () -> Unit) {
+internal fun TableActionsGroup(ui: UiState, proMode: Boolean, onApplyWishes: () -> Unit, onBulk: () -> Unit, onEqualize: () -> Unit) {
     if (!ui.loaded) return
     MagiGroup(TABLE_ACTIONS_HEADING, footer = TABLE_ACTIONS_NOTE) {
         MagiGroupRow("希望を反映する", enabled = !ui.running, onClick = onApplyWishes)
-        MagiGroupRow("希望の一括操作", enabled = !ui.running, onClick = onBulk)
+        MagiGroupRow(bulkTitle(proMode), enabled = !ui.running, onClick = onBulk)
         MagiGroupRow(GROUP_EQUALIZE_BUTTON, enabled = !ui.running, divider = false, onClick = onEqualize)
     }
 }

@@ -65,11 +65,12 @@ internal fun HomeDayStrip(ui: UiState, onDay: (Int) -> Unit) {
 
 /** [iOS のヘルスケア「ハイライト」] この作成の前後を 1 行（作成のあと、変化があったときだけ）。 */
 @Composable
-internal fun RunDeltaHighlight(line: String) {
+internal fun RunDeltaHighlight(line: String, families: String?) {
     MagiCardOrPlain(false) { pad ->
         Column(Modifier.padding(pad)) {
             Text(RUN_DELTA_TITLE, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             Text(line, style = MaterialTheme.typography.bodyMedium)
+            families?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
         }
     }
 }

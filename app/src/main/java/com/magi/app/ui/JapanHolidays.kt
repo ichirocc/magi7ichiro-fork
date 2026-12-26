@@ -34,6 +34,4 @@ internal object JapanHolidays {
     /** 指定日が祝日なら祝日名（例「敬老の日」）を返す。祝日でなければ null。読込に失敗しても空扱い（安全側）。 */
     fun nameOf(ctx: Context, date: LocalDate): String? = load(ctx)[date.toString()]
 
-    /** 指定日が祝日か。 */
-    fun isHoliday(ctx: Context, date: LocalDate): Boolean = nameOf(ctx, date) != null
 }

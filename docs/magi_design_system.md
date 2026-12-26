@@ -283,10 +283,9 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 
 ### 5.1 ホーム ✅
 `InterruptedBanner` → `OperatorNextActionCard`(思考誘導＝主導線・`GuidedFixDialog` へ) →
-`LiveScheduleCard`(実行中の途中経過) → `CopilotCard`(満足度ゲージ) → `CoverageDiagnosisCard` →
-`ForbiddenRunDiagnosisCard` → `C1PlateauCard` → `PinFixedImpactCard` → `SettingIssuesCard` →
+`LiveScheduleCard`(実行中の途中経過) → `AnalysisCauseCard` → `FixSuggestionCard` → `SettingIssuesCard` → 「くわしい診断」（`UnfixableReasonsCard` ほか）→
 `AlternativesCard`。
-[3.483.0] でき具合の括弧は5分岐（`homeRemainingLabel`: 必須>0「必須 残りN件」（希望どうしのぶつかりが M>0 なら「（うち希望のまま M件）」を添える＝`UiState.hardWishConflict`、`V6SanityPort.wishConflictHardShare`）／人手不足「人員不足の日 残りN日」／必須0で件数の要調整あり「必須は解消・要調整 N件」（件で数える族だけ）／公平化・曜日の偏りの pt だけ「必須は解消・残りは偏りのみ」／「解消済み」）、
+[3.483.0] でき具合の括弧は5分岐（`homeRemainingLabel`: 必須>0 は件数を札に任せて何も添えない（希望どうしのぶつかりが M>0 なら「必須のうち希望のまま M件」＝`UiState.hardWishConflict`、`V6SanityPort.wishConflictHardShare`）／人手不足「人員不足の日 残りN日」／必須0で件数の要調整あり「要調整 N件」（件で数える族だけ）／公平化・曜日の偏りの pt だけ「残りは偏りのみ」／「解消済み」）、
 実行中はでき具合行を出さず進捗行だけ。必須違反が残り、人手不足がないときは「なおし方を見る」の大ボタンを出さない（AI提案に一本化）。
 `AlternativesCard` はセグメントの下に全案の要約を常時列挙。
 > 旧記述の `StatusHero` / `SummaryCard` / `ActionCard` / `QuickActionGrid` は**いずれも存在しない**
@@ -345,7 +344,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 `AttentionBody`(日別・人別＋「要確認のみ」トグル)/`BreakdownBody`(**違反内訳=全24種/100%**・fair/weekly含む・
 「重大のみ」トグル)へロジック不変で分割）/ `FixSuggestionCard`(1手提案。3.483.0: 結果あり＆必須>0なら自動で探索＝ホームと同じ挙動)。
 プロ時のみ `V6DashboardCard`。[3.483.0] `AnalysisTriageCard` 末尾の「▶ 勤務表をつくる」は撤去（固定フッターに一本化）。
-[3.727.152] 今月タブは ①何が起きているか（`AnalysisStateCard`）→ ②なぜ起きているか（`AnalysisCauseCard`・`HardCauseCard`・`OversightCard`）→ ③どう直すか（`AiGuideCard`・`FixSuggestionCard`）の 3 段（段の見出し `AnalysisStage`）。`AnalysisTriageCard` は 2 枚に分けて撤去。
+[3.727.152] 今月タブは ①何が起きているか（`AnalysisStateCard`）→ ②なぜ起きているか（`AnalysisCauseCard`・`HardCauseCard`・`OversightCard`）→ ③どう直すか（`AiGuideCard`・`FixSuggestionCard`）の 3 段（段の見出し `AnalysisStage`）。`AnalysisTriageCard` は 2 枚に分けて撤去。3.727.185 で `HardCauseCard` は `AnalysisCauseCard` の中へ、`AiGuideCard` は主カードの［ほかの候補］へ。
 > 旧記述の `OverviewDashboard` / `CheckSummaryView` / `BottleneckCard` は**いずれも撤去済み**
 > （3.83.0・3.286.0・3.103.1。`AttentionCardsSection` と `ConfirmListCard` が上位互換だったが、
 > その2枚と`BreakdownCard`も3.459.0で`ViolationHubCard`へ統合済み）。

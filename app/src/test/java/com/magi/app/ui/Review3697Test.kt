@@ -20,6 +20,7 @@ class Review3697Test {
         assertEquals("巡回 終了: 3/5", OpLogText.uiLine(UiOp.TourEnd(2), tourTotal = 5))
         assertEquals("作成前の確認: 開く", OpLogText.uiLine(UiOp.PreRunOpen))
         assertEquals("作成前の確認: 条件を確認する", OpLogText.uiLine(UiOp.PreRunCheckConditions))
+        assertEquals("作成前の確認: 閉じてもつくり続ける", OpLogText.uiLine(UiOp.PreRunBackground))
         assertEquals("作成前の確認: 閉じる", OpLogText.uiLine(UiOp.PreRunClose))
         assertEquals("配布前の確認: 開く", OpLogText.uiLine(UiOp.PreDistOpen))
         assertEquals("配布前の確認: 書き出す", OpLogText.uiLine(UiOp.PreDistExport))

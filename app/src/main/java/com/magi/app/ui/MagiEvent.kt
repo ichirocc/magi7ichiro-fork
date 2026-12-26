@@ -17,12 +17,8 @@ internal sealed interface MagiEvent {
         override val kind: MagiEventKind get() = MagiEventKind.BoardEdit
 
         data class SetCell(val staff: Int, val day: Int, val shift: Int) : Board
-        data class SetCells(val cells: Collection<Pair<Int, Int>>, val shift: Int) : Board
         /** [#41] セルの手動固定を付ける／外す。 */
         data class TogglePin(val staff: Int, val day: Int) : Board
-        data class ApplyWishes(val includeOutOfScope: Boolean) : Board
-        data class ApplyAlternative(val index: Int) : Board
-        data class ApplyFixSuggestion(val suggestion: FixSuggestion) : Board
         /** 当てる前に全変更と対象の問題の変化を確認する（[purpose]＝今回の目的、[effect]＝対象の数の変化）。 */
         data class PreviewFix(val suggestion: FixSuggestion, val purpose: String?, val effect: List<String>, val focusKey: String? = null, val target: FixTarget? = null) : Board
         data object Undo : Board
@@ -56,9 +52,7 @@ internal sealed interface MagiEvent {
         data class SetGroupShiftColumn(val shift: Int, val allowed: Boolean) : Structure
         data class SetGroupApt(val group: Int, val shift: Int, val value: String) : Structure
         data object ResetGroupApt : Structure
-        data class SetUse2(val on: Boolean) : Structure
         data class ResizeDays(val days: Int) : Structure
-        data class SetMonth(val year: Int, val month1to12: Int) : Structure
         data class ShiftMonth(val delta: Int) : Structure
         data object SetNextMonth : Structure
         /** [3.643.0] 月を移す確認への答え（true＝希望を消して移る）。 */
@@ -77,12 +71,10 @@ internal sealed interface MagiEvent {
     sealed interface Condition : MagiEvent {
         override val kind: MagiEventKind get() = MagiEventKind.StructureEdit
 
-        data class SetNeedDay(val shift: Int, val day: Int, val p1: String, val p2: String) : Condition
         data class RemoveNeedDay(val shift: Int, val day: Int) : Condition
         data class SetNeedDaysForDays(val shift: Int, val days: List<Int>, val p1: String, val p2: String) : Condition
         data class ClearNeedDaysForDays(val shift: Int, val days: List<Int>) : Condition
         data class SetStaffRange(val staff: Int, val shift: Int, val lo: String, val hi: String) : Condition
-        data class RelaxStaffRangePin(val staff: Int, val shift: Int, val loDelta: Int, val hiDelta: Int) : Condition
         data class RemoveStaffRange(val staff: Int, val shift: Int) : Condition
         data class SetGroupRange(val group: Int, val shift: Int, val lo: String, val hi: String) : Condition
         data class ClearGroupRange(val group: Int, val shift: Int, val lo: String, val hi: String) : Condition
@@ -98,7 +90,6 @@ internal sealed interface MagiEvent {
         /** 拡張希望: 職員 [staff] の日 [days]（0 始まり）を拡張希望から外す（日が無くなった件は消す）。 */
         data class RemoveExtWishDays(val staff: Int, val days: List<Int>) : Condition
         data object ClearAllWishes : Condition
-        data object ClearOutOfScopeWishes : Condition
         data class SetShiftColor(val kigou: String, val hex: String) : Condition
         data class ResetShiftColor(val kigou: String) : Condition
         data class SetViolationColor(val hex: String) : Condition
@@ -126,8 +117,6 @@ internal sealed interface MagiEvent {
         data class AddCons42s(val g1: String, val g2: String, val s1: String, val s2: String) : Constraint
         data class Remove(val family: String, val index: Int) : Constraint
         data class Update(val family: String, val index: Int, val values: List<String>) : Constraint
-        data class ApplySettingFix(val issue: SettingIssue) : Constraint
-        data class RelaxForbiddenRule(val seqLabel: String) : Constraint
     }
 
     /** 盤面を差し替えるジョブの開始・中止。 */
@@ -139,7 +128,6 @@ internal sealed interface MagiEvent {
         data object Optimize : Run { override val what get() = "勤務表づくり" }
         data object SoftPolish : Run { override val what get() = "仕上げ最適化" }
         data object SmartInitial : Run { override val what get() = "下書きづくり" }
-        data object InBackground : Run { override val what get() = "バックグラウンド最適化" }
 
         /** 中止は実行中にこそ押される＝常に通す。 */
         data object Stop : MagiEvent {
@@ -164,29 +152,11 @@ internal sealed interface MagiEvent {
         data class ImportRosterAs(val rawText: String, val asWishes: Boolean) : Io {
             override val kind: MagiEventKind get() = MagiEventKind.RunStart
         }
-        data class ImportStaffCsv(val rawText: String) : Io {
-            override val kind: MagiEventKind get() = MagiEventKind.StructureEdit
-        }
-        data class ImportWishesCsv(val rawText: String) : Io {
-            override val kind: MagiEventKind get() = MagiEventKind.StructureEdit
-        }
-        data class ImportConstraintsCsv(val rawText: String) : Io {
-            override val kind: MagiEventKind get() = MagiEventKind.StructureEdit
-        }
-        data class ImportShiftColorsCsv(val rawText: String) : Io {
-            override val kind: MagiEventKind get() = MagiEventKind.StructureEdit
-        }
-        /** 書き出しと保存は盤面を触らない＝実行中でも通す。 */
-        data class Export(val kind2: ExportKind) : Io {
-            override val kind: MagiEventKind get() = MagiEventKind.Always
-        }
+        /** 保存は盤面を触らない＝実行中でも通す。 */
         data object SaveNow : Io {
             override val kind: MagiEventKind get() = MagiEventKind.Always
         }
     }
-
-    /** 書き出しの種類（旧 `exportXxx()` 群）。 */
-    enum class ExportKind { Json, Csv, StaffCsv, WishesCsv, ConstraintsCsv, ShiftColorsCsv, Logs, LogsJson }
 
     /** エンジン設定。盤面を触らないので実行中でも通す（次の実行から効く）。 */
     sealed interface Settings : MagiEvent {
@@ -194,10 +164,8 @@ internal sealed interface MagiEvent {
 
         data class SetWorkers(val n: Int) : Settings
         data class SetBudget(val sec: Int) : Settings
-        data class SetSoftPolish(val on: Boolean) : Settings
         data class SetAgentAuto(val on: Boolean) : Settings
         data class SetAlgorithm(val algorithm: V6Algorithm) : Settings
-        data class SetNativeAccel(val on: Boolean) : Settings
         data class SetNativeParity(val on: Boolean) : Settings
         data class SetSearchStrength(val strength: SearchStrength) : Settings
         data class SetAptFairToleranceUnguarded(val on: Boolean) : Settings
@@ -206,9 +174,6 @@ internal sealed interface MagiEvent {
         data class SetEjectionChainSeconds(val seconds: Int) : Settings
         data class SetEjectionChainScope(val scope: EjectionChainScope) : Settings
         data class SetEjectionPipelineHardLeg(val on: Boolean) : Settings
-        data class SetMembraneCellLns(val on: Boolean) : Settings
-        data class SetSeesawRelink(val on: Boolean) : Settings
-        data class SetFloorShortStall(val on: Boolean) : Settings
         data class SetNormalStallFraction(val fraction: Double) : Settings
         data class SetWishConflictFloorMode(val mode: com.magi.app.v6.WishFloorMode) : Settings
     }
@@ -217,22 +182,14 @@ internal sealed interface MagiEvent {
     sealed interface Session : MagiEvent {
         override val kind: MagiEventKind get() = MagiEventKind.Always
 
-        data class SelectTab(val tab: Int) : Session
-        data class FocusCell(val staff: Int, val day: Int) : Session
-        data class ToggleVioBucket(val bucket: String) : Session
-        data class SetNameQuery(val query: String) : Session
-        data object RefreshCheck : Session
         data class FindFixSuggestions(val focusStaff: Int?, val focusShift: Int?, val focusKey: String = "", val exceptStaff: Int? = null, val day: Int? = null, val allDays: Boolean = false,
                                       val quick: Boolean = false, val auto: Boolean = false) : Session   // quick＝セルのシート（締切 3 秒）、auto＝作成の完了で自動に走る
         /** シートを閉じたときの探索の取り消し（古い結果を書き戻さない）。 */
         data object CancelFixSearch : Session
-        data class Notify(val text: String, val level: String = "I") : Session
-        data class ClearMessage(val shown: String?) : Session
         data class AddReviewMemo(val text: String) : Session
         data class RemoveReviewMemo(val index: Int) : Session
         data class AddConsult(val item: ConsultItem) : Session      // [3.645.0] 相談してから決める
         data class RemoveConsult(val item: ConsultItem) : Session
         data class CancelConsult(val item: ConsultItem) : Session   // [3.696.0] 積んだ相談を取り消す（済にしない）
-        data object DismissInterrupted : Session
     }
 }

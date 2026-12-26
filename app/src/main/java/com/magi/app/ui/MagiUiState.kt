@@ -74,7 +74,7 @@ data class UiState(
     // [Set化] セル("i,j")の全違反クラス（重み降順。violationCells は最重1クラス）。タップ全列挙とE7整合に使う。
     val violationCellFamilies: Map<String, List<String>> = emptyMap(),
     // [/code-review] 回数キー("i,k")/被覆キー("k,j")の全違反クラス（重み降順）。cellFamiliesの兄弟。
-    //   breakdownLocations（内訳→場所タップ）が重い族に隠れた軽い族の場所を取りこぼさないために使う。
+    //   違反の場所の一覧が重い族に隠れた軽い族の場所を取りこぼさないために使う。
     val countFamilies: Map<String, List<String>> = emptyMap(),
     val needFamilies: Map<String, List<String>> = emptyMap(),
     // [場所表示] fair/weekly の職員単位の偏り箇所。"weekly"->[[i,dev],..] / "fair"->[[i,k,dev],..]（dev降順）。
@@ -201,7 +201,7 @@ data class UiState(
     val preRunCheck: com.magi.app.v6.PreRunCheck.Summary? = null,   // [つくる前の確認] 非 null の間シートを出す
     val preRunRepeatHint: String? = null,   // 同じ設定で再作成するときの一言（シートの中に出す）
     val csvImportPrompt: List<String>? = null,   // 勤務表CSV（重ね合わせ）を反映する前の確認の行（csvImportPreviewLines）。非 null＝確認待ち
-    val csvPartialPrompt: String? = null,   // 引用符が閉じていない勤務表CSVの「読めた部分だけ取り込むか」確認。非 null の間ダイアログを出す（保存しない）
+    val csvImportPartial: Boolean = false,   // 上の確認が、引用符が閉じていないCSVの読めた部分だけのとき
     val impossibleWishCount: Int = 0,
     val opLog: List<String> = emptyList(),
     val alternatives: List<String> = emptyList(), // 他の案（採用案以外の候補サマリ）

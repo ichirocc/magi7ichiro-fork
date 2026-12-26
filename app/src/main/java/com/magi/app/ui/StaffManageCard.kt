@@ -49,7 +49,7 @@ internal fun StaffManageCard(ui: UiState, v: Ws1View, onEvent: (MagiEvent) -> Un
     var bulkOpen by remember { mutableStateOf(false) }
     // 職員の行は 1 つの入れ物に入れ、行の間を細い線で区切る（iOS の一覧の形、2026-10-23）。追加のボタンは入れ物の外。
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        MagiGroup("職員の一覧", footer = "タップで編集、${DRAG_HANDLE_GLYPH}を長押しで並び替え。") {
+        MagiGroup(staffListHeading(v.staff.size), footer = "タップで編集、${DRAG_HANDLE_GLYPH}を長押しで並び替え。") {
             // [3.530.0] シフト種別/グループ（3.515.6）と同じ形へ統一（経緯: docs/history/3.4xx.md）。
             ReorderableRows(items = v.staff, enabled = !ui.running, onMove = { from, to -> onEvent(MagiEvent.Structure.MoveStaff(from, to)) }) { i, st, dragHandle ->
                 val gk = v.groups.getOrNull(st.groupIdx)?.kigou?.let { toHankakuKigou(it) } ?: "?"

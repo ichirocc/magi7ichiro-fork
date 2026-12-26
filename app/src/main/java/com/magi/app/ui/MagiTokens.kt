@@ -113,7 +113,5 @@ object MagiSpacing {
     val sm: Dp = 8.dp
     val md: Dp = 12.dp
     val lg: Dp = 16.dp
-    val xl: Dp = 20.dp
     val section: Dp = 20.dp   // セクション（カード）間
-    val screenH: Dp = 16.dp   // 画面左右パディング
 }

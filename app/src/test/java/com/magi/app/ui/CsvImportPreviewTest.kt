@@ -40,6 +40,12 @@ class CsvImportPreviewTest {
         assertEquals(mapOf("2,1" to 2), wishesOnBoard(wishes, board, now = mapOf("0,0" to 1, "2,1" to 0)))
     }
 
+    /** 引用符が閉じていない CSV は、読めない所からの注意を同じ確認の中で言う（人数の差を氏名の違いや行の欠けとは言わない）。 */
+    @Test fun brokenQuoteIsToldInTheSameConfirmation() {
+        val res = ScheduleRunResult(base, rep(0), matched = 1)
+        assertEquals("⚠ CSV の4行目より後ろは、引用符が閉じていないため読めない", csvImportPreviewLines(res, 3, base, 0, brokenAfter = 4)[2])
+    }
+
     @Test fun imageImportDoesNotCallUnreadStaffANameMismatch() {
         val res = ScheduleRunResult(base, rep(0), matched = 1)
         assertEquals(listOf("1/3名の勤務を取り込みます（変わるセル 0）", "必須違反：0 → 0"), csvImportPreviewLines(res, 3, base, 0, fromImage = true))

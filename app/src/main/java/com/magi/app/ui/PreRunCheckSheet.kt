@@ -38,6 +38,7 @@ internal fun PreRunCheckSheet(
     onShowWishes: (() -> Unit)?,
     onFixData: () -> Unit,
     onProceed: () -> Unit,
+    onBackground: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -83,6 +84,8 @@ internal fun PreRunCheckSheet(
             }
         }
             Button(onClick = onProceed, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp)) { Text(preRunProceedLabel(ui.hasResult)) }
+            MagiOutlinedButton(onClick = onBackground, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PRE_RUN_BACKGROUND) }
+            Text(PRE_RUN_BACKGROUND_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             MagiOutlinedButton(onClick = onFixData, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(PRE_RUN_CHECK_CONDITIONS) }
         }
     }

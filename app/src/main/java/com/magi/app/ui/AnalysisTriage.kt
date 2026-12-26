@@ -31,7 +31,6 @@ import com.magi.app.v6.SettingIssue
  *
  * 表示のみ・読み取り専用＝スコアリング/エンジンは一切不変。
  */
-internal enum class TriageBand { BLOCKER, SEARCH }
 
 /** 上段/中段に出す1行。`count` は族の件数、weekly/fair だけ L1 偏差なので `unit` が "pt" になる。 */
 internal data class TriageRow(
@@ -112,16 +111,16 @@ internal fun reportCountsText(breakdown: Map<String, Int>): String =
 
 private fun labelOf(family: String) = breakdownLabels[family] ?: family
 
-/** ホームのでき具合に添える残り。要調整は単位ごとに（pt の公平化・曜日の偏りは出さない）。
+/** ホームのでき具合に添える残り。必須の件数は札（[homeHardPill]）が言うのでここでは繰り返さない（空なら何も添えない）。要調整は単位ごとに（pt の公平化・曜日の偏りは出さない）。
  *  pt だけ残ってもでき具合は 100% でないので「解消済み」とは言わない。 */
 internal fun homeRemainingLabel(bestHard: Long, shortDays: Int, breakdown: Map<String, Int>, wishHard: Int = 0): String {
     val softText = unitTotals(breakdown, MirrorKeys.soft, includePt = false)
     val ptN = MirrorKeys.soft.filter { unitOf(it) == "pt" }.sumOf { breakdown[it] ?: 0 }
     return when {
-        bestHard > 0L -> "必須 残り${unitTotals(breakdown, MirrorKeys.hard) ?: "${bestHard}件"}" + (if (wishHard > 0) "（うち希望のまま ${minOf(wishHard.toLong(), bestHard)}件）" else "")
+        bestHard > 0L -> if (wishHard > 0) "必須のうち希望のまま ${minOf(wishHard.toLong(), bestHard)}件" else ""
         shortDays > 0 -> "人員不足の日 残り${shortDays}日"
-        softText != null -> "必須は解消・要調整 $softText"
-        ptN > 0 -> "必須は解消・残りは偏りのみ"
+        softText != null -> "要調整 $softText"
+        ptN > 0 -> "残りは偏りのみ"
         else -> "解消済み"
     }
 }
@@ -422,7 +421,6 @@ internal const val REPEATED_EMPTY_LINE = "続けて案がありませんでし�
 internal const val NO_FIX_TITLE = "案はありません"
 /** [3.714.0] 案なしの主ボタン（残っている問題の巡回の先頭へ）と閉じる。 */
 internal const val NO_FIX_LIST_BUTTON = "問題一覧"
-internal const val NO_FIX_CLOSE_BUTTON = "閉じる"
 internal const val NO_FIX_LINE = "設定か希望の確認が必要です"
 /** [3.716.0] 締切で打ち切られた探索の 1 行（設定の確認を求めない。理由の TIME の行は本文に残る）。 */
 internal const val NO_FIX_TIMEOUT_LINE = "時間内に見つかりませんでした"

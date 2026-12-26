@@ -12,12 +12,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/**
- * [3.720.0 3c-1・S-1] 職員管理と年間マスターの見出しカード（題・副題・点・主ボタン）。中身は [editHeaderPlan]。
- * [onPrimary] があるときだけ主ボタンを出す（職員管理の主「職員を追加する」は一覧カードの中）。塗りは主が OPEN_MASTER のときだけ（INV-09）。
- */
+/** 年間マスターの見出しカード（題・副題・点・注意）。中身は [editHeaderPlan]（純関数）。 */
 @Composable
-internal fun ScopeHeaderCard(plan: EditHeaderPlan, onPrimary: (() -> Unit)? = null, inner: (@Composable () -> Unit)? = null) {
+internal fun ScopeHeaderCard(plan: EditHeaderPlan, inner: (@Composable () -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -25,13 +22,6 @@ internal fun ScopeHeaderCard(plan: EditHeaderPlan, onPrimary: (() -> Unit)? = nu
             Text(plan.subtitle, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             plan.points.forEach { Text("・$it", style = MaterialTheme.typography.bodyMedium) }
             plan.notice?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.error) }
-            if (onPrimary != null && plan.primary != null) {
-                if (plan.primary == EditHeaderPrimary.OPEN_MASTER) {
-                    MagiPrimaryButton(onClick = onPrimary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(OPEN_MASTER_BUTTON) }
-                } else {
-                    MagiOutlinedButton(onClick = onPrimary, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(OPEN_MASTER_BUTTON) }
-                }
-            }
             inner?.invoke()
         }
     }

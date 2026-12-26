@@ -824,15 +824,6 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         return (people + groups).distinct()
     }
 
-    /** 「12日と13日」のように並べた日の組と、それが誰の話か（複数の人を言った文でなければ null＝誰にでも当てはめる）。 */
-    val dayLists: List<Pair<List<Int>, Set<Int>?>> = DAY_LIST.findAll(masked).map { m ->
-        fun owner(p: Int) = segs.firstOrNull { p in it.from until it.to }?.owner
-        // 並びの途中で話す人が替わる（「佐藤さんは3日、5日は山本さんが休み」）なら、誰にも足さない
-        // 並べた日から選ぶ日数（「9日か10日、1日だけ休み」の 1。[picks]）は、並べた日ではない
-        Regex("\\d{1,2}").findAll(m.value).filter { d -> picks.none { it.to == m.range.first + d.range.first } && nums.none { it.pos == m.range.first + d.range.first && it.kinds and DAY == 0 } }.map { it.value.toInt() }.toList() to
-            (if (!manyPeople) null else owner(m.range.first).takeIf { it == owner(m.range.last) } ?: emptySet())
-    }.toList()
-
     /** 日のまとまり: [dayLists] の 1 組と、1 つだけ言った日。前後ともシフトを言った並び（「夜勤は12日と19日、土日は休み」）は最後の読点で分ける。[typed]＝利用者が打った日、[opened]＝曜日・週・範囲から開いた日、
      * [shifts]＝その話が言うシフト（空＝決まらない）、[owner]＝誰の話か、[also]＝「も」で受けた（「24日も」）、[pool]＝「のうち」で受けた、選ぶ元の並び（ほかの日を補わない）、[rest]＝後ろの言葉（次の日か文の終わりまで、人の名前を除く）、[from]＝[text] の中の始まり、
      * [title]＝内訳を後ろに言った題（「土日休み希望です。13日と14日でお願いします」の土日。ほかの日を補わない）なら、内訳の人（空＝みんな）。
@@ -1908,7 +1899,6 @@ internal class AiSentence(private val st: MagiState, resolved: String, private v
         // 日付を並べた・範囲で言った後ろの「のうち」「のどちらか」（[pick]）: [LIST_LINK]＝並べた日とその後ろのつなぎ（[RANGE_LINK] は範囲）、[OF_TAIL]＝最後の日の後ろ、[OF_HEAD]＝最後の日から、選ぶ日数の手前まで、[LIST_AHEAD]＝後ろにまた日付が並ぶ（選ぶ日数ではない）
         val LIST_LINK = Regex("(?:[\\d一二三四五六七八九十]{1,3}[月/])?[\\d一二三四五六七八九十]{1,3}(?:日?(?:\\([月火水木金土日]\\))?(と|、|,|・|や|か|または|もしくは|から|〜|~)|日(?:\\([月火水木金土日]\\))?|\\([月火水木金土日]\\))")
         val RANGE_LINK = setOf("から", "〜", "~")
-        val EITHER_LINK = setOf("か", "または", "もしくは")
         val LIST_AHEAD = Regex("^日?(と|、|,|・|や|か|または|もしくは|から|〜|~)[\\d一二三四五六七八九十]")
         val DATES_AHEAD = Regex("^日(?:と|・|や)\\d{1,2}日")
         val OF_TAIL = Regex("^(まで)?の(うち|中|なか)")

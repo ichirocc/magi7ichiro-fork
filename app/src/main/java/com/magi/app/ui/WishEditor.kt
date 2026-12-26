@@ -70,7 +70,7 @@ internal fun WishCard(
     // 選んでいる職員と日は呼出側（画面全体）が持つ＝タブを離れても入力途中が残る（3.646.0 U02）。
     staffSel: Int, onStaffSel: (Int) -> Unit, daysSel: Set<Int>, onDaysSel: (Set<Int>) -> Unit,
     initialStaff: Int? = null, initialDay: Int? = null, onInitialConsumed: () -> Unit = {},
-    scrollKey: Int = 0, onShowConflicts: (() -> Unit)? = null,
+    onShowConflicts: (() -> Unit)? = null,
 ) {
     val staff = ui.staffNames
     val shifts = cv.shiftKigou
@@ -91,7 +91,6 @@ internal fun WishCard(
         }
     }
     // [3.707.0 3a-4] 見出しの「希望・休暇 ›」は寄せるだけ（職員と選んだ日はそのまま）。
-    LaunchedEffect(scrollKey) { if (scrollKey > 0) { withFrameNanos { }; requester.bringIntoView() } }
     var staffMenu by remember { mutableStateOf(false) }
     var showAllStaff by remember { mutableStateOf(false) }
     val cs = MaterialTheme.colorScheme

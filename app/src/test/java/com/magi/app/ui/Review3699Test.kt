@@ -62,6 +62,6 @@ class Review3699Test {
         assertEquals(HomePlanKind.RUNNING, homePlan(true, true, false, draft = true).kind)
         val s = homeCardSections(p, UiState(loaded = true, hasResult = true, bestHard = 3L, engineRan = true))
         assertEquals(1, s.count { it == HomeSection.PRIMARY })
-        assertEquals("下書きができました（必須 3件）。「勤務表をつくる」で仕上げます", homeDraftStatus("3件", 3L))
+        assertEquals("下書きができました。「勤務表をつくる」で仕上げます", HOME_DRAFT_STATUS)
     }
 }

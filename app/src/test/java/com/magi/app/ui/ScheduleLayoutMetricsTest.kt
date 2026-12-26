@@ -33,9 +33,8 @@ class ScheduleLayoutMetricsTest {
     @Test fun `visible rows before and after at 915dp and 740dp`() {
         // 画面 915: scrolled / no sheet
         assertEquals(11, rows(915, false, 0, false)); assertEquals(13, rows(915, true, 0, false))
-        // peek 144 / peek 238
+        // peek 144
         assertEquals(8, rows(915, false, m.SHEET_PEEK_DP, false)); assertEquals(11, rows(915, true, m.SHEET_PEEK_DP, false))
-        assertEquals(6, rows(915, false, m.SHEET_PEEK_TOUR_RECOMMEND_DP, false)); assertEquals(9, rows(915, true, m.SHEET_PEEK_TOUR_RECOMMEND_DP, false))
         // 画面 740
         assertEquals(8, rows(740, false, 0, false)); assertEquals(9, rows(740, true, 0, false))
         assertEquals(5, rows(740, false, m.SHEET_PEEK_DP, false)); assertEquals(8, rows(740, true, m.SHEET_PEEK_DP, false))

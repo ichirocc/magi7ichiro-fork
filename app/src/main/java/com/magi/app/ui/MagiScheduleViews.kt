@@ -252,43 +252,6 @@ internal fun mondayWeeks(startDate: String, days: Int): List<List<Int>> {
     return weeks
 }
 
-/** [3.459.0/今月タブ統合] E7チップ行の中身（見出し＋チップ＋任意の集中トグル）。Card は呼出側が持つ＝
- *  今月タブの統合カードが使う（勤務表タブは 3.648.0 から `ScheduleToolsCard` が見出し無しでチップだけを並べる＝旧 `ViolationFilterBar`）。 */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ViolationBucketChips(bucketCounts: Map<String, Int>, enabled: Set<String>, onToggle: (String) -> Unit, locCount: Int = -1,
-    focusMode: Boolean = false, onFocusMode: (Boolean) -> Unit = {}, showFocusToggle: Boolean = true) {
-    val cs = MaterialTheme.colorScheme
-    // [監査修正] チップ件数は「違反ロケーション数(箇所)」＝見出し「要確認 N件」と同単位。旧: breakdown の量(low/high は
-    //   不足量計・c1 は #fire)を混在合算しており、単位不一致で「回数20 vs 要確認1件」の誤トリアージを招いていた。
-    val counts = bucketCounts
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        // [画面修正版 ③] 「要確認 N件」= 違反ロケーション数（族fire数でなく作成者が見るべきセル数）。
-        // [3.483.0 S-1] 上部バッジ「必須違反 N」・不足バナー「B4 29日」・下部「違反のある日」と数字が並ぶため、
-        //   ここは単位を「か所」（セル/日/回数の実箇所数）と明示して混同を防ぐ。
-        Text(if (locCount >= 0) "違反フィルタ（種別）・要確認 ${locCount}か所" else "違反フィルタ（種別）",
-            style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, modifier = Modifier.weight(1f))
-        if (enabled != allVioBucketKeys) {
-            MagiTextButton(onClick = { vioBuckets.forEach { if (it.key !in enabled) onToggle(it.key) } }) {
-                Text("すべて表示", style = MaterialTheme.typography.labelLarge)
-            }
-        }
-        // [集中モード/Web試作③] 違反・未反映希望のセルだけを浮かせ、他を淡色に沈めるトグル（表示のみ）。
-        // [3.459.0] 今月タブの統合カードから呼ぶときは showFocusToggle=false で隠す（グリッド専用の効果で
-        //   意味を持たないため）。
-        if (showFocusToggle) MagiFilterChip(selected = focusMode, onClick = { onFocusMode(!focusMode) },
-            label = { Text("集中", style = MaterialTheme.typography.titleSmall) })
-    }
-    Spacer(Modifier.height(4.dp))
-    var moreOpen by rememberSaveable { mutableStateOf(false) }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        visibleVioBuckets(moreOpen, enabled).forEach { b -> BucketChip(b.key, b.label, counts[b.key] ?: 0, b.key in enabled, onToggle) }
-        MoreBucketsChip(moreOpen) { moreOpen = !moreOpen }
-    }
-    // [P7/実務者向け短文化] コーチング文（多い種類から潰す…）は削除。チップの件数が優先順を語る。
-    // [冗長性見直し] 操作説明はチップのトグル自体が示すため削除。
-}
-
 /** [UI-S2] 「その他 ▸／▾」＝並び・グループルール・期間の制約の札を開閉する。 */
 @Composable
 private fun MoreBucketsChip(open: Boolean, onToggle: () -> Unit) {
@@ -391,9 +354,8 @@ internal fun LegendSheet(ui: UiState, onDismiss: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ScheduleGrid(
-    ui: UiState, vs: MagiViewState, onCellClick: (Int, Int) -> Unit, proMode: Boolean = false, nameQuery: String = "",
+    ui: UiState, vs: MagiViewState, onCellClick: (Int, Int) -> Unit, nameQuery: String = "",
     vioEnabled: Set<String> = allVioBucketKeys,
-    onBulkSet: (Collection<Pair<Int, Int>>, Int) -> Unit = { _, _ -> },
     // [ジャンプ/Web試作の移植] 要確認一覧から渡される注目セル(i,j)。該当日へ自動スクロール＋一時ハイライト。
     focusCell: Pair<Int, Int>? = null,
     onFocusShown: () -> Unit = {},
@@ -417,13 +379,12 @@ internal fun ScheduleGrid(
 ) {
     val cs = MaterialTheme.colorScheme
     // [一括編集] 円柱は1セル編集。まとめて変更するダイアログの開閉。
-    var showBulk by rememberSaveable { mutableStateOf(false) }
     // [週ページング＋横スクロール併用] 全日を横スクロールで保持しつつ、前週/次週 で1週ぶんジャンプ。
     //   現在週は左端可視日から導出＝自由スクロールにも追従（トグルで列を隠さない）。
     val allDays = ui.days.coerceAtLeast(1)
     val weeks = remember(ui.startDate, allDays) { mondayWeeks(ui.startDate, allDays) }
     val hScroll = nav.hScroll
-    // [E7] グリッドのセル違反は共有フィルタ(vioEnabled)で表示/非表示（[Set化] visibleCellVio で判定）。
+    // [E7] グリッドのセル違反は共有フィルタ(vioEnabled)で表示/非表示。
     // 表は画面の左端から右端までの白い面。タブ本体の左右 16dp の余白の外へ広げ、左の 16dp は名前の列の内側の余白にする
     //   （7 日が収まる幅の計算は、左の 16dp を除いた幅のまま）。
     val gutter = ScheduleLayoutMetrics.GRID_GUTTER_START_DP.dp
@@ -449,12 +410,6 @@ internal fun ScheduleGrid(
         // タブを離れたら注目を消す（上の解除は取り消されるので、残ると次に開いたとき古い位置＝並び替え後は別の職員へ飛ぶ）。
         DisposableEffect(Unit) { onDispose { onFocusShown(); nav.navFlash = null } }
         Column {
-            // [一括編集] まとめて変更は多数セルを上書きする上級操作のため、プロ表示時のみ。範囲×対象×シフトをダイアログで一括指定。
-            if (proMode) {
-                MagiOutlinedButton(onClick = { showBulk = true }, enabled = !ui.running, modifier = Modifier.padding(start = gutter)) {
-                    Text("まとめて割当")
-                }
-            }
             // [3.431.0 冗長性見直し] 旧「E7 誰が・いつ」= 表示中の違反セルを「名前 d日」で最大8件+「他N件」と
             //   テキスト列挙していたブロックを撤去。①タップ不可（グリッドの当該セルへ飛べない）②直下の「違反ナビ」
             //   （＜前の違反/次の違反＞）が同じ「違反のある場所を辿る」役割をタップ操作で既に提供 ③この列挙は
@@ -474,7 +429,6 @@ internal fun ScheduleGrid(
             }
             Spacer(Modifier.height(12.dp))
             MagiFlatGrid(ui, vs, onCellClick, vioEnabled, hScroll, nameQuery, cellW = gridCellW, nameW = gridNameW + gutter, focusCell = focusCell ?: navFlash, focusRange = focusRange, focusMode = focusMode, canDo = canDo, plainCellBorder = plainCellBorder, stickyTopPx = stickyTopPx, vScroll = vScroll, revealCell = focusCell, cv = cv, onEvent = onEvent, fixNav = fixNav, editCell = editCell, sheetPx = sheetPx, barKey = barKey, corner = { WeekCornerLabel(ui, nav) })   // [円柱やめる] フィッシュアイ→平面グリッドに置換（旧円柱コードは削除済み）
-            if (showBulk) AssignBulkSheet(ui, onBulkSet, onDismiss = { showBulk = false }, canDo = canDo)
         }
         }
     }
@@ -795,20 +749,21 @@ internal fun Modifier.violationBorder(hard: Boolean, color: Color, radiusDp: and
     }
 
 
-/** [希望の一括操作] 対象範囲(曜日/期間全体) × 対象(全員/1名) × 希望シフト。登録/クリア。誤操作防止で明示確定。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 希望か割当（[proMode] のときだけ選べる）を、対象範囲（曜日／期間全体）×対象（全員／1 名）×シフトでまとめて入れる。希望は消すこともできる。 */
 @Composable
-internal fun WishBulkSheet(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, presetWeekday: Int, onDismiss: () -> Unit) {
+internal fun BulkSheet(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, proMode: Boolean, onAssign: (Collection<Pair<Int, Int>>, Int) -> Unit, onDismiss: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val days = ui.days
     val weekdays = listOf("月", "火", "水", "木", "金", "土", "日")
     val startDow = startDowMonFirst(ui.startDate)
+    var kind by remember { mutableIntStateOf(0) }                        // 0=希望, 1=割当
     var scope by remember { mutableIntStateOf(0) }                       // 0=この曜日, 1=期間全体
-    var weekday by remember { mutableIntStateOf(presetWeekday.coerceIn(0, 6)) }
+    var weekday by remember { mutableIntStateOf(0) }
     var staffSel by remember { mutableIntStateOf(-1) }                   // -1=全職員, else staff index
-    var picked by remember { mutableIntStateOf(-1) }                     // 選択中の希望シフト
+    var picked by remember { mutableIntStateOf(-1) }                     // 選択中のシフト
     var showStaff by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
+    val assign = proMode && kind == 1
     val targetDays = if (scope == 1) (0 until days).toList()
         else (0 until days).filter { (startDow + it) % 7 == weekday }
     val allowed = if (staffSel >= 0) cv.allowedShiftsFor(staffSel).toList() else emptyList()
@@ -818,32 +773,25 @@ internal fun WishBulkSheet(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent)
     val clearAll = scope == 1 && staffSel < 0
     val clearCount = if (clearAll) ui.wishes.size
         else ui.wishes.keys.count { k -> VioKey.second(k) in targetDays && (staffSel < 0 || VioKey.first(k) == staffSel) }
-    // 全職員へは担当できる人だけに付ける（setWishesForDays と同じ判定。担当外の希望は実現も表示もされない）。
-    val eligibleCount = if (staffSel < 0 && picked in ui.shiftSymbols.indices) ui.staffNames.indices.count { picked in cv.allowedShiftsFor(it) } else -1
-    val wishCount = targetDays.size * when { staffSel >= 0 -> 1; eligibleCount >= 0 -> eligibleCount; else -> ui.staffNames.size }
+    // 担当できない職員は対象から外す（担当外の割当は大量の必須違反になり、担当外の希望は実現も表示もされない）。
+    // 希望を 1 名に入れるときだけは外さない（その人の担当外の希望は、入れたうえで反映のときに確かめる）。
+    val pickedOk = picked in ui.shiftSymbols.indices
+    val targetStaff = if (staffSel >= 0) listOf(staffSel) else ui.staffNames.indices.toList()
+    val eligible = if (pickedOk && (assign || staffSel < 0)) targetStaff.filter { picked in cv.allowedShiftsFor(it) } else targetStaff
+    val skipped = targetStaff.size - eligible.size
+    val count = eligible.size * targetDays.size
+    val unit = if (assign) "マス" else "件"
     val daysText = bulkDaysText(ui.startDate, targetDays, scope == 1)
     // [3.718.0] 下 1/3 のモードレスのパネル（`SchedulePanel`。旧: ModalBottomSheet）。
-    SchedulePanel("希望シフトの一括操作", onDismiss) {
+    SchedulePanel(bulkTitle(proMode), onDismiss) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (proMode) MagiSegmentedControl(options = BULK_KINDS, selected = kind, onSelect = { kind = it })
             Text("対象範囲", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             MagiSegmentedControl(options = listOf("この曜日", "期間全体"), selected = scope, onSelect = { scope = it })
             if (scope == 0) MagiSegmentedControl(options = weekdays, selected = weekday, onSelect = { weekday = it })
-            Text("対象 ${targetDays.size}日" + (if (daysText.isNotEmpty()) "（$daysText）" else "") + "。既存の希望は上書きします。", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             Text("対象（誰に）", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (staffSel < 0) cs.primary else cs.surfaceVariant, MagiCorners.capsule)
-                    .selectable(selected = staffSel < 0, role = Role.RadioButton) { staffSel = -1 }, contentAlignment = Alignment.Center) {
-                    Text("全職員", color = if (staffSel < 0) cs.onPrimary else cs.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                }
-                Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (staffSel >= 0) cs.primary else cs.surfaceVariant, MagiCorners.capsule)
-                    .selectable(selected = staffSel >= 0, role = Role.RadioButton) { showStaff = true }, contentAlignment = Alignment.Center) {
-                    Text(if (staffSel >= 0) "職員：$targetName" else "職員を選ぶ",
-                        color = if (staffSel >= 0) cs.onPrimary else cs.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                }
-            }
-            Text("希望シフト（タップで選択）", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
+            StaffTargetRow(staffSel, targetName, onAll = { staffSel = -1 }, onPick = { showStaff = true })
+            Text((if (assign) "シフト" else "希望シフト") + "（タップで選択）", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             ui.shiftSymbols.indices.toList().chunked(3).forEach { rowKeys ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowKeys.forEach { k ->
@@ -860,13 +808,11 @@ internal fun WishBulkSheet(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent)
                     repeat(3 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            if (eligibleCount >= 0) {
-                val skipped = ui.staffNames.size - eligibleCount
-                Text("${eligibleCount}名 × ${targetDays.size}日 = ${wishCount}件" + (if (skipped > 0) "（担当外 ${skipped}名は対象外）" else ""),
-                    style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            }
+            Text("対象 ${eligible.size}名 × ${targetDays.size}日 = $count$unit" + (if (daysText.isNotEmpty()) "（$daysText）" else "") +
+                (if (skipped > 0) "（担当外 ${skipped}名は対象外）" else "") + "。既存の${if (assign) "割当" else "希望"}は上書きします。元に戻すで取り消せます。",
+                style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
+                if (!assign) OutlinedButton(onClick = {
                     if (clearCount > 0) confirmClear = true
                     else { onEvent(MagiEvent.Condition.ClearWishesForDays(if (staffSel < 0) null else staffSel, targetDays)); onDismiss() }
                 }, enabled = !ui.running, modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -875,36 +821,23 @@ internal fun WishBulkSheet(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent)
                     Text("希望なしにする")
                 }
                 MagiPrimaryButton(onClick = {
-                    if (picked in ui.shiftSymbols.indices) {
-                        onEvent(MagiEvent.Condition.SetWishesForDays(if (staffSel < 0) null else staffSel, targetDays, picked)); onDismiss()
-                    }
-                }, enabled = picked in ui.shiftSymbols.indices && wishCount > 0 && !ui.running,
-                    modifier = Modifier.weight(1f)) {
-                    Text(if (ui.running) "計算中です" else "適用（${wishCount}件）")
+                    if (assign) onAssign(eligible.flatMap { i -> targetDays.map { j -> i to j } }, picked)
+                    else onEvent(MagiEvent.Condition.SetWishesForDays(if (staffSel < 0) null else staffSel, targetDays, picked))
+                    onDismiss()
+                }, enabled = pickedOk && count > 0 && !ui.running, modifier = Modifier.weight(1f)) {
+                    // 押せない理由をボタン自身が言う。
+                    Text(when {
+                        ui.running -> "計算中です"
+                        !pickedOk -> "シフトを選んでください"
+                        targetDays.isEmpty() -> "対象の日がありません"
+                        count == 0 -> "担当できる職員がいません"
+                        else -> "適用（$count$unit）"
+                    })
                 }
             }
-            Text("※「希望なし」は消す件数を確かめてから消します。元に戻すで取り消せます。",
-                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }
-    if (showStaff) {
-        MagiAlertDialog(
-            onDismissRequest = { showStaff = false },
-            confirmButton = {},
-            dismissButton = { DialogDismissButton(onClick = { showStaff = false }, text = "閉じる") },
-            title = { DialogHeader("職員を選ぶ", { showStaff = false }) },
-            text = {
-                Column(Modifier.heightIn(max = panelMaxHeightDp(LocalConfiguration.current.screenHeightDp).dp).verticalScroll(rememberScrollState())) {
-                    ui.staffNames.forEachIndexed { idx, n ->
-                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { staffSel = idx; showStaff = false },
-                            contentAlignment = Alignment.CenterStart) {
-                            Text(n, Modifier.padding(vertical = 8.dp))
-                        }
-                    }
-                }
-            },
-        )
-    }
+    if (showStaff) StaffPickDialog(ui.staffNames, onPick = { staffSel = it; showStaff = false }, onDismiss = { showStaff = false })
     if (confirmClear) {
         MagiAlertDialog(
             onDismissRequest = { confirmClear = false },
@@ -925,107 +858,41 @@ internal fun WishBulkSheet(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent)
     }
 }
 
-/** [割当の一括操作] 対象範囲(曜日/期間全体) × 対象(全員/1名) × シフト → まとめて割当。公・休で休みも設定可。元に戻すで取消可。円柱から起動。 */
-@OptIn(ExperimentalMaterial3Api::class)
+/** 「全職員｜職員を選ぶ」の 2 択（[staffSel] が負＝全職員）。 */
 @Composable
-internal fun AssignBulkSheet(ui: UiState, onBulkSet: (Collection<Pair<Int, Int>>, Int) -> Unit, onDismiss: () -> Unit, canDo: (Int, Int) -> Boolean = { _, _ -> true }) {
+private fun StaffTargetRow(staffSel: Int, targetName: String, onAll: () -> Unit, onPick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
-    val days = ui.days
-    val weekdays = listOf("月", "火", "水", "木", "金", "土", "日")
-    val startDow = startDowMonFirst(ui.startDate)
-    var scope by remember { mutableIntStateOf(1) }        // 0=この曜日, 1=期間全体
-    var weekday by remember { mutableIntStateOf(0) }
-    var staffSel by remember { mutableIntStateOf(-1) }    // -1=全職員, else staff index
-    var picked by remember { mutableIntStateOf(-1) }      // 選択中のシフト
-    var showStaff by remember { mutableStateOf(false) }
-    val targetDays = if (scope == 1) (0 until days).toList()
-        else (0 until days).filter { (startDow + it) % 7 == weekday }
-    val targetStaff = if (staffSel >= 0) listOf(staffSel) else ui.schedule.indices.toList()
-    val targetName = if (staffSel >= 0) (ui.staffNames.getOrNull(staffSel) ?: "$staffSel") else "全職員"
-    // [矛盾なく選択/実機指摘] 選んだシフトを担当できない職員は対象から自動で外す（担当外の一括割当＝
-    //   大量の担当外違反を作れてしまう矛盾を根元で防ぐ）。除外人数は下の対象行に明示。
-    val eligibleStaff = if (picked in ui.shiftSymbols.indices) targetStaff.filter { canDo(it, picked) } else targetStaff
-    val skippedStaff = targetStaff.size - eligibleStaff.size
-    val cellCount = eligibleStaff.size * targetDays.size
-    val daysText = bulkDaysText(ui.startDate, targetDays, scope == 1)
-    // [3.718.0] 下 1/3 のモードレスのパネル（`SchedulePanel`。旧: ModalBottomSheet）。
-    SchedulePanel("割当の一括操作", onDismiss) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("対象範囲", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            MagiSegmentedControl(options = listOf("この曜日", "期間全体"), selected = scope, onSelect = { scope = it })
-            if (scope == 0) MagiSegmentedControl(options = weekdays, selected = weekday, onSelect = { weekday = it })
-            Text("対象（誰に）", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (staffSel < 0) cs.primary else cs.surfaceVariant, MagiCorners.capsule)
-                    .selectable(selected = staffSel < 0, role = Role.RadioButton) { staffSel = -1 }, contentAlignment = Alignment.Center) {
-                    Text("全職員", color = if (staffSel < 0) cs.onPrimary else cs.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                }
-                Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                    .background(if (staffSel >= 0) cs.primary else cs.surfaceVariant, MagiCorners.capsule)
-                    .selectable(selected = staffSel >= 0, role = Role.RadioButton) { showStaff = true }, contentAlignment = Alignment.Center) {
-                    Text(if (staffSel >= 0) "職員：$targetName" else "職員を選ぶ",
-                        color = if (staffSel >= 0) cs.onPrimary else cs.onSurfaceVariant, fontWeight = FontWeight.Bold)
-                }
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (all in listOf(true, false)) {
+            val sel = (staffSel < 0) == all
+            Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                .background(if (sel) cs.primary else cs.surfaceVariant, MagiCorners.capsule)
+                .selectable(selected = sel, role = Role.RadioButton, onClick = if (all) onAll else onPick), contentAlignment = Alignment.Center) {
+                Text(if (all) "全職員" else if (sel) "職員：$targetName" else "職員を選ぶ",
+                    color = if (sel) cs.onPrimary else cs.onSurfaceVariant, fontWeight = FontWeight.Bold)
             }
-            Text("対象 ${eligibleStaff.size}名 × ${targetDays.size}日 = ${cellCount}マス" + (if (daysText.isNotEmpty()) "（$daysText）" else "") + "。既存の割当は上書きします。" +
-                (if (skippedStaff > 0) "（担当外 ${skippedStaff}名は対象外）" else ""),
-                style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            // [文言修正] 旧「公・休で…」の「公」はデータに存在しない記号だった（存在しない項目を語らない）。
-            Text("シフト（タップで選択）", style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-            ui.shiftSymbols.indices.toList().chunked(3).forEach { rowKeys ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowKeys.forEach { k ->
-                        val sel = picked == k
-                        Box(Modifier.weight(1f).heightIn(min = 48.dp)
-                            .background(if (sel) cs.primaryContainer else cs.surface, MaterialTheme.shapes.small)
-                            .border(if (sel) 2.dp else 1.dp, if (sel) cs.primary else cs.outline, MaterialTheme.shapes.small)
-                            .selectable(selected = sel, role = Role.RadioButton) { picked = k }, contentAlignment = Alignment.Center) {
-                            Text((if (sel) "✓ " else "") + (ui.shiftSymbols.getOrNull(k) ?: "$k"),
-                                color = ensureReadable(if (sel) cs.primaryContainer else cs.surface, hexToColor(ui.shiftTextHex.getOrNull(k) ?: "")), fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
-                        }
-                    }
-                    repeat(3 - rowKeys.size) { Spacer(Modifier.weight(1f)) }
-                }
-            }
-            MagiPrimaryButton(onClick = {
-                if (picked in ui.shiftSymbols.indices && cellCount > 0) {
-                    val cells = eligibleStaff.flatMap { i -> targetDays.map { j -> i to j } }
-                    onBulkSet(cells, picked); onDismiss()
-                }
-            }, enabled = picked in ui.shiftSymbols.indices && cellCount > 0 && !ui.running,
-                modifier = Modifier.fillMaxWidth()) {
-                // [矛盾なく選択] 押せない理由をボタン自身が語る（灰色の理由が見えない矛盾を解消）。
-                // [監査#1] 実行中は適用不可（最適化完了時に上書きされ黙って消えるため）。
-                Text(when {
-                    ui.running -> "計算が終わるまで変更できません"
-                    picked !in ui.shiftSymbols.indices -> "まずシフトを選んでください"
-                    targetDays.isEmpty() -> "この期間に対象の日がありません。別の曜日を選んでください"
-                    cellCount == 0 -> "担当できる職員がいません。別のシフトを選んでください"
-                    else -> "この${cellCount}マスに一括割当"
-                })
-            }
-            Text("※ 選択したマスを上書きします。元に戻すで取り消せます。", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }
-    if (showStaff) {
-        MagiAlertDialog(
-            onDismissRequest = { showStaff = false },
-            confirmButton = {},
-            dismissButton = { DialogDismissButton(onClick = { showStaff = false }, text = "閉じる") },
-            title = { DialogHeader("職員を選ぶ", { showStaff = false }) },
-            text = {
-                Column(Modifier.heightIn(max = panelMaxHeightDp(LocalConfiguration.current.screenHeightDp).dp).verticalScroll(rememberScrollState())) {
-                    ui.staffNames.forEachIndexed { idx, n ->
-                        Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { staffSel = idx; showStaff = false },
-                            contentAlignment = Alignment.CenterStart) {
-                            Text(n, Modifier.padding(vertical = 8.dp))
-                        }
+}
+
+/** 職員を 1 人選ぶ小さい画面。 */
+@Composable
+internal fun StaffPickDialog(names: List<String>, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+    MagiAlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { DialogDismissButton(onClick = onDismiss, text = "閉じる") },
+        title = { DialogHeader("職員を選ぶ", onDismiss) },
+        text = {
+            Column(Modifier.heightIn(max = panelMaxHeightDp(LocalConfiguration.current.screenHeightDp).dp).verticalScroll(rememberScrollState())) {
+                names.forEachIndexed { idx, n ->
+                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onPick(idx) }, contentAlignment = Alignment.CenterStart) {
+                        Text(n, Modifier.padding(vertical = 8.dp))
                     }
                 }
-            },
-        )
-    }
+            }
+        },
+    )
 }
 
 /** 一括操作の対象日（期間全体は範囲「10/1〜10/31」、曜日は日付を並べる「10/6・10/13」）。 */

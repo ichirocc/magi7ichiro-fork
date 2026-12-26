@@ -9,7 +9,6 @@ import org.junit.Test
 /** 3.702.0: 必須違反の一覧の形（G2-3）・セルの確認シート（S-1〜S-6）。 */
 class Review3702Test {
     @Test fun hardListShape() {
-        assertEquals("残っている問題 3件・2人", hardListTitle("3件・2人"))
         assertEquals("直し方を見る", HARD_LIST_START_BUTTON)
     }
 

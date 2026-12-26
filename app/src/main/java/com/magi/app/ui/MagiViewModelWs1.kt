@@ -118,12 +118,6 @@ fun MagiViewModel.ws1ResetGroupApt() {
     applyStructureWithMessage(Ws1Ops.resetGroupApt(st), "全グループ×全シフトの「目標」を空欄に戻しました（${cleared}件）")
 }
 
-fun MagiViewModel.ws1SetUse2(on: Boolean) {
-    val st = state ?: return
-    logOp("I", "設定変更: 上限人数(2パターン目) → ${if (on) "使う" else "使わない"}")
-    applyStructure(Ws1Ops.setUse2(st, on))
-}
-
 /**
  * [3.410.0/W-01・W-02] 記号の重複を**入力時に**断る。既存の記号へ改名すると制約行が一括置換されて
  * 別の行と合流し、改名し直しても戻らない（検査8 が事後に警告するが、そのときには手遅れ）。
@@ -264,12 +258,6 @@ fun MagiViewModel.setStaffSkill(i: Int, skillIdx: Int) {
     val st = state ?: return
     logOp("I", "スキル割当: ${opNm(i)} → 区分[$skillIdx]"); applyStructure(st.copy(staff = st.staff.mapIndexed { idx, s -> if (idx == i) s.copy(skillIdx = skillIdx) else s }))
 }
-
-fun MagiViewModel.ws1CanRemoveGroup(g: Int): Boolean = ws1()?.canRemoveGroup(g) ?: false
-fun MagiViewModel.ws1GroupMemberCount(g: Int): Int = ws1()?.groupMemberCount(g) ?: 0
-fun MagiViewModel.ws1ShiftRefCount(k: Int): Int = ws1()?.shiftRefCount(k) ?: 0
-fun MagiViewModel.ws1GroupRefCount(g: Int): Int = ws1()?.groupRefCount(g) ?: 0
-fun MagiViewModel.ws1SkillGroupRefCount(g: Int): Int = ws1()?.skillGroupRefCount(g) ?: 0
 
 fun MagiViewModel.ws1RemoveShift(k: Int) {
     val st = state ?: return

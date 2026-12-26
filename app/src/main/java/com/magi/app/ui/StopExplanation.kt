@@ -48,16 +48,6 @@ internal fun stopExplanationOf(s: V6FinalPort.StopSummary, breakdown: Map<String
     }
 }
 
-/** 次の一手は直す場所（タブと節）から言う＝カードの文はボタンでないので、行き先を文で示す。 */
-internal fun stopNextLabel(n: StopNext): String? = when (n) {
-    StopNext.NONE -> null
-    StopNext.MORE_TIME -> "設定タブの「組む時間を変える」で組む時間を延ばし、再作成する"
-    StopNext.REVIEW_STAFFING -> "条件タブの「年間マスター」①で、担当できる職員を確認する"
-    StopNext.REVIEW_WISHES -> "条件タブの「月次条件」で希望を見直す"
-    StopNext.FIND_FIX -> "今月タブの「残っている問題」で直し方を探す"
-    StopNext.RELAX_PIN -> "今月タブの「くわしい診断」で回数の固定をゆるめる"
-}
-
 /** 「止めていた回数固定」の並び: 必須違反を残している固定（[V6FinalPort.StopSummary.pinHold]）を先に、あとは止めた試行の多い順のまま。 */
 internal fun orderedPinTargets(targets: List<PinTargetView>, s: V6FinalPort.StopSummary?): List<PinTargetView> =
     if (s?.pinHold == null) targets else targets.sortedByDescending { pinNeedOf(it, s) != null }

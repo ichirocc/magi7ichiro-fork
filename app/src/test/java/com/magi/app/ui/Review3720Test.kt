@@ -11,10 +11,11 @@ import org.junit.Test
 class Review3720Test {
     private val ready = EditHeaderCounts(month = "2026年11月", staff = 15, shifts = 4, rules = 12, ranges = 3, shortShifts = 1)
 
-    @Test fun staffHeaderIsTitleStatusAndAddStaff() {
+    @Test fun staffHeadingCarriesTheCount() {
         val p = editHeaderPlan(1, ready, panelOpen = false, ranBeforeEdit = false, running = false)
         assertEquals("職員管理", p.title)
-        assertEquals(listOf("職員 15人"), p.points)
+        assertEquals(emptyList<String>(), p.points)
+        assertEquals("職員の一覧（15人）", staffListHeading(15))
         assertEquals(EditHeaderPrimary.ADD_STAFF, p.primary)
         assertTrue(editBarSecondary(p))
         assertNull(p.notice)

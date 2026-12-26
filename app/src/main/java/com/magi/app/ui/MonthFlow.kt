@@ -5,7 +5,6 @@ import com.magi.app.v6.fixItems
 
 /** 下のタブの番号。直す（旧「分析」）は「今月」の中の「残っている問題」にある。 */
 internal const val TAB_MONTH = 0
-internal const val TAB_TABLE = 1
 internal const val TAB_COND = 2
 internal const val TAB_SET = 3
 internal val TAB_LABELS = listOf("今月", "勤務表", "条件", "設定")
