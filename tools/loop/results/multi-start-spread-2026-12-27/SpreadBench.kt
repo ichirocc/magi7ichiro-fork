@@ -1,0 +1,34 @@
+package probe.spread
+import com.magi.app.model.StateParser
+import com.magi.app.v6.*
+import kotlinx.coroutines.runBlocking
+import java.io.File
+
+private data class Arm(val name: String, val runs: Int, val searchPercent: Int, val stallMs: Long = 0L)
+
+/** 300 秒の「おまかせ」を 5 つの形で 1 回ずつ。now＝3 回・解き直し 2 割（今の形）、polish40＝3 回・解き直し 4 割、runs5＝5 回・解き直し 2 割、stall4・stall8＝段の最良が 4・8 秒改善しなければ次の段へ進み、空いた時間で回数を足す。引数: データの場所 データ名 種 [秒]。 */
+fun main(a: Array<String>) {
+    ObjectiveWeights.method = ObjectiveMethod.PRIORITY; PolishGate.seesawRelink = true
+    val fx = a[1]; val seed = a[2].toLong(); val sec = a.getOrNull(3)?.toInt() ?: 300
+    val st = StateParser.parse(File(a[0], "$fx.json").readText())!!
+    check(CpsatBridge.available) { "no cpsat" }
+    val arms = listOf(Arm("now", 3, 80), Arm("polish40", 3, 60), Arm("runs5", 5, 80), Arm("stall4", 3, 80, 4_000L), Arm("stall8", 3, 80, 8_000L))
+    // 走る順は種ごとに回す。乱数の種も形ごとに変え、同じ探索を 2 度使わない。
+    for (x in arms.indices) {
+        val k = ((x + seed) % arms.size).toInt(); val (name, runs, share, stall) = arms[k]
+        MultiStart.RUNS = runs; MultiStart.searchPercent = share; PolishGate.phaseStallMs = stall
+        val best = HashMap<Int, ViolationReport>(); val lines = ArrayList<String>()
+        MultiStart.trace = { n, ms, phase, rep ->
+            synchronized(lines) {
+                val b = best[n]
+                if (rep != null && (b == null || betterReport(rep, b))) { best[n] = rep; lines += "$n;$ms;${rep.hard};${rep.weightedScore.toLong()};${phase.replace(';', ' ').replace(',', ' ').take(24)}" }
+            }
+        }
+        val t = System.nanoTime()
+        val r = runBlocking { V6FinalPort.handleOptimize(st, st.schedule.map { it.toIntArray() }.toTypedArray(), secondsRaw = sec, workers = 4, allowImpossible = true, softPolish = true, seed = seed * 1_000_000L + k * 100_000L) }
+        println("RUN,$fx,$seed,$name,${MultiStart.searchSec(sec, true)},${r.report.hard},${r.report.weightedScore.toLong()},${(System.nanoTime() - t) / 1_000_000}")
+        // 1 回ごとの、最良が良くなった時刻（回;ミリ秒;必須;重み;段）。
+        println("TRACE,$fx,$seed,$name," + lines.joinToString("|"))
+        println("LINE $name ${r.logs.first().message}")
+    }
+}

@@ -15,6 +15,9 @@ object MultiStart {
     const val RUNS = 3
     /** これより短い時間は 1 回の作成のまま（1 回あたりの探索が足りなくなる）。 */
     const val MIN_SEC = 211
+    /** 早く終わった時間で足す回の、探索の最短の秒数と、回数の上限。31 秒は「違反集中→組み替え」になる最短。 */
+    const val MIN_EXTRA_SEC = 31
+    private const val MAX_RUNS = 12
 
     /** 1 回あたりの探索の秒数。全体（制限時間＋後処理＋玉突き）の 8 割を [RUNS] 回で分け、2 割を最後の解き直しに残す。解き直しが使えないときは全部を回に使う。 */
     fun searchSec(seconds: Int, polish: Boolean): Int {
@@ -34,15 +37,22 @@ object MultiStart {
         val canPolish = config.cpsatCohortPolish && CpsatBridge.available
         val results = ArrayList<V6FinalPort.ActionResult>()
         var best: V6FinalPort.ActionResult? = null
-        for (n in 0 until RUNS) {
+        val each = searchSec(seconds, canPolish)
+        val runsEndMs = startMs + (each + POST_RESERVE_SEC + CHAIN_RESERVE_SEC) * 1000L * RUNS
+        var n = 0
+        while (n < MAX_RUNS) {
+            // 早く終わった回があれば、残りに収まる長さでもう 1 回つくる（[EngineConfig.phaseStallMs]）。
+            val sec = if (n < RUNS) each else minOf(each.toLong(), (runsEndMs - EngineClock.nowMs()) / 1000 - POST_RESERVE_SEC - CHAIN_RESERVE_SEC).toInt()
+            if (n >= RUNS && (config.phaseStallMs <= 0L || sec < MIN_EXTRA_SEC)) break
             val kept = best
-            val r = once(searchSec(seconds, canPolish), seed?.let { it + 1000L * n }) { phase, rep, iters, ms ->
+            val r = once(sec, seed?.let { it + 1000L * n }) { phase, rep, iters, ms ->
                 onProgress(phase, if (rep != null && kept != null && !betterReport(rep, kept.report)) kept.report else rep, iters, ms)
             }
             results += r
             if (kept == null || betterReport(r.report, kept.report)) { best = r; OptimizerRuntime.keepBest(r) }
             // 違反が無い、または証明された下限に届いた表は、もう一度つくっても良くならない。
             if (r.report.total == 0 || r.bound?.stoppedByGap == true) break
+            n++
         }
         val chosen = best!!
         var toldMs = 0L

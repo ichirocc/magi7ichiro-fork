@@ -583,7 +583,7 @@ object V6FinalPort {
         val startMs = tb.startMs
         val budgetMs = tb.searchMs
         val postReserveFixedMs = tb.reserveMs
-        val hardDeadlineMs = tb.hardDeadlineMs
+        var hardDeadlineMs = tb.hardDeadlineMs
         // [仮説数上限撤廃・ユーザー指示] 診断ログ表示専用。実際の dispatch は V6NativeOptimizer.optimize()
         //   内の同名関数呼出が担うため、ここも同じ HypothesisPlanning.hypothesisCount から導出し独立再計算による
         //   表示/実挙動の乖離を防ぐ（3.212.0 と同じ設計原則）。
@@ -831,9 +831,12 @@ object V6FinalPort {
         //   postPolish=false（optsR で統一）なので段内 polish は走らない。最終 polish は段ではなく
         //   下流の runPostOptimization() に一度だけ集約しているため、ここでの二重 polish は意図的に無い。
         val chained = if (requestedAlgorithm == V6Algorithm.AUTO && plan is OptimizationPlan.RSIThenALNS && !shouldStop()) {
-            V6NativeOptimizer.optimize(state, first.schedule, optsR.copy(algorithm = V6Algorithm.ALNS, totalBudgetSec = plan.alnsSec), shouldStop, progressWatch, stopIsFinal)
+            val watch = PhaseStall(config.phaseStallMs, shouldStop)
+            V6NativeOptimizer.optimize(state, first.schedule, optsR.copy(algorithm = V6Algorithm.ALNS, totalBudgetSec = plan.alnsSec), watch.stop, watch.watch(progressWatch), stopIsFinal)
         } else first
         val tChain1 = EngineClock.nowMs()
+        // 早く終わった分は後処理に回さず、次の作成に使う（[MultiStart]）。
+        if (config.phaseStallMs > 0L) hardDeadlineMs = minOf(hardDeadlineMs, tChain1 + postReserveMs)
         // [3.377.0/実機ログ起因] 停滞ウォッチドッグの遠隔測定は**探索フェーズの話**なのに、ログは
         //   `lastBestImproveMs` を出力時（後処理・追加精製のあと）に読んでいた。ExtraRefine(3.102.0)の
         //   改善も `progressWatch` を通るので lastBestImproveMs は tChain1 より後へ進み、
