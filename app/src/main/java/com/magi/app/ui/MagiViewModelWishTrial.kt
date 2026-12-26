@@ -28,6 +28,7 @@ fun MagiViewModel.startWishTrial(i: Int, j: Int) {
     val bKey = boardKey(b)
     val ctx = trialCtx?.takeIf { it.st === st && it.boardKey == bKey }
         ?: MagiViewModel.TrialCtx(st, bKey).also { trialCtx = it; trialControl = null; trialResults.clear() }
+    cancelRestCapTrial()
     wishTrialJob?.cancel()
     val seq = ++wishTrialSeq
     val board = b.copy2D()

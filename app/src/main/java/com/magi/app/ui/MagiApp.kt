@@ -879,6 +879,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 else { focusCell = c.staff to c.day; tab = 1; editingCell = c.staff to c.day; sheetMode = 0 }
                             }
                             fixCard()
+                            RestCapCard(ui, vm) { rest, d -> openEditLandingFrom(EditLanding(0, null, needShift = rest, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = REST_CAP_TITLE)) }
                             AiGuideCard(guideView, enabled = true, ask = { vm.aiGuide(it) }, go = { a ->
                                 when (a) {
                                     AiInput.NextAction.FindFix -> vm.findFixSuggestions(null)
