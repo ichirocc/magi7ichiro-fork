@@ -2112,6 +2112,43 @@ internal fun FixSuggestionCard(ui: UiState, onSearch: () -> Unit, onApply: (com.
     }
 }
 
+/** 休の上限が 0 人の日を 1 日ずつ試し、良くなる日を並べる。設定は変えず、直すときは必要人数の画面へ送る。 */
+@Composable
+internal fun RestCapCard(ui: UiState, vm: MagiViewModel, onEditDay: (rest: Int, day: Int) -> Unit) {
+    val days = vm.restCapDays()
+    val rest = vm.restShift()
+    if (days.isEmpty() || rest == null || ui.running) return
+    val v = vm.restCapView()   // 非 State の読み取り＝ui（restCapRev）が変われば描き直される
+    val cs = MaterialTheme.colorScheme
+    val small = MaterialTheme.typography.bodySmall
+    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileTitle(REST_CAP_TITLE)
+            when {
+                v == null -> Text(restCapIntro(days.size), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                v.stale -> Text(REST_CAP_STALE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                else -> {
+                    if (v.running) Text(restCapProgress(v), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    if (v.failed) Text(REST_CAP_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
+                    v.rows.filter { it.helps }.forEach { r ->
+                        Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
+                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(restCapRowHead(r, ui.startDate), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = cs.onSecondaryContainer)
+                                Text(restCapRowPeople(r), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
+                                MagiOutlinedButton(onClick = { onEditDay(rest, r.day) }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(REST_CAP_EDIT) }
+                            }
+                        }
+                    }
+                    if (!v.failed) restCapSummary(v, ui.startDate)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+                }
+            }
+            if (ui.restCapBusy) MagiOutlinedButton(onClick = { vm.cancelRestCapTrial() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
+            else MagiOutlinedButton(onClick = { vm.startRestCapTrial() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (v == null) "試す" else REST_CAP_RETRY) }
+            Text(REST_CAP_FOOTER, style = small, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
 /**
  * [3.480.0 ホームAIリデザイン] 「他の案」を単純なボタン列からセグメントコントロール（タブ切替）へ。
  * grilling決定#4のとおり `ui.alternatives` は要約文字列のみ（案ごとの盤面フルコピーはキャッシュされて
