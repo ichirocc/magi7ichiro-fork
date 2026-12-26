@@ -17,12 +17,12 @@
 - ブランチで走るのは Design Lint / Native Parity Check / V6 Engine Check。Android SDK は main への push でも走る。Release Build は手で起動するか、`v*` のタグで走る（main への push では走らない）。
 - **UI（Compose）のコンパイル検証はブランチでも取れる**: `android-sdk.yml` は `workflow_dispatch` を持つので、
   `actions_run_trigger(run_workflow, workflow_id=android-sdk.yml, ref=<作業ブランチ>)` で debug/release の
-  assemble ＋ Android Lint が走る（約 8 分）。ホストでは `ui/` の Compose ファイルをコンパイルできないため、
+  assemble ＋ Android Lint が走る（約 9〜13 分）。ホストでは `ui/` の Compose ファイルをコンパイルできないため、
   UI を触る変更はこれが唯一の実コンパイル確認手段＝main へ出す前に回す（3.559.0 で確立）。
   ただし「公開宣言が internal 型を露出」だけは `tools/design_lint.py` の **P13** が数秒で止める（3.562.0）。
 - 監視: `api.github.com/repos/ichirocc/magi7ichiro-fork/actions/runs?head_sha=<sha>`（status / conclusion）。失敗 step は `/actions/runs/{id}/jobs`。
   CI ログ本体は results-receiver 上で取得不可＝コンパイルエラーは目視＋静的チェック（波括弧・フィールド名照合）で見つける。
-- ビルド約 4〜5 分 → debug-key APK 約 10.9MB。変更ごとに `versionCode++` と `versionName`（`app/build.gradle.kts`）。
+- ビルドは検査を含めて 10〜18 分（同じコミットの検査が済んでいれば約 2 分）→ debug-key APK 約 21.6MB。変更ごとに `versionCode++` と `versionName`（`app/build.gradle.kts`）。
 - `concurrency: cancel-in-progress` で取り消された run はコミット一覧で ❌ に見える（連続 push・同一 SHA を別ブランチへ push）。
   失敗ではないので run の conclusion（`cancelled`）で判別する（MAGI-Godot からの知見、3.552.0）。
 - 成果物名にブランチ名を使うなら `/` を正規化する（`claude/...` ブランチの手動実行で拒否され成果物 0 件になった実例）:

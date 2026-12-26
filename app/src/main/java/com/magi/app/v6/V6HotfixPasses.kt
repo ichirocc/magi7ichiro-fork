@@ -769,7 +769,7 @@ object V6HotfixPasses {
                 val r1 = C1RepairOperators.jointLns(state, work, config = first, shouldStop = shouldStop)
                 PostFold.Swap(if (r1.applied == 0) r1 else {
                     val r2 = C1RepairOperators.jointLns(state, r1.newSchedule, config = cfg, shouldStop = shouldStop)
-                    r2.copy(beforeTotal = r1.beforeTotal, applied = r1.applied + r2.applied, logs = r1.logs + r2.logs)
+                    r2.after(r1)
                 })
             },
             PostStep(PostStages.C1_EJECTION, enabled = { !pipelineOn && (ej.c1Chain || ej.allFamilyChain) }) { work ->
@@ -788,7 +788,7 @@ object V6HotfixPasses {
                 val r1 = PersonalBalanceJointLnsPolish.apply(state, work, config = first, shouldStop = shouldStop)
                 PostFold.Swap(if (r1.applied == 0) r1 else {
                     val r2 = PersonalBalanceJointLnsPolish.apply(state, r1.newSchedule, config = cfg, shouldStop = shouldStop)
-                    r2.copy(beforeTotal = r1.beforeTotal, applied = r1.applied + r2.applied, logs = r1.logs + r2.logs)
+                    r2.after(r1)
                 })
             },
         ), shouldStop)
@@ -1209,7 +1209,14 @@ object V6HotfixPasses {
         /** [走行 keep-best] このパスが自身の keep-best ループで既に評価済みの `newSchedule` に対応する報告書。
          * 未設定(null)のパスは `PostChain` 側で安価な再チェックにフォールバックする。 */
         val report: ViolationReport? = null,
-    )
+    ) {
+        /** 短い試し走り [first] の続きとしてまとめる（件数・ログ・回数の固定で止めた手は両方の合計、盤面と採らなかった候補はこちら）。 */
+        fun after(first: CyclicSwapResult): CyclicSwapResult {
+            val pins = PinBlockAttribution().also { m -> first.pinBlocks?.let(m::merge); pinBlocks?.let(m::merge) }
+            return copy(beforeTotal = first.beforeTotal, applied = first.applied + applied, logs = first.logs + logs,
+                observedPinBlockedAttempts = pins.attempts, pinBlocks = pins)
+        }
+    }
 
     /**
      * [3.451.0/largeHeap-OOMの根本修正] `UnifiedViolationChecker.check()` は Map/List フィールド7つを

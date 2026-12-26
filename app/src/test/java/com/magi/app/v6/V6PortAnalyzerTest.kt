@@ -1020,6 +1020,16 @@ class CoverageDayProof3692Test {
         assertEquals(1, V6FinalPort.covUBlockedAmount(diag))
     }
 
+    // 個人上限 0 でも、この枠に希望で固定された人は席を埋める＝担当できる人数と内訳の両方に数える。
+    @Test fun breakdownAddsUpToCapacityWhenWishOverridesUpperZero() {
+        val base = state()
+        val st = base.copy(shifts = base.shifts.map { it.copy(need1 = if (it.kigou == "A") "2" else "", need2 = "") },
+            schedule = listOf(listOf(0), listOf(0)), wishes = mapOf("1,0" to 1), staffRange = mapOf("1,1" to Range("", "0")))
+        val sf = V6PortAnalyzer.diagnoseCoverage(st).shortfalls.single()
+        assertEquals(2, sf.capacity)
+        assertTrue(sf.reason, sf.reason.contains("Aを担当できる2人（すでにAに0人）・すぐ移せる2人・入れ替えが要る0人"))
+    }
+
     @Test fun dayProofCovUCountsBoardShortfallUpToDeficit() {
         val st = state()
         assertEquals(1, V6PortAnalyzer.dayProofCovU(cachedProblem(st), st.schedule.toIntArray2D()))

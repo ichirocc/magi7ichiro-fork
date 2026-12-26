@@ -1,6 +1,6 @@
 package com.magi.app.v6
 
-/** [#50、docs/weightless_objective.md §7.2] 採点の方式。WEIGHTS＝今の重み（既定）、PRIORITY＝段の並びを近似する重み（試験）。 */
+/** [#50、docs/weightless_objective.md §7.2] 採点の方式。WEIGHTS＝今の重み（エンジン単体の既定）、PRIORITY＝段の並びを近似する重み（アプリの既定）。 */
 enum class ObjectiveMethod { WEIGHTS, PRIORITY }
 
 /**

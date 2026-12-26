@@ -657,7 +657,7 @@
 - `C42Row(g1Kigou, g2Kigou, s1Kigou, s2Kigou)` … グループg1のs1とグループg2のs2は同日併存不可
 - `C3wRow(wishKigou, prevKigou)` … 希望で固定した wishKigou の前日に prevKigou を置けない（3.542.0）
 
-**UiState（UI・表示用、`ui/MagiUiState.kt`）**: ドメインから導出した表示集約。主なもの＝`loaded/running/hasResult`、`bestHard/bestSoft/weightedScore/totalViolations`、`breakdown`(20種→件数)、`violationCells`(キー`"i,j"`)／`needViolations`(`"k,j"`)／`countViolations`(`"i,k"`)→各説明文、`schedule/wishes/resultSchedule/liveSchedule`、`shiftSymbols/shiftColorHex/shiftTextHex/staffNames/staffGroupSymbols`、`fixSuggestions`(変更/交換の1手)、`satisfaction/copilotHint/coverageDiag/settingIssues`、`logs/opLog`、`canUndo/canRedo/workers/budgetSec/softPolish/v6Algorithm`。
+**UiState（UI・表示用、`ui/MagiUiState.kt`）**: ドメインから導出した表示集約。主なもの＝`loaded/running/hasResult`、`bestHard/bestSoft/weightedScore/totalViolations`、`breakdown`(24種→件数)、`violationCells`(キー`"i,j"`)／`needViolations`(`"k,j"`)／`countViolations`(`"i,k"`)→各説明文、`schedule/wishes/resultSchedule/liveSchedule`、`shiftSymbols/shiftColorHex/shiftTextHex/staffNames/staffGroupSymbols`、`fixSuggestions`(変更/交換の1手)、`satisfaction/copilotHint/coverageDiag/settingIssues`、`logs/opLog`、`canUndo/canRedo/workers/budgetSec/softPolish/v6Algorithm`。
 
 **キー規約（重要）**: セル＝`"i,j"`（i=職員index, j=日index, 0始まり）／回数＝`"i,k"`（k=シフトindex）／被覆＝`"k,j"`。`schedule[i][j]` のシフトidx `<0` は未割当（公休）。希望バッジは `wishes["i,j"]` と `schedule[i][j]` の一致で 反映済(緑)/未反映(桃) を判定（§03）。
 
@@ -666,7 +666,7 @@
 - **意味色（ライト、MAGI "Ward"＝ディープティール種色）**: background `#F4F7F7`／surface `#FFFFFF`／surfaceVariant `#E8EEEC`／outline `#6F7977`／onSurface `#171D1C`／onSurfaceVariant `#4A5553`／**primary（CTA・実行中＝ディープティール）`#0E6E63`**／**tertiary（成功・配布可＝リーフグリーン）`#2F6B3F`**／**error（重大違反＝濃赤）`#B3261E`**。
 - **意味色（ダーク）**: background `#0E1514`／surface `#161D1B`／primary `#86D6C9`／tertiary `#A3D397`／error `#FFB4AB`。暗は定義のみ・未配線。旧 UD 配色は 2026-12-22 に廃止（B段の明 1 つ、値は `docs/DESIGN.md` §3.1）。
 - **アクセント／シフト既定色（MagiAccent、3.89.0のWard調和後の値）**: blue `#3B6FD4`(実行中/早番)／green `#2E9E62`(成功/日勤)／orange `#B86E00`(警告/夜勤)／purple `#8A5CD1`(遅番/個人属性)／**pink `#D24D89`(希望・未反映バッジ)**／red `#D23B34`(重大違反/NG制約)／gray `#8A979B`(休み/無効)。シフト色は未設定時この既定、`shiftColors[kigou]→"#rrggbb"` で上書き可。
-  違反の基準色（必須/要調整）はこれらと別系統の既定を持つ：必須違反 `#B71C1C`（深紅）／要調整 `#B86E00`（`SOFT_VIO_DEFAULT_HEX`）。色覚多様性(CUD)配慮で明度差を最大化した組合せ（3.543.0）。ColorPickerDialog はシフト色（41色＝背景色系(中立グレー6色、公休)＋早番/日勤/時短パート/遅番/夜勤の5段階グラデーション30色＋事由別「特別枠」5区分)と違反色（30色、必須違反・要調整・族別20種の専用パレット）を別パレットで持つ（3.544.0、背景色系の分離は3.546.0）。いずれも P型/D型二色覚シミュレーション後の最小距離を検証・調整（`tools/palette_shift_families_cud.py`／`tools/palette_bg_family_cud.py`／`tools/palette_violation_cud.py`）。
+  違反の基準色（必須/要調整）はこれらと別系統の既定を持つ：必須違反 `#B71C1C`（深紅）／要調整 `#B86E00`（`SOFT_VIO_DEFAULT_HEX`）。色覚多様性(CUD)配慮で明度差を最大化した組合せ（3.543.0）。ColorPickerDialog はシフト色（41色＝背景色系(中立グレー6色、公休)＋早番/日勤/時短パート/遅番/夜勤の5段階グラデーション30色＋事由別「特別枠」5区分)と違反色（30色、必須違反・要調整・族別24種の専用パレット）を別パレットで持つ（3.544.0、背景色系の分離は3.546.0）。いずれも P型/D型二色覚シミュレーション後の最小距離を検証・調整（`tools/palette_shift_families_cud.py`／`tools/palette_bg_family_cud.py`／`tools/palette_violation_cud.py`）。
 - **角丸(dp)**: extraSmall10／small10／**medium26＝カード**／large18／extraLarge28＝シート／チップ・札＝カプセル（`MagiCorners.capsule`）。
 - **余白(dp・4グリッド)**: xs4／sm8／md12／**lg16＝カード内標準**／xl20／**section20＝カード間**／**screenH16＝画面左右**。
 - **タイポ(sp)**: headlineMedium 28Bold(画面名)／headlineSmall 24Bold(画面タイトル・主数値)／titleLarge 22SemiBold(節・ダイアログの題)／**titleMedium 18SemiBold(カード見出し)**／bodyLarge17・Medium16・Small14／labelLarge16・Medium14・Small14／**大数値 displaySmall 40(等幅数字)**。

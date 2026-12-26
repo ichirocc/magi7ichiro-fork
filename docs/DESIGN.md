@@ -42,7 +42,7 @@
    島は既存の `MagiGroup`（設定の一覧と同じ入れ物）、行の間は左 16dp を空けた細い区切り線、行は 48dp 以上。行全体のタップ＝開く（右端「›」）、
    削除は右端の赤い文字、追加は島のいちばん下の「＋ ○○」。部品は `GroupedList.kt`（`GroupedSection`/`GroupedRow`/`GroupedAddRow`/`GroupedDeleteButton`）。
    1 つを選ぶ設定は、2〜3 択の短い語＝`MagiSegmentedControl`、4 択以上か語が長い＝`ChoiceRows`（選んだ行の右端に ✓）。スイッチは行の右端。
-   ホーム・分析の診断の札の見出しは `TileTitle`（小さめの太字・必須＝error・他＝primary）。
+   今月タブの診断の札の見出しは `TileTitle`（小さめの太字・必須＝error・他＝primary）。
    カードの地は島と同じ（`magiCardColors()`＝surfaceContainer。意味の色を持つカードだけ別）。
    カードの中に島、島の中にカードを置かない（箱の中の箱）。カードの中の一覧は `GroupedSection(inCard = true)`＝行と区切り線だけ。
    適用済み：条件タブ ①期間・シフト種別・グループ、②スキルグループ・③グループ一括設定・④人数と組み合わせ・⑤並び・期間の制約、日別の必要人数（例外）一覧。
@@ -51,7 +51,7 @@
 ### 3.1 色（`MainActivity.MagiTheme` = Material3 colorScheme）
 **2026-12-22 利用者決定で D8（外観は UD 固定）を解除し、リデザイン B段の配色を入れた（手順15）。** 配色は明 1 つ＝紙色の地に白いカード、
 主色はディープティール、文字は純黒でない濃インク。`MagiTheme(mode)` の呼び出しは 3 の 2 箇所（`MainActivity`・`BubbleActivity`）のままで、
-3 も 0・1 も明になる。端末の暗い設定には追従しない。**暗は値の定義だけ**（`mode=2` を渡す呼び出しは無い＝配線は別の決定）。配色を選ぶ UI は無い。
+3 も 0・1 も明になる。端末の暗い設定には追従しない。**暗は値の定義だけ**（`mode=2` を渡す呼び出しは無い＝配線は 2026-12-22 に見送り）。配色を選ぶ UI は無い。
 
 | ロール | 明 | 暗（定義のみ） | 用途 |
 |---|---|---|---|
@@ -89,7 +89,7 @@
 - 補助のボタン（`MagiTextButton`）の地は `onSurface` 8% を面に重ねた色。既定の文字色 `primary` は白 5.22・紙色 4.87・`surfaceContainerLow` 4.78 だが、色付きの面では 4.5:1 を割る
   （`secondaryContainer` 4.41・要調整の面 4.45・`primaryContainer` 4.32・`tertiaryContainer` 4.25・`errorContainer` 4.14）ので、色付きの面の上では `contentColor` にその面の on* 色を渡す
   （同じ地で `onSecondaryContainer` 12.30・要調整の文字色 5.63・`onTertiaryContainer` 11.86・`onErrorContainer` 10.99）。
-- 分析の数値ヒーローの一文は段落を `bodyLarge`（行高は未指定）にし、「必須」の数字だけに `displaySmall` の大きさを掛ける（折り返した行が 46sp の行高にならない）。
+- 今月タブの数値ヒーローの一文は段落を `bodyLarge`（行高は未指定）にし、「必須」の数字だけに `displaySmall` の大きさを掛ける（折り返した行が 46sp の行高にならない）。
 
 ### 3.2 意味色・シフト色（`MagiTokens.kt`）
 - `magiWarnColors()`＝要調整（amber container/onContainer、テーマ明暗で切替）。

@@ -287,6 +287,10 @@ object AiImage {
         val blank = read.rows.sumOf { r -> r.cells.count { it.shift < 0 && it.unread.isEmpty() } }
         val blocked = read.rows.sumOf { it.blockedWishes }
         val replaced = wishes(read.rows).count { w -> st.wishes["${w.staff},${w.day}"].let { it != null && it != w.shift } }
+        // 担当外は取り込まないのではなく、そのまま入って必須違反になる（読み違いか、担当の設定漏れ）＝先に確かめてもらう。
+        val outside = read.rows.flatMap { r -> r.cells.mapIndexedNotNull { j, c ->
+            if (c.shift < 0 || st.groupShift.getOrNull(st.staff[r.staff].groupIdx)?.getOrNull(c.shift) == 1) null else "${st.staff[r.staff].name} ${j + 1}日 ${st.shifts[c.shift].kigou}"
+        } }
         val rest = st.staff.size - read.rows.size - read.bad.size - read.absent.size
         fun names(ix: List<Int>) = ix.take(5).joinToString("・") { st.staff[it].name } + if (ix.size > 5) " ほか${ix.size - 5}名" else ""
         fun shifted(day: String, ix: List<Int>) = if (ix.isEmpty()) null else "⚠ ${names(ix)}の行は${day}が空です。画像では空でなければ、1 セル読み落として日が 1 つずれています（取り込む前に確かめてください）"
@@ -303,6 +307,7 @@ object AiImage {
         ) + read.rows.filter { r -> r.cells.count { it.shift >= 0 } >= TWIN_CELLS }.groupBy { r -> r.cells.map { it.shift } }.values.filter { it.size > 1 }
             .map { g -> "⚠ ${names(g.map { it.staff })}の行がすべて同じです。同じ勤務の人でなければ、1 人の行を${g.size}人ぶんに読んでいます（取り込む前に確かめてください）" } + listOfNotNull(
             if (blocked > 0) "拡張希望の指定日にある色つきのセル ${blocked}個は、希望に入れません" else null,
+            if (outside.isNotEmpty()) "⚠ 担当外のシフトが ${outside.size}個あります（${outside.take(5).joinToString("・")}${if (outside.size > 5) " ほか${outside.size - 5}個" else ""}）。読み違いか、担当の設定を確かめてください" else null,
             if (replaced > 0) "⚠ 色つきのセル ${replaced}個は今の希望と違います（希望として入れると置き換えます）" else null,
         )
         val notTaken = listOfNotNull(

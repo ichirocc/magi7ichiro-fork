@@ -34,7 +34,7 @@
 ## 3. 処理フロー
 
 ```
-[起動] MainActivity → MagiApp（5タブ・状態は ViewModel から）
+[起動] MainActivity → MagiApp（4タブ・状態は ViewModel から）
    │
 [読込] JSON/CSV → StateParser/ScheduleCsvBridge → MagiState（自動保存）
    │
@@ -47,10 +47,10 @@
    │
 [反映] 結果 → ViewModel → UiState → UI（違反枠/希望/集計/フェーズ）
    │
-[配布] HARD=0 なら「配布可」→ CSV/印刷で書き出し
+[配布] HARD=0 なら「配布可」→ CSVで書き出し
 ```
 
-フェーズ表示（探索→完成→狩猟）は `OperatorNextActionCard` の状態分岐に名前を与えたもの：未最適化→探索／`bestHard==0`→完成／HARD>0→狩猟。
+フェーズ表示は今月タブのカードが言う：作る前は「まだ作っていません」、作ったあとは「今月の判断」と「必須 残りN件」か「必須は満たしています」の札。
 
 ---
 

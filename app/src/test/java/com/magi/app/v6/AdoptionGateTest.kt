@@ -47,4 +47,17 @@ class AdoptionGateTest {
         assertEquals(1, pin.attempts)
         assertFalse(adoptionGate(p, before, after, ra, rb).accepted)   // pinBlocks 無しでも同じ判定
     }
+
+    @Test fun trialRunAndItsContinuationKeepBothPinCounts() {
+        val st = state(mapOf("0,$A" to Range("1", "1"))); val p = Problem(st)
+        val before = arrayOf(intArrayOf(REST, A)); val after = arrayOf(intArrayOf(A, A))
+        fun run(blocked: Int, applied: Int): V6HotfixPasses.CyclicSwapResult {
+            val pins = PinBlockAttribution().apply { repeat(blocked) { record(p, before, after) } }
+            return V6HotfixPasses.CyclicSwapResult(before, 5 - applied, 4 - applied, applied, emptyList(), observedPinBlockedAttempts = pins.attempts, pinBlocks = pins)
+        }
+        val both = run(2, 1).after(run(3, 2))
+        assertEquals(3, both.applied); assertEquals(3, both.beforeTotal)
+        assertEquals(5, both.observedPinBlockedAttempts)
+        assertEquals(listOf(Triple(0, A, 5)), both.pinBlocks!!.byTarget())
+    }
 }

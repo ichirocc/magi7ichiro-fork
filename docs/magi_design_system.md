@@ -287,7 +287,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 `ForbiddenRunDiagnosisCard` → `C1PlateauCard` → `PinFixedImpactCard` → `SettingIssuesCard` →
 `AlternativesCard`。
 [3.483.0] でき具合の括弧は5分岐（`homeRemainingLabel`: 必須>0「必須 残りN件」（希望どうしのぶつかりが M>0 なら「（うち希望のまま M件）」を添える＝`UiState.hardWishConflict`、`V6SanityPort.wishConflictHardShare`）／人手不足「人員不足の日 残りN日」／必須0で件数の要調整あり「必須は解消・要調整 N件」（件で数える族だけ）／公平化・曜日の偏りの pt だけ「必須は解消・残りは偏りのみ」／「解消済み」）、
-実行中はでき具合行を出さず進捗行だけ。人手不足なしの狩猟では「なおし方を見る」の大ボタンを出さない（AI提案に一本化）。
+実行中はでき具合行を出さず進捗行だけ。必須違反が残り、人手不足がないときは「なおし方を見る」の大ボタンを出さない（AI提案に一本化）。
 `AlternativesCard` はセグメントの下に全案の要約を常時列挙。
 > 旧記述の `StatusHero` / `SummaryCard` / `ActionCard` / `QuickActionGrid` は**いずれも存在しない**
 > （3.112.0 の冗長性削減で撤去。MagiApp.kt の該当箇所に撤去理由がコメントで残っている）。
@@ -310,7 +310,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 `Scaffold` 下部バー（`ScheduleCommandBar`＝64dp の 1 本、旧 `ScheduleNavBar`＋`BottomCommandBar`、勤務表タブ表示中のみ）に常駐**＝スクロール位置に
 関係なく親指で押せる（3.444.0 の「グリッド下」配置から引き上げ。状態は `ScheduleNavState`）。右端まで送ると最終週（端数の週も）になり、それ以上は[週▶]が押せない。
 [3.648.0] グリッドが画面の外（集計を読んでいる途中）で押すと、まずグリッドの上端へ戻す（`revealGrid`）。
-縦スクロールは**タブごと**に持つ。分析の「勤務表で見る」は注目セルの日へ横に、行へ縦に（固定した日ヘッダの下へ）動かす。
+縦スクロールは**タブごと**に持つ。今月の「勤務表で見る」は注目セルの日へ横に、行へ縦に（固定した日ヘッダの下へ）動かす。
 違反は**3段階の非色手がかり**（必須=実線 / 重いソフト=破線 / 軽いソフト=右上の角マーク・3.99.0）＋
 凡例 `ViolationLegend`。セル幅は「1週間(7日)が名前列と同時に収まる」よう動的計算（3.100.0）。
 > 旧記述の**表示切替セグメント(7日/カレンダー/1ヶ月)と `MagiCalendarMonthView`/`DayShiftCell`/
@@ -342,7 +342,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 上部に **一般/プロ** 切替(`proMode`)。**`ViolationHubCard`**（3.459.0＝旧`ConfirmListCard`/`AttentionCardsSection`/
 `BreakdownCard`の3枚を統合。①見出し＋設定見直し件数 ②勤務表タブと共有するE7族フィルタ(6バケツ) ③一覧／
 日別・人別／内訳の3ビューを切り替えるセグメント。各ビューの中身は`ConfirmListBody`(箇所単位・重大度リスト)/
-`AttentionBody`(日別・人別＋「要確認のみ」トグル)/`BreakdownBody`(**違反内訳=全20種/100%**・fair/weekly含む・
+`AttentionBody`(日別・人別＋「要確認のみ」トグル)/`BreakdownBody`(**違反内訳=全24種/100%**・fair/weekly含む・
 「重大のみ」トグル)へロジック不変で分割）/ `FixSuggestionCard`(1手提案。3.483.0: 結果あり＆必須>0なら自動で探索＝ホームと同じ挙動)。
 プロ時のみ `V6DashboardCard`。[3.483.0] `AnalysisTriageCard` 末尾の「▶ 勤務表をつくる」は撤去（固定フッターに一本化）。
 [3.727.152] 今月タブは ①何が起きているか（`AnalysisStateCard`）→ ②なぜ起きているか（`AnalysisCauseCard`・`HardCauseCard`・`OversightCard`）→ ③どう直すか（`AiGuideCard`・`FixSuggestionCard`）の 3 段（段の見出し `AnalysisStage`）。`AnalysisTriageCard` は 2 枚に分けて撤去。
@@ -353,7 +353,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 
 ### 5.5 設定 ✅
 外観(`AppearanceCard`：片手モード ＋ かんたん/プロ。**テーマ選択は 3.121.0 で撤去したまま。配色は B段の明 1 つ（2026-12-22 に D8 解除）**) /
-シフトの表示色(`ShiftColorCard`) / 違反種別の色(`ColorSettingsView`。3.483.0: 基準色2チップを常時、20種の族別チップは既定で折りたたみ) / 直す優先順位(`WeightTableCard`) /
+シフトの表示色(`ShiftColorCard`) / 違反種別の色(`ColorSettingsView`。3.483.0: 基準色2チップを常時、24種の族別チップは既定で折りたたみ) / 直す優先順位(`WeightTableCard`) /
 **最適化設定**(`SettingsCard`：並列・時間予算・計算方式・仕上げ最適化・版表示) /
 データ(`DataActionsCard`：JSON/CSV入出力・コンポーネント別出力) /
 詳細設定(`AdvancedSettingsSection`・折りたたみ・既定=閉：並列ワーカー/ネイティブ加速/Kotlin照合/
@@ -398,7 +398,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 
 3. **親指ゾーン／片手操作（モバイル到達性）**
    - 根拠: Hoober & Berkman (2011) "Designing Mobile Interfaces"; Hoober のタッチ実地調査（親指中心・画面下部が到達容易）。
-   - 担保: 主操作は**下端の固定コマンドバー**。`片手で使う` トグルで内容を下方へ寄せる。横スクロール必須を作らない（勤務表は7日/カレンダー/月に分割）。
+   - 担保: 主操作は**下端の固定コマンドバー**。`片手で使う` トグルで内容を下方へ寄せる。横スクロール必須を作らない（勤務表は1週間ずつ）。
 
 4. **色だけに頼らない（WCAG 1.4.1 / 色覚多様性）**
    - 根拠: WCAG 2.1 SC 1.4.1 Use of Color; Color Universal Design (CUDO)。
