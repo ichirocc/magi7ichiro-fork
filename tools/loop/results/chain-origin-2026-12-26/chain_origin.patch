@@ -1,0 +1,87 @@
+diff --git a/app/src/main/cpp/magi_cpsat.h b/app/src/main/cpp/magi_cpsat.h
+index 13dc0c3..1d32db3 100644
+--- a/app/src/main/cpp/magi_cpsat.h
++++ b/app/src/main/cpp/magi_cpsat.h
+@@ -1254,6 +1254,17 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+     const int S = p.S, T = p.T;
+     if (start.size() != (size_t)S * T || K < 1 || K > S) return res;
++    // 測定用: 環境変数の指すファイル「形 起点の数 (職員 日 重み)…」。形 1＝組の順を起点の重みで、2＝それに加えて起点のまわりの窓を 6 種目に。
++    int originMode = 0; std::vector<std::array<int, 3>> origins; std::vector<long long> originLoad((size_t)S, 0);
++    if (const char* path = getenv("MAGI_ORIGIN_CTL")) if (FILE* f = fopen(path, "r")) {
++        int n = 0; if (fscanf(f, "%d %d", &originMode, &n) != 2) originMode = 0;
++        std::array<int, 3> o;
++        while (n-- > 0 && fscanf(f, "%d %d %d", &o[0], &o[1], &o[2]) == 3) { origins.push_back(o); originLoad[(size_t)o[0]] += o[2]; }
++        fclose(f);
++    }
++    if (origins.empty()) originMode = 0;
++    const int kinds = originMode == 2 ? 6 : 5;
++    long long gTried = 0, gTook = 0, wTried = 0, wTook = 0;
+     std::vector<std::vector<int>> all;
+     {
+         std::vector<int> idx((size_t)K);
+@@ -1276,14 +1287,14 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+     auto restart = [&] {
+         next = 0; provenWindow.clear();
+         std::vector<long long> load((size_t)S), sum(all.size(), 0);
+-        for (int i = 0; i < S; i++) load[(size_t)i] = rowLoad(p, best, i);
++        for (int i = 0; i < S; i++) load[(size_t)i] = originMode ? originLoad[(size_t)i] * 1000 + rowLoad(p, best, i) : rowLoad(p, best, i);
+         for (size_t c = 0; c < all.size(); c++) { order[c] = c; for (int i : all[c]) sum[c] += load[(size_t)i]; }
+         std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return sum[a] > sum[b]; });
+     };
+     restart();
+     std::mt19937_64 rng((unsigned long long)io.randomSeed * 1000003ULL + 1ULL);
+     double spent[2] = {0, 0};                        // 組・窓に使った秒
+-    int kind = 0, skipRun = 0;                       // skipRun: 証明済みの窓を続けて引いた回数。200 で「窓は尽きた」とみなす
++    int kind = originMode == 2 ? 5 : 0, skipRun = 0;                       // skipRun: 証明済みの窓を続けて引いた回数。200 で「窓は尽きた」とみなす
+     while (!(io.stop && io.stop->load()) && elapsed() < io.maxSeconds) {
+         const bool groupLeft = next < order.size(), windowLeft = skipRun < 200;
+         if (!groupLeft && !windowLeft) break;
+@@ -1291,10 +1302,22 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+         const double begin = elapsed();
+         Options o;
+         o.workers = std::max(1, io.threads); o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = window;
+-        unsigned long long key = 0;
++        unsigned long long key = 0; bool around = false;
+         if (window) {
+-            o.force = pickRegion(p, best, kind, rng, io.wideCohort);
+-            kind = (kind + 1) % 5;
++            around = kind == 5;
++            if (!around) o.force = pickRegion(p, best, kind, rng, io.wideCohort);
++            else {
++                // 起点の人の行ぜんぶと、起点の日の前後 5 日の、ほかの 9 人。
++                std::vector<long long> w; for (const auto& g : origins) w.push_back(g[2]);
++                const auto& g = origins[(size_t)pickWeighted(w, rng)];
++                std::vector<int> staff; for (int i = 0; i < S; i++) if (i != g[0]) staff.push_back(i);
++                std::shuffle(staff.begin(), staff.end(), rng);
++                if (staff.size() > 9) staff.resize(9);
++                o.force = best;
++                for (int j = 0; j < T; j++) o.force[(size_t)g[0] * T + j] = -1;
++                for (int i : staff) for (int j = std::max(0, g[1] - 5); j <= std::min(T - 1, g[1] + 5); j++) o.force[(size_t)i * T + j] = -1;
++            }
++            kind = (kind + 1) % kinds;
+             key = regionKey(o.force);
+             if (provenWindow.count(key)) { res.skipped++; skipRun++; continue; }
+         } else {
+@@ -1320,11 +1343,12 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+         res.iters++;
+         const bool optimal = r.status() == sat::OPTIMAL;
+         if (optimal) res.optimal++;
++        gTried += !window; wTried += around;
+         if (optimal || r.status() == sat::FEASIBLE) {
+             auto nb = m.boardFrom(r);
+             const Score ns = scoreOf(p, hw, nb);
+             if (better(ns, bestScore) && pinsKept(p, start, nb)) {
+-                best = std::move(nb); bestScore = ns; res.accepted++;
++                best = std::move(nb); bestScore = ns; res.accepted++; gTook += !window; wTook += around;
+                 restart();
+                 if (io.onBest) io.onBest(best, bestScore.hard, bestScore.w);
+                 continue;
+@@ -1332,6 +1356,7 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+         }
+         if (window && optimal) provenWindow.insert(key);
+     }
++    if (getenv("MAGI_ORIGIN_CTL")) { printf("ORIGIN mode=%d n=%d group=%lld/%lld around=%lld/%lld\n", originMode, (int)origins.size(), gTook, gTried, wTook, wTried); fflush(stdout); }
+     res.board = best; res.hard = bestScore.hard; res.weighted = bestScore.w;
+     res.wallSeconds = elapsed();
+     return res;
