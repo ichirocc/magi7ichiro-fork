@@ -1601,7 +1601,6 @@ internal fun preRunAckFingerprint(st: com.magi.app.model.MagiState, clears: List
 
 internal const val PRE_RUN_TITLE = "勤務表を作成する"
 internal const val PRE_RUN_CHECK_CONDITIONS = "条件を確認する"
-/** 背景で作る（アプリを閉じても計算が続く）。 */
 internal const val PRE_RUN_BACKGROUND = "閉じてもつくり続ける"
 internal const val PRE_RUN_BACKGROUND_NOTE = "アプリを閉じても計算が続き、できたら通知します。"
 
