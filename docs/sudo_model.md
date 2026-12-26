@@ -350,7 +350,7 @@ classDiagram
 ### 不変条件（すべて実装から）
 
 **24族と重み** — `breakdown` は `MirrorKeys.all` の24キーを 0 で初期化してから加算するのでキー数は常に24（3.653.0 で `extWish`、その後 `gap`・`freeDay`・`allHands` を追加）。
-HARD 6族 = `groupViol` / `c3n` / `covU` / `pref` / `c3w` / `extWish`、SOFT 15族。
+HARD 6族 = `groupViol` / `c3n` / `covU` / `pref` / `c3w` / `extWish`、SOFT 18族。
 
 ```
 groupViol 11000 > covU 10000 > c3n 9000 = c3w 9000 > pref 8000 = extWish 8000 > low 120
@@ -397,7 +397,7 @@ groupViol 11000 > covU 10000 > c3n 9000 = c3w 9000 > pref 8000 = extWish 8000 > 
   後処理チェーンが巡の末尾（拒否候補の結合）と共同 LNS の後の最終段（違反起点からの候補生成つき）で `ViolationComponentRepair` に
   束ねさせる。採用の判定はどこでも同じ `betterReport`＋`exactPinRegression`＝新しい採用基準は増えていない
 （`QualityVector` は計測専用）。盤面を採る経路ごとの検査の一覧は `docs/adoption.md`。
-- **HARD Δの前段**（`HardDelta`／`PolishGate.hardDeltaPrefilter`、既定 ON）：候補の HARD 正味差分を変わったセル・行・日だけから数え、「必ず却下する」候補だけ checker を省く＝採用集合・盤面は不変の速度専用。
+- **HARD Δの前段**（`HardDelta`、常に動く）：候補の HARD 正味差分を変わったセル・行・日だけから数え、「必ず却下する」候補だけ checker を省く＝採用集合・盤面は不変の速度専用。
 - **c3w**（3.542.0）：希望固定（`wishLocked`）した X の**前日**が Y なら前日側セルに違反（HARD 9000）。希望でない X・初日は対象外。
 
 **「休」の扱い** — 識別は**役割ベース**（`Shift.role == ShiftRole.Rest`、3.603.0。旧: 記号「休」で探し、無ければ先頭シフトを黙って休にしていた）。

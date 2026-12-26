@@ -4,7 +4,7 @@ import com.magi.app.model.MagiState
 import kotlin.random.Random
 
 /**
- * [c1 月全体の玉突き連鎖, 測定中・既定 OFF＝`PolishGate.c1EjectionChain`] c1 不足窓のセルに不足シフトを置き、
+ * [c1 月全体の玉突き連鎖, 試験用・既定 OFF＝`PolishGate.c1EjectionChain`] c1 不足窓のセルに不足シフトを置き、
  * その手が作った歪みを「直前に触った職員の行（全日）」と「直前に触った日の列（全職員）」の中から直す手を
  * 継ぎ足す深さ優先探索。途中の盤面は HARD が一時的に増えてよく（終点だけ採否）、評価は [DeltaEvaluator] の
  * apply/undo。連鎖全体を正式 checker の `adoptionGate`（betterReport＋厳密ピン）で 1 回だけ採否する。
@@ -12,7 +12,7 @@ import kotlin.random.Random
  * 広域ビーム（[C1WindowPolish.applyC1BeamPolish]）との違い: ビームは各段で HARD≦開始を要求し、継ぎ足しは同日の
  * covU 玉突き（`findCovUChain`）に限る。ここは継ぎ足し先を日をまたいで職員の行にも広げ、途中の HARD 増を許す。
  *
- * [Origin.ALL, 測定中・既定 OFF＝`PolishGate.allFamilyEjectionChain`] 起点を正式評価器が場所を返す全族の違反へ広げる
+ * [Origin.ALL, 試験用・既定 OFF＝`PolishGate.allFamilyEjectionChain`] 起点を正式評価器が場所を返す全族の違反へ広げる
  * （修復は v2 と同じ残存負債＝開始から増えた族）。採否・保護条件は C1 起点と同じ。
  *
  * [玉突きパイプライン（[EjectionChainPipeline]）から] `indexOnly` で起点の一覧だけを作り、`collect` で盤面を変えずに
@@ -58,7 +58,7 @@ internal object C1EjectionChainPolish {
         val roundOffset: Int = 0,
     )
 
-    /** HARD＝必須の族（c3n・covU・c3w・pref・groupViol・extWish）の違反だけを起点にする（測定中・後処理の前段で使う）。
+    /** HARD＝必須の族（c3n・covU・c3w・pref・groupViol・extWish）の違反だけを起点にする（試験用・後処理の前段で使う）。
      *  SOFT＝必須以外の族の違反（c1 を含む）を起点にする（玉突きパイプラインの SOFT）。 */
     enum class Origin { C1, ALL, HARD, SOFT }
 

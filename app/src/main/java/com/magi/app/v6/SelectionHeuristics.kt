@@ -60,7 +60,8 @@ internal object SelectionHeuristics {
 
     fun chooseAlgorithm(requested: V6Algorithm, budgetSec: Int): V6Algorithm {
         if (requested != V6Algorithm.AUTO) return requested
-        // [3.266.0] 211秒以上は同型RSI++クローン群でなく、ALNS/RSI/RSI++の異種PORTFOLIOを使う
+        // [3.266.0] 211秒以上は同型RSI++クローン群でなく、ALNS/RSI/RSI++の異種PORTFOLIOを使う。
+        //   アプリの「おまかせ」は 3.727.179 から [MultiStart] を使い、この枝は通らない
         //   （HypothesisDiversityPolicy.autoAlgorithmForBudget、旧 portfolioAlgoFor は
         //   runAdaptivePortfolio への置換で不要化したため削除）。
         return HypothesisDiversityPolicy.autoAlgorithmForBudget(budgetSec)

@@ -22,9 +22,9 @@
 
 ## 2. いま C++ にあるもの
 
-`app/src/main/cpp/magi_native.cpp` **2,695 行**（C++ ソースはこの 1 ファイルのみ）。Kotlin の `v6` パッケージは **29,108 行**。
+`app/src/main/cpp/magi_native.cpp` 約 3,400 行と、CP-SAT のモデル `magi_cpsat.h` 約 1,500 行。Kotlin の `v6` パッケージは約 34,000 行（2026-12-26）。
 
-### JNI 境界＝`NativeBridge.kt` の `external fun` **17 個**（`ABI_VERSION = 7`）
+### JNI 境界＝`NativeBridge.kt` の `external fun` **22 個**（`ABI_VERSION = 16`、2026-12-26。下の表は主なもの）
 
 | 群 | 関数 | 役割 |
 |---|---|---|
@@ -87,7 +87,7 @@
 |---|---|---|
 | `UnifiedViolationChecker` | Kotlin のまま | チェッカーが正＝番兵の前提。マップ束の JNI 整列が利得を相殺 |
 | `V6LateOperators`・後処理チェーン | 移植しない（3.153.0） | 予算に占める割合が小さく、採否がチェッカー依存 |
-| 研磨・修復パス | Kotlin のまま | 採否がチェッカー依存 |
+| 研磨・修復パス | **変更**: 差分計算は C++ にまとめる方針（2026-11-10、`docs/delta_cpp_unification.md`）。一部は 3.727.54 から C++ | 最後の採否は今もチェッカー（Kotlin） |
 | 診断 | Kotlin のまま | 読み取り専用・割合が小さい |
 | `fullEvalParts` のビット化 | しない | 番兵のオラクル。速いほうを正にしない |
 

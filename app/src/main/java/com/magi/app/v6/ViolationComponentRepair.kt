@@ -61,7 +61,7 @@ object ViolationComponentRepair {
         val maxGenerated: Int = 400,
         /** [Iteration 5] セル違反の起点で作る同長区間交換の最大長（制約の窓長から決めた半径をこれで頭打ち）。 */
         val maxWindowLength: Int = 7,
-        /** [3.510.5/測定中] 設計 v3: 起点の族の 重み×現在量×係数 を SOFT 一時負債の予算にし、HARD 悪化と予算超えの枝をビームから外す（[ConstraintRepairInference]）。既定 OFF。 */
+        /** [3.510.5/試験用] 設計 v3: 起点の族の 重み×現在量×係数 を SOFT 一時負債の予算にし、HARD 悪化と予算超えの枝をビームから外す（[ConstraintRepairInference]）。既定 OFF。 */
         val debtExploration: Boolean = false,
         val temporaryDebtFactor: Double = 2.0,
     )

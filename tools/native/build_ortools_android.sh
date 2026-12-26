@@ -1,7 +1,7 @@
 #!/bin/bash
-# OR-Tools（CP-SAT だけ）を Android 向けに静的ライブラリとしてビルドし、prefix へ入れる。CI（ortools-android.yml）とローカルで共用。
+# OR-Tools（CP-SAT だけ）を Android 向けに静的ライブラリとしてビルドし、prefix へ入れる。CI（android-sdk.yml・release-build.yml）とローカルで共用。
 #   tools/native/build_ortools_android.sh <ndk> <ortools-src> <prefix> [abi=arm64-v8a] [jobs=nproc]
-# 依存（abseil・protobuf・re2・zlib・eigen）は OR-Tools の BUILD_DEPS で同じツールチェーンから作る。protoc はホスト用を
+# 依存（abseil・protobuf・zlib・eigen）は OR-Tools の BUILD_DEPS で同じツールチェーンから作る。protoc はホスト用を
 #   OR-Tools の cmake/host.cmake が別に作る（クロスコンパイルで protoc を端末向けに作っても実行できないため）。
 set -euo pipefail
 NDK=$1; SRC=$2; PREFIX=$3; ABI=${4:-arm64-v8a}; JOBS=${5:-$(nproc)}

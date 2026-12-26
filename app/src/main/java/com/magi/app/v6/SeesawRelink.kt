@@ -28,7 +28,7 @@ object SeesawRelink {
      */
     enum class Walk { PLAIN, PAIRED, PAIRED_KEEP_HARD }
 
-    /** a が b に優越する（21 族すべて a ≤ b、どれかで <）。重みを使わない比較（`docs/seesaw.md` §2）。 */
+    /** a が b に優越する（すべての族で a ≤ b、どれかで <）。重みを使わない比較（`docs/seesaw.md` §2）。 */
     fun dominates(a: ViolationReport, b: ViolationReport): Boolean {
         var strict = false
         for (f in MirrorKeys.all) {

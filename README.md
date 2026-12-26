@@ -45,7 +45,7 @@ This project contains a Kotlin/Jetpack Compose Android app that ports the MAGI w
 | [`docs/backlog.md`](./docs/backlog.md) | **バックログ / 未対応**（完了項目は打消し線で保持。CLAUDE.md から移設） |
 | [`docs/schedule_display_ideas.md`](./docs/schedule_display_ideas.md) | **勤務表の見せ方に論文から借りたもの**（抽出シート・机上で測った値・現場で確かめる方法） |
 | [`docs/idea_scouting_plan.md`](./docs/idea_scouting_plan.md) | **海外の論文・掲示板から改善案を探す計画**（2026-12-24。3 ステップ・1 日 1 回の定期実行） |
-| [`docs/idea_scouting_2026-12-24.md`](./docs/idea_scouting_2026-12-24.md) | 上の計画の第 1 回の候補 5 件（どれも未着手。推奨は月の境目） |
+| [`docs/idea_scouting_2026-12-24.md`](./docs/idea_scouting_2026-12-24.md) | 上の計画の第 1 回の候補 5 件（1 の月の境目は 2026-12-27 に「作らない」と決定、残り 4 件は未着手） |
 | [`docs/claudemd-tune-proposal.md`](./docs/claudemd-tune-proposal.md) | **CLAUDE.md 見直し提案**（棚卸し・削除/書き直し/移動/残す/矛盾の表と全文案。3.505.9 で反映済み） |
 | [`docs/invariants.md`](./docs/invariants.md) | **不変条件 INV-01〜12 と検証 T の対応表**（希望・上限0・手動固定・採否・試算の純粋性・parity・HF77。統合仕様書 v2 から現行と一致する部分を取り込み、食い違う点を明記） |
 | [`docs/sudo_model.md`](./docs/sudo_model.md) | **SUDO モデル**（2026-09-25・3.612.0 で再照合）（S 関連図／U ユースケース／D ドメイン／O オブジェクト。実装から起こした全体像。D の不変条件と O の実測値つき） |
@@ -55,6 +55,7 @@ This project contains a Kotlin/Jetpack Compose Android app that ports the MAGI w
 | [`CLAUDE.md`](./CLAUDE.md) | 引き継ぎ・直近の状態・作業の進め方（grilling 等） |
 | [`docs/changelog.md`](./docs/changelog.md) | **版ごと（3.xxx.0単位）の詳細な変更履歴アーカイブ**（`CLAUDE.md`から切り出し。個別の修正内容・調査記録・実測値を確認したい時だけ検索して読む。通常のセッション開始時には注入されない） |
 
+**最終更新**：2026-12-27（文書の見直し: 今の画面・コードと食い違う古い説明を直した。アプリの動きは変わらない）
 **最終更新**：2026-12-26（3.727.187: 探索の高速化の続き＝グループ内の公平の計算を表引きにした。作られる表は変わらない）
 
 **最終更新**：2026-12-26（3.727.186: 探索の高速化＝違反セルの一覧をビット計算で作り、回数の数え直しをやめた。作られる表は変わらない）
@@ -1731,13 +1732,11 @@ latent、3.213.0のSCORE_HARD_UNIT検証と同型の精神で防御的ガード�
 評価器本体(Checker/Evaluator/DeltaEvaluator/native parity)は既存の大量の敵対的レビュー履歴で堅牢化済みで
 新規欠陥は0。3.368.0 族数「18種」の docs 取り残しを**19種**へ横断修正＝`MirrorKeys.all` は19族(weekly が19番目)なのに 3.202.0 が business-logic.md だけ直し data-models/overview/requirements/magi_design_system/screen_spec が18のまま取り残されていた（screen_spec:199 の族列挙は weekly が抜け）。コード1コメント（MagiScheduleViews:354 E7 バケツ=実17族＝fair/weekly 除外）も是正。docs＋コメントのみ・ロジック不変。3.367.0 sibling-bug 掃討を**重み定数コメント**へ拡張＝c3mn(12)/c1(4)/covO(0.5) の旧値が残る現行記述コメント（MagiScheduleViews/V6WebCompat/V6HotfixPasses）を現行値へ訂正（3ファイル/コメントのみ/分類コード不変）。あわせて c1 が重み 4→15 に上がったのに表示分類（グリッド heavySoftFamilies・凡例 severityFromVioKey）が非 heavy のままな**設計上の緊張**を発見＝どちらも c1 を非 heavy で一貫・視覚不変（凡例は HIGH/WARN を下流で同一表示に畳む・グリッドは c1=最多件数族で飽和回避）のため分類は据え置き、severity-match を優先した c1 破線昇格は一行変更で可能な**判断点**としてコメント化。3.366.0 外部 fork レポート L1-L10 の周辺検証＝L5「better の順序」・L9「正規化を通さない raw Move」の実在アナログを精読で両方否定（実装は全て `better()`=`reportComparator`=hard→weightedScore→total で正しい・chain の手は必ず keep-best ゲート）。実在した唯一の項目＝keep-best 順序を旧 `hard→total→weight` で書いた**現行記述コメント12箇所を訂正**（3.287.0 の統一取り残し・9ファイル/コメントのみ・コンパイル/テスト/スコア不変。歴史記述と正しい移行説明は温存）。3.365.0 別ブランチ x8ygvy を精査し**共有ネイティブハンドルの並列安全テスト**（923bf07）だけを選択的に移植＝8スレッドが同一 MagiProblem で逐次と bit 一致を実行で証明・既存 native-parity CI で自動実行（`-pthread` 追加）。covU 早期終了系（このセッションで real3 A/B により有害実証・却下）は取り込まず。3.364.0 c1「壁」判定(検査2b-2)の need2 依存を実データ計測で **false wall と確定**し正直化＝非休の c1 窓は物理供給≥需要が常に成立し構造的不能にならない（golden Dﾃ は物理供給248>>需要32・手作り盤面は既に35回配置）ため「構造的に残ります」を撤回し covO-tension として案内。休のみ真の壁を維持。read-only・スコア不変。backlog#4 解消・3.179.0 の据え置き前提を反証。3.363.0 直近コード（3.352-3.360）を sibling-bug 狙いで焦点レビュー＝**実バグ0**（keep-best 比較の集約は完全・診断の算術も正しい・environmentLine/telemetry も健全）。あわせて 3.95.0 の stale fact「golden 構造的covU=2」を実測（structuralHardFloor=0）で反証・訂正／docs のみ。3.362.0 パリティネット（言語跨ぎ・3.357.0）へ**2つ目の実データ形状 sample_v6**（入力盤面 hard=15＝groupViol/c3n/pref/covU 発火）を追加＝golden(hard=0)では未 exercise の C++ HARD族パスを実データで照合。`host_parity_bench.cpp` の `--expect` を flat と出現順で対応づけ1回のベンチで両形状を照合／test・CIのみ・エンジン不変（backlog#6）。3.361.0 残作業 #1「covU-blocked をウォッチドッグへ配線し早期終了」を**実測のうえ却下**＝早期終了は keep-best-safe でない（探索を止めると未見の改善を諦める・keep-best では回収不能）／sample_v6 が「22秒停滞後の soft バースト改善」の実在を示す／動機データ real/user 消失＋golden は hard=0 到達で no-op のため直接 A/B 不可＝反証されたコードは revert（3.307.0 の規律）。3.306.0 適応ポートフォリオの停滞脱出（残差ベースの役割選択＋深さ保持）を既定OFFのトグルで温存＝実データ3件×各4回のA/Bで有意差を検出できず。3.305.0 staffPacked の重みドリフト（c1=4/c3mn=12 のまま）と比較順序（total優先）を修正＝3.249.0/3.253.0/3.287.0 の取り残し。3.304.0 禁止連続の崩し範囲を設定トグルへ配線し実データA/Bで検証（既定OFF維持。ONは人員不足2件を禁止連続2件へ交換する挙動と判明）。3.303.0 禁止連続をパターン全域（前日・当日・翌日）で崩す C3nPolish 新設＋ビット走査＋不採用の主因を全 Polish パスへ水平展開（範囲拡張は実測で利得が一貫せず既定OFF）。3.302.0 研磨の「不採用」に主因の族名を併記＝何に負けて捨てたのかがログから読めるように（C1Polish/RangePolish/C1JointLNS）。3.301.1 3.301.0 の検算を実データ3件で論理検証し、休の判定が旧実装ではほとんど実行されていなかった潜在バグを確認／検査6-C が引数 Problem を無視していたのを是正。3.301.0 目標（適切回数）カードにその場の検算を追加＝「目標の合計 N回 ／ 必要人数 M回 → K回は必ず届きません」と直し方を入力中に表示。判定は設定ミス診断の検査6-C と同じ単一ソース（`V6SanityPort.aptBalances`・盤面不要）。3.214.0〜3.300.0 の詳細は `CLAUDE.md` の各節に記録）／ **コード基準コミット**：main HEAD（この目次が古いと他が正しくても信頼が崩れるため、改修時は対象文書と本目次を必ず更新）。
 
-## Status
+## いまの状態
 
-- Engine core: Kotlin-native greedy + SA optimizer
-- V6 web bridge compatibility: partially ported
-- Constraint fidelity: Level Zero preserved for top-level constraints
-- Input: JSON state via editor/sample assets
-- Output: optimized assignments and diagnostics
+- 計算: 端末の中だけで動く（Kotlin と C++ の探索に、OR-Tools CP-SAT を併走）。同じ計算の Windows 版は `ichirocc/-MAGI_PC`
+- 入力: 保存データ（JSON）・CSV・画面での編集・写真
+- 出力: 勤務表と、残った違反の理由・直し方
 
 ## Build
 
@@ -1751,6 +1750,3 @@ latent、3.213.0のSCORE_HARD_UNIT検証と同型の精神で防御的ガード�
 ./gradlew test
 ```
 
-## Notes
-
-This is a generated p11 project snapshot.
