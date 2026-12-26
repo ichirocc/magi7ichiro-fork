@@ -223,8 +223,6 @@ object PolishGate {
     /** 必須違反が構造の下限に届いたら停滞閾値を短縮する（`effectiveStallMs` の basePlateau）。false＝下限に届いても通常閾値で粘る。
      *  既定 **true**＝従来どおり（実機ログ 2026-10-15: 300 s 予算で 59 s に終わった件の測定用。採否は測ってから）。 */
     @Volatile var floorShortStall: Boolean = true
-    /** [EngineConfig.phaseStallMs] の写し。0＝段ごとの停滞では切り替えない。 */
-    @Volatile var phaseStallMs: Long = 0L
 
     /** 背景実行の再開（プロセス終了後に WorkManager が Worker だけ起こす）で設定画面の値が既定へ戻らないよう、
      *  投入時の値をまとめて inputData へ載せる。鍵はフラグ名。フラグを足したらここと [restore] にも足す。 */
@@ -240,7 +238,7 @@ object PolishGate {
         "membraneCellLns" to membraneCellLns, "cycleSwapPolish" to cycleSwapPolish,
         "seesawRelink" to seesawRelink,
         "cpsatCoRun" to cpsatCoRun, "cpsatCohortPolish" to cpsatCohortPolish,
-        "aptFairHeavySoftGuard" to AptFairPolish.heavySoftGuard, "floorShortStall" to floorShortStall, "phaseStallMs" to phaseStallMs,
+        "aptFairHeavySoftGuard" to AptFairPolish.heavySoftGuard, "floorShortStall" to floorShortStall,
         "ejectionPipelineShallowOnly" to EjectionChainPipeline.shallowOnly,
         "objectiveMethod" to ObjectiveWeights.method.name,
     )
@@ -263,7 +261,6 @@ object PolishGate {
         b("aptFairSoftTolerance") { aptFairSoftTolerance = it }
         b("countChainPolish") { countChainPolish = it }
         b("aptFairHeavySoftGuard") { AptFairPolish.heavySoftGuard = it }; b("floorShortStall") { floorShortStall = it }
-        (m["phaseStallMs"] as? Long)?.let { phaseStallMs = it }
         b("ejectionPipelineShallowOnly") { EjectionChainPipeline.shallowOnly = it }
         (m["objectiveMethod"] as? String)?.let { n -> ObjectiveMethod.entries.firstOrNull { it.name == n }?.let { ObjectiveWeights.method = it } }
     }

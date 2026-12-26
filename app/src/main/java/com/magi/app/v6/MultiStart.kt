@@ -8,8 +8,9 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * 「おまかせ」の長い作成: 同じ元の表から短い作成を [RUNS] 回して一番良い表を選び、残りの時間でその表だけを解き直す（[CpsatResolve.polish]）。
+ * 「おまかせ」の長い作成: 同じ元の表から短い作成を [RUNS] 回以上して一番良い表を選び、残りの時間でその表だけを解き直す（[CpsatResolve.polish]）。
  * 1 回の長い探索は出来が乱数で大きくばらつくので、選ぶ回数を持つほうが良い（測定は docs/history の 3.727.179）。
+ * 各回は探索の段ごとに停滞を見て早く次へ進み、空いた時間でもう 1 回つくる。
  */
 object MultiStart {
     const val RUNS = 3
@@ -18,6 +19,8 @@ object MultiStart {
     /** 早く終わった時間で足す回の、探索の最短の秒数と、回数の上限。31 秒は「違反集中→組み替え」になる最短。 */
     const val MIN_EXTRA_SEC = 31
     private const val MAX_RUNS = 12
+    /** 探索の 1 段の停滞とみなす長さ（[EngineConfig.phaseStallMs]）。測定は docs/history の 3.727.188。 */
+    const val PHASE_STALL_MS = 4_000L
 
     /** 1 回あたりの探索の秒数。全体（制限時間＋後処理＋玉突き）の 8 割を [RUNS] 回で分け、2 割を最後の解き直しに残す。解き直しが使えないときは全部を回に使う。 */
     fun searchSec(seconds: Int, polish: Boolean): Int {
@@ -26,7 +29,7 @@ object MultiStart {
         return (if (polish) all * 4 / 5 else all) / RUNS - reserve
     }
 
-    /** [once]（秒・種・進みの知らせ）を [RUNS] 回。知らせる採点はそれまでの最良より悪くしない。 */
+    /** [once]（秒・種・進みの知らせ）を [RUNS] 回以上。知らせる採点はそれまでの最良より悪くしない。 */
     internal suspend fun run(
         state: MagiState, seconds: Int, seed: Long?, config: EngineConfig, label: V6FinalPort.AlgorithmLabel,
         onProgress: (String, ViolationReport?, Long, Long) -> Unit,
@@ -72,7 +75,7 @@ object MultiStart {
         val schedule = polished?.board ?: chosen.schedule
         val report = polished?.report ?: chosen.report
         val same = polished?.took != true
-        val log = MirrorLog(tag = "3回つくって選ぶ", message = results.withIndex().joinToString("／") { (n, r) ->
+        val log = MirrorLog(tag = "何回かつくって選ぶ", message = results.withIndex().joinToString("／") { (n, r) ->
             "${n + 1}回目 必須${r.report.hard}・重み${r.report.weightedScore.toLong()}${if (r === chosen) "（採用）" else ""}"
         } + (polished?.let { "／最後の解き直し: ${it.line}" } ?: "") + "。以降の行は採用した回の記録")
         val logs = listOf(log) + chosen.logs

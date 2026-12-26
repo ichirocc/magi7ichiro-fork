@@ -23,7 +23,7 @@ class V6FinalBridgePortTest {
 
     @Test fun algorithmLabelsMatchWebThresholds() {
         // [3.128.0] 31〜210s は複合（RSI違反集中→ALNS研磨）に統一（実機指摘: 60s が ALNS 単発だった）。
-        // [3.727.179] 211s〜は同じ複合を短く 3 回つくって選ぶ（MultiStart）。
+        // [3.727.179] 211s〜は同じ複合を短く何回かつくって選ぶ（MultiStart）。
         assertEquals("v5", V6FinalPort.getAlgorithmLabel(10).tech)
         assertEquals("v5", V6FinalPort.getAlgorithmLabel(30).tech)
         assertEquals("RSI→ALNS", V6FinalPort.getAlgorithmLabel(60).tech)
@@ -38,8 +38,8 @@ class V6FinalBridgePortTest {
     @Test fun algorithmLabelNamesUseChipVocabulary() {
         assertEquals("高速", V6FinalPort.getAlgorithmLabel(30).name)
         assertEquals("違反集中→組み替え", V6FinalPort.getAlgorithmLabel(120).name)
-        assertEquals("3回つくって選ぶ", V6FinalPort.getAlgorithmLabel(240).name)
-        assertEquals("3回つくって選ぶ", V6FinalPort.getAlgorithmLabel(600).name)
+        assertEquals("何回かつくって選ぶ", V6FinalPort.getAlgorithmLabel(240).name)
+        assertEquals("何回かつくって選ぶ", V6FinalPort.getAlgorithmLabel(600).name)
     }
 
     @Test fun busyDetailAndGateWork() {

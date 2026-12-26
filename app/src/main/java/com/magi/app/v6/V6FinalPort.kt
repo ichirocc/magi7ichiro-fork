@@ -419,7 +419,7 @@ object V6FinalPort {
         // [実機指摘] 31〜210s は複合（違反集中→研磨）に統一。表示ラベルもプランと同期。
         // [3.551.0] desc は設定画面に出る利用者向け文（内部名 RSI/ALNS を出さない）。tech は内部用・テスト固定。
         seconds < MultiStart.MIN_SEC -> AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS")
-        else -> AlgorithmLabel("🧬", "${MultiStart.RUNS}回つくって選ぶ", "短い作成を${MultiStart.RUNS}回して、一番良い表を仕上げる", "MULTI_START")
+        else -> AlgorithmLabel("🧬", "何回かつくって選ぶ", "短い作成を${MultiStart.RUNS}回以上して、一番良い表を仕上げる", "MULTI_START")
     }
 
     /** 実際に動かす方式の名前（手で方式を選んだら選んだ方式。おまかせは予算で決まる [getAlgorithmLabel]）。
@@ -507,11 +507,12 @@ object V6FinalPort {
         onProgress: (String, ViolationReport?, Long, Long) -> Unit = { _, _, _, _ -> },
     ): ActionResult {
         OptimizerRuntime.keepBest(null)
-        suspend fun once(sec: Int, runSeed: Long?, tell: (String, ViolationReport?, Long, Long) -> Unit) = optimizeOnce(state, schedule, sec, workers,
-            softPolish, requestedAlgorithm, allowImpossible, extraRefineRequirePostHardDrop, wishFloorMode, runSeed, config, tell)
+        suspend fun once(sec: Int, runSeed: Long?, cfg: EngineConfig, tell: (String, ViolationReport?, Long, Long) -> Unit) = optimizeOnce(state, schedule, sec, workers,
+            softPolish, requestedAlgorithm, allowImpossible, extraRefineRequirePostHardDrop, wishFloorMode, runSeed, cfg, tell)
         val seconds = secondsRaw.coerceIn(1, MAX_OPTIMIZE_SEC)
-        if (requestedAlgorithm != V6Algorithm.AUTO || seconds < MultiStart.MIN_SEC) return once(seconds, seed, onProgress)
-        return MultiStart.run(state, seconds, seed, config, getAlgorithmLabel(seconds), onProgress, ::once)
+        if (requestedAlgorithm != V6Algorithm.AUTO || seconds < MultiStart.MIN_SEC) return once(seconds, seed, config, onProgress)
+        val multi = config.copy(phaseStallMs = MultiStart.PHASE_STALL_MS)
+        return MultiStart.run(state, seconds, seed, multi, getAlgorithmLabel(seconds), onProgress) { sec, s, tell -> once(sec, s, multi, tell) }
     }
 
     /** 1 回の作成（探索 → 後処理 → 最後の解き直し）。引数は [handleOptimize] と同じ。 */

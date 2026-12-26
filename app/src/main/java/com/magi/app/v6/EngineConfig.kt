@@ -9,7 +9,7 @@ data class EngineConfig(
     val normalStallFraction: Double = 0.9,
     // 停滞・床・壁（`docs/stall_escape.md`。意味は PolishGate の同名の KDoc）
     val floorShortStall: Boolean = true,
-    /** 探索の 1 段（[PhaseStall]）で最良がこの長さ改善しなければ次の段へ進む（ミリ秒、0＝しない）。[MultiStart] は空いた時間で回数を増やす。 */
+    /** 探索の 1 段で最良がこの長さ良くならなければ次の段へ進む（[PhaseStall]、ミリ秒、0＝しない）。[MultiStart] の回だけが使う。 */
     val phaseStallMs: Long = 0L,
     // 後処理（PostOptimizationParams へ渡す。じっくりで ON になる 3 つを含む）
     val combineExhaustPairs: Boolean = false,
@@ -45,7 +45,6 @@ data class EngineConfig(
         fun snapshot(): EngineConfig = EngineConfig(
             normalStallFraction = PolishGate.normalStallFraction,
             floorShortStall = PolishGate.floorShortStall,
-            phaseStallMs = PolishGate.phaseStallMs,
             combineExhaustPairs = PolishGate.combineExhaustPairs,
             aptFairSoftTolerance = PolishGate.aptFairSoftTolerance && ObjectiveWeights.allowsAptFairTolerance(),
             countChainPolish = PolishGate.countChainPolish,

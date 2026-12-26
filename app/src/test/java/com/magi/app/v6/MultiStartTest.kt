@@ -60,6 +60,15 @@ class MultiStartTest {
         assertEquals(good.map { it.toList() }, OptimizerRuntime.liveBest)
     }
 
+    @Test fun runsThatEndEarlyMakeRoomForAnotherOnlyWhenPhasesMayStop() = runBlocking {
+        for ((stall, atLeast) in listOf(0L to 3, MultiStart.PHASE_STALL_MS to 4)) {
+            val secs = ArrayList<Int>()
+            MultiStart.run(st, 300, null, config.copy(phaseStallMs = stall), label, { _, _, _, _ -> }) { sec, _, _ -> secs += sec; result(good) }
+            if (stall == 0L) assertEquals(atLeast, secs.size) else assertTrue("${secs.size} 回", secs.size >= atLeast)
+            assertTrue(secs.all { it in MultiStart.MIN_EXTRA_SEC..MultiStart.searchSec(300, false) })
+        }
+    }
+
     @Test fun stopsWhenAnotherRunCannotHelp() = runBlocking {
         var n = 0
         MultiStart.run(st, 300, null, config, label, { _, _, _, _ -> }) { _, _, _ -> n++; result(good, stopped = true) }
