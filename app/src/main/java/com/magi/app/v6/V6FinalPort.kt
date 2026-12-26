@@ -912,7 +912,7 @@ object V6FinalPort {
         //   本命に優越されない交換の盤面を「他の案」にする（S4）。上限 3 秒・全体の締切まで。
         var seesawTradeoffs: List<Array<IntArray>> = emptyList()
         var seesawLog = emptyList<MirrorLog>()
-        // 歩く先＝探索の「他の案」（211 秒以上の並列方式だけが作る）＋どの予算でもある探索・統合の段の盤面（3.727.43）。
+        // 歩く先＝探索の「他の案」（並列の探索が作る。V5 は作らない）＋どの予算でもある探索・統合の段の盤面（3.727.43）。
         //   シーソーの価値は本命の改善より交換の候補（選べる別案）なので、停滞で早く終えたときも走らせる（上限 3 秒）。
         val seesawGuides = (chained.alternatives + listOf(chained.schedule, integrated.schedule))
             .filter { !it.contentDeepEquals(refSched) }.distinctBy { BoardKey(it) }

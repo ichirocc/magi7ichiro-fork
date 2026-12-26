@@ -576,7 +576,7 @@ internal object PortfolioSearch {
         val summary = MirrorLog(
             tag = "AdaptivePortfolio",
             // [3.360.0] 合計iter と 最良更新回数 を併記。MultiWorker/AlnsChains/V5 は元から合計iterを出すのに
-            //   PORTFOLIO（予算211秒以上の既定経路＝実機の主経路）だけが出しておらず、規模の比較ができなかった。
+            //   PORTFOLIO（当時は予算211秒以上の既定経路）だけが出しておらず、規模の比較ができなかった。
             message = "合計iter=${outcomes.sumOf { it.iterations }} 全体最良更新=${globalImproves.get()}回 / " +
                 "非同期適応仮説 archive=${archive.size()} 圧縮elite=${compressedElites.size} " +
                 "ワーカー解=${outcomes.size}本(相異なる${distinctWorkers}本) 距離=$distanceNote / $exitNote / " +

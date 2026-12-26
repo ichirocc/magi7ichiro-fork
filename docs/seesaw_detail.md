@@ -117,7 +117,7 @@
 | `tools/loop/HardFloorExport.kt` ＋ `hard_floor_cpsat.py` | TOOL | 問題を JSON に書き出し、必須の最小を CP-SAT で解き、解を `UnifiedViolationChecker` で照合する | 状態が `OPTIMAL` のときだけ最適の証明つき（既定 120 秒。時間切れなら `FEASIBLE`＝可能解）。要 `ortools` |
 | `tools/loop/c1_floor_cpsat.py` | TOOL | 必須 ≤ h、low の合計 ≤ l、high の合計 ≤ u のもとで c1 を最小化する（ε 制約の 1 本。ほかの族は縛らないので §4 の 2b そのものではない） | 引数 `<model.json> <H> [秒=300] [workers=4] [low上限|-] [high上限|-] [tag]`。出力に `status`・`minC1`・下界 `bound`。要 `ortools` |
 | `tools/loop/membrane_cpsat.py` ＋ `CheckServer.kt` | TOOL | 細胞（職員×日の部分問題）を CP-SAT で解き、正式評価で良ければ書き戻す | `docs/membrane_search.md` §10 |
-| `EliteRelinking.elitePathRelink` | DEFAULT の経路だが**既定の 60 秒では走らない** | 現行最良からエリート解へ、違うセルを違反セルから先に 1 つずつ写し、`betterReport` で良い盤面を拾う（Path Relinking）。呼ぶのは `PortfolioSearch` の `ELITE_RELINK` 役だけで、結果はエポックの起点に使う。PORTFOLIO は AUTO では予算 211 秒以上でしか選ばれない（`docs/stall_escape.md` §2） | 採否は `betterReport` だけ（優越では拾わない） |
+| `EliteRelinking.elitePathRelink` | DEFAULT の経路だが**既定の 60 秒では走らない** | 現行最良からエリート解へ、違うセルを違反セルから先に 1 つずつ写し、`betterReport` で良い盤面を拾う（Path Relinking）。呼ぶのは `PortfolioSearch` の `ELITE_RELINK` 役だけで、結果はエポックの起点に使う。PORTFOLIO は設定で「方式ミックス」を選んだときだけ動く（AUTO は 3.727.179 から選ばない、`docs/stall_escape.md` §2） | 採否は `betterReport` だけ（優越では拾わない） |
 | `MembraneCellLns` | DEFAULT（3.727.20 から ON） | 後処理の最終段。違反の印（セル・回数の違反のキー）が多い職員を起点に、同じグループの職員を印の多い順に、足りなければ他のグループから足した 5 名×全期間の細胞を焼きなまし（細胞あたり 6 万回、上限 8 秒）、`betterReport` と `exactPinRegression` を通れば書き戻す | `docs/membrane_search.md` §11 |
 | `betterReport` / `reportComparator` | DEFAULT | 採否の唯一の比較。必須の件数 → 重み付きの点数 → 合計の辞書式 | `MirrorCore.kt` |
 
@@ -164,7 +164,7 @@
 - 族の組が複数あるときは、組ごとに 1 本ずつ歩く（分解型の多目的 Path Relinking、§11 の R3）。
 - 拾った盤面は、採否の比較（`betterReport`）に通す。通れば採る。通らなくても、§6.4 の案として残せる（採否は変えない）。
 - 作る条件: S2 で見かけの量が 6 fixture 中 2 件以上で 1 件以上あること。作ったら決定的後処理の 2 腕比較で、勝ち＞負け・必須の悪化 0・後処理の時間の増加 5 秒以内（CLAUDE.md の判断の基準、`docs/stall_escape.md` §13 の 4）。
-- **置き場所**: 今の `elitePathRelink` はポートフォリオ探索（予算 211 秒以上）でしか走らない（§5）。既定の 60 秒で効かせるなら、S3 は後処理の最終段（`MembraneCellLns` の前後）に置く。両端の盤面は、後処理の中の候補（例: 共同 LNS や膜の細胞の途中の最良）から取る。
+- **置き場所**: 今の `elitePathRelink` はポートフォリオ探索（設定で「方式ミックス」を選んだとき）でしか走らない（§5）。既定の 60 秒で効かせるなら、S3 は後処理の最終段（`MembraneCellLns` の前後）に置く。両端の盤面は、後処理の中の候補（例: 共同 LNS や膜の細胞の途中の最良）から取る。
 - 既に効いているもの: `MembraneCellLns` は、§3.2 の「見かけ（重み）」を探索の中で詰める役を、細胞の焼きなましで担っている。S3 はそれとは別に、2 端点のあいだを歩く提案。
 
 ### 6.4 S4: 本物の交換の見せ方と支点
