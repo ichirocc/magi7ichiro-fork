@@ -1,0 +1,108 @@
+diff --git a/app/src/main/cpp/magi_cpsat.h b/app/src/main/cpp/magi_cpsat.h
+index 13dc0c3..8a1447d 100644
+--- a/app/src/main/cpp/magi_cpsat.h
++++ b/app/src/main/cpp/magi_cpsat.h
+@@ -65,6 +65,8 @@ struct Options {
+     //   上限 0 のセルへ置いた数は Model::capPlaced()、capBase と違う値のセルの数は Model::moved()。capBase の値は選択肢に残す。
+     bool allowDayCap = false;
+     std::vector<int> capBase;
++    // 空でなければ、自由なセルの選択肢をこの表（S*T*K、1＝可）にある値と hint の値だけに絞る。
++    std::vector<unsigned char> onlyValues;
+ };
+ 
+ struct Result {
+@@ -190,6 +192,8 @@ private:
+             // 入力の値はエンジンが動かさずに残せる（置かない規則は新しく置く手だけ）＝到達できる範囲に入れる。
+             if (opt.keepInputValues && h >= 0 && h < K && std::find(dom.begin(), dom.end(), h) == dom.end()) dom.push_back(h);
+             if (!wishOrInput && base >= 0 && base < K && std::find(dom.begin(), dom.end(), base) == dom.end()) dom.push_back(base);
++            if (!opt.onlyValues.empty() && h >= 0)
++                dom.erase(std::remove_if(dom.begin(), dom.end(), [&](int k) { return k != h && !opt.onlyValues[c * K + k]; }), dom.end());
+             if (dom.empty()) { fixed_[c] = h >= 0 ? h : p_.restIdx; continue; }
+             if (dom.size() == 1) { fixed_[c] = dom[0]; continue; }
+             if (h < 0) fullyHinted_ = false;
+@@ -1254,6 +1258,17 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+     const int S = p.S, T = p.T;
+     if (start.size() != (size_t)S * T || K < 1 || K > S) return res;
++    // 測定用: 環境変数の指すファイル「形 盤面…」。形 1＝食い違うマスを窓で自由に、2＝食い違うマスを見本の値だけで 1 か月まとめて。
++    int eliteMode = 0; std::vector<std::vector<int>> elites;
++    if (const char* path = getenv("MAGI_ELITE_CTL")) if (FILE* f = fopen(path, "r")) {
++        if (fscanf(f, "%d", &eliteMode) != 1) eliteMode = 0;
++        std::vector<int> e; int v;
++        while (fscanf(f, "%d", &v) == 1) { e.push_back(v); if (e.size() == start.size()) { elites.push_back(e); e.clear(); } }
++        fclose(f);
++    }
++    if (elites.empty()) eliteMode = 0;
++    const int kinds = eliteMode ? 6 : 5;
++    long long eTried = 0, eOpt = 0, eTook = 0, eFree = 0; double eSec = 0;
+     std::vector<std::vector<int>> all;
+     {
+         std::vector<int> idx((size_t)K);
+@@ -1283,7 +1298,7 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+     restart();
+     std::mt19937_64 rng((unsigned long long)io.randomSeed * 1000003ULL + 1ULL);
+     double spent[2] = {0, 0};                        // 組・窓に使った秒
+-    int kind = 0, skipRun = 0;                       // skipRun: 証明済みの窓を続けて引いた回数。200 で「窓は尽きた」とみなす
++    int kind = eliteMode == 2 ? 5 : 0, skipRun = 0;                       // skipRun: 証明済みの窓を続けて引いた回数。200 で「窓は尽きた」とみなす
+     while (!(io.stop && io.stop->load()) && elapsed() < io.maxSeconds) {
+         const bool groupLeft = next < order.size(), windowLeft = skipRun < 200;
+         if (!groupLeft && !windowLeft) break;
+@@ -1291,11 +1306,32 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+         const double begin = elapsed();
+         Options o;
+         o.workers = std::max(1, io.threads); o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = window;
+-        unsigned long long key = 0;
++        unsigned long long key = 0; bool elite = false;
+         if (window) {
+-            o.force = pickRegion(p, best, kind, rng, io.wideCohort);
+-            kind = (kind + 1) % 5;
+-            key = regionKey(o.force);
++            elite = kind == 5;
++            if (!elite) { o.force = pickRegion(p, best, kind, rng, io.wideCohort); key = regionKey(o.force); }
++            else {
++                auto ri = [&](int lo, int hi) { return lo + (int)(rng() % (unsigned long long)(hi - lo + 1)); };
++                o.force = best;
++                const int pick = ri(-1, (int)elites.size() - 1);   // -1 は見本を全部
++                const int len = std::min(T, eliteMode == 1 ? ri(10, 14) : (ri(0, 1) ? T : ri(14, 21))), j0 = ri(0, T - len);
++                std::vector<char> heavy((size_t)S, 0);
++                if (eliteMode == 1) {
++                    std::vector<int> rows; for (int i = 0; i < S; i++) if (rowLoad(p, best, i) > 0) rows.push_back(i);
++                    std::shuffle(rows.begin(), rows.end(), rng);
++                    for (size_t x = 0; x < rows.size() && x < 4; x++) heavy[(size_t)rows[x]] = 1;
++                } else o.onlyValues.assign((size_t)S * T * p.K, 0);
++                for (int e = 0; e < (int)elites.size(); e++) if (pick < 0 || e == pick)
++                    for (int i = 0; i < S; i++) for (int j = j0; j < j0 + len; j++) {
++                        const size_t c = (size_t)i * T + j; const int v = elites[(size_t)e][c];
++                        if (heavy[(size_t)i]) o.force[c] = -1;
++                        if (v < 0 || v >= p.K || v == best[c]) continue;
++                        o.force[c] = -1;
++                        if (eliteMode == 2) o.onlyValues[c * p.K + v] = 1;
++                    }
++                key = regionKey(o.force) ^ (eliteMode == 2 ? 0x9e3779b97f4a7c15ULL * (unsigned long long)(pick + 2) : 0ULL);
++            }
++            kind = (kind + 1) % kinds;
+             if (provenWindow.count(key)) { res.skipped++; skipRun++; continue; }
+         } else {
+             o.force = best;
+@@ -1320,11 +1356,12 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+         res.iters++;
+         const bool optimal = r.status() == sat::OPTIMAL;
+         if (optimal) res.optimal++;
++        if (elite) { eTried++; eOpt += optimal; eSec += elapsed() - begin; for (int v : o.force) eFree += v < 0; }
+         if (optimal || r.status() == sat::FEASIBLE) {
+             auto nb = m.boardFrom(r);
+             const Score ns = scoreOf(p, hw, nb);
+             if (better(ns, bestScore) && pinsKept(p, start, nb)) {
+-                best = std::move(nb); bestScore = ns; res.accepted++;
++                best = std::move(nb); bestScore = ns; res.accepted++; eTook += elite;
+                 restart();
+                 if (io.onBest) io.onBest(best, bestScore.hard, bestScore.w);
+                 continue;
+@@ -1332,6 +1369,7 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
+         }
+         if (window && optimal) provenWindow.insert(key);
+     }
++    if (getenv("MAGI_ELITE_CTL")) { printf("ELITE mode=%d tried=%lld opt=%lld took=%lld sec=%.1f free=%.0f\n", eliteMode, eTried, eOpt, eTook, eSec, eTried ? (double)eFree / eTried : 0.0); fflush(stdout); }
+     res.board = best; res.hard = bestScore.hard; res.weighted = bestScore.w;
+     res.wallSeconds = elapsed();
+     return res;
