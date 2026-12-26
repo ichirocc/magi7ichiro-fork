@@ -225,7 +225,7 @@ object V6FinalPort {
     fun optimizationPlan(seconds: Int): OptimizationPlan {
         // [review #4] Honor the user's budget: the algorithm is still chosen by range, but the
         // run time uses the requested `seconds` (previously fixed 10/30/90/150+75... regardless).
-        // [5分圧縮] 上限300sでも最上位のフェーズが回るよう閾値を前倒し。
+        // [5分圧縮] 300s でも最上位のフェーズが回るよう閾値を前倒し（上限は [MAX_OPTIMIZE_SEC]）。
         val s = seconds.coerceAtLeast(1)
         return when {
             s <= 30 -> OptimizationPlan.V5(s)
@@ -493,10 +493,10 @@ object V6FinalPort {
         softPolish: Boolean = false,
         requestedAlgorithm: V6Algorithm = V6Algorithm.AUTO,
         allowImpossible: Boolean = false,
-        /** [測定中/backlog#35] ExtraRefineを、後処理後の残りHARDが解けない見込み（covU床のみ／
+        /** [試験用/backlog#35] ExtraRefineを、後処理後の残りHARDが解けない見込み（covU床のみ／
          *  ForbiddenDiagが試した手で崩せないc3n）のときだけ省略する。改善可能なHARD残・HARD=0では従来どおり実行。既定OFF。 */
         extraRefineRequirePostHardDrop: Boolean = false,
-        /** [E0/測定中] 希望衝突の床に到達（[wishFloorReached]）したら頭打ち。E0A＝後処理は通常どおり、E0B＝後処理の研磨を省いて時間を返す。
+        /** [E0/試験用] 希望衝突の床に到達（[wishFloorReached]）したら頭打ち。E0A＝後処理は通常どおり、E0B＝後処理の研磨を省いて時間を返す。
          *  既定 OFF。前面の実行だけが [PolishGate.wishConflictFloorMode] を渡す（背景 Worker は渡さない）。 */
         wishFloorMode: WishFloorMode = WishFloorMode.OFF,
         /** ベンチ用の乱数種。null（既定）は従来どおり [V6OptimizerOptions.seed]=0＝時刻由来。0 も時刻由来。
@@ -967,7 +967,7 @@ object V6FinalPort {
             //   判定は1回だけ評価して分岐と説明で共有する（`isActive` を2度読むと食い違い得るため）。
             val stopRequested = !isActive
             val stagnated = wd.stagnationFired.get()
-            // [測定中/backlog#35] post.report の残りHARDが解けない見込みかどうか。HARD=0（SOFT仕上げの
+            // [試験用/backlog#35] post.report の残りHARDが解けない見込みかどうか。HARD=0（SOFT仕上げの
             //   余地）や、見込みの立たない残りHARD（改善可能かもしれない）は false のまま＝常にExtraRefineを許可する。
             val structuralHardResidual = extraRefineRequirePostHardDrop &&
                 isStructuralHardResidual(post.report, hardFloor,

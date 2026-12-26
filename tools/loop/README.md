@@ -63,3 +63,10 @@
 - `MAGI_HO_FIXTURES`（カンマ区切り）、`MAGI_HO_SEEDS`（seed の列）、`MAGI_HO_REPEATS`（同じ seed・同じ腕の反復。CSV 末尾に `rep` 列）、`MAGI_HO_LOGTAGS`＋`MAGI_HO_LOGFILE`（Watchdog・EarlyStop などのエンジンログを run ごとに追記）。
 - 集計: `python3 tools/loop/ho_stats.py results/x.csv [results/y.csv ...] [--metric total]`。差は off−on（正＝既定が悪い）。平均・95% ブートストラップ区間・符号検定・rep 間の揺れ（プール SD と最大範囲）・決定／未決と、区間を 0 から外すのに要る対の数を出す。
 - 規則: 腕の差を読む前に、同じ seed・同じ腕の揺れを測る。workers 4 は壁時計に依存し、seed を固定しても軌跡が変わる（2026-10-08 の診断で weighted ±100〜325、停止時刻 ±215 s）。区間が 0 を含むなら未決とし、既定を動かさない。
+
+## 記録にあるのに、生データが無いもの（2026-12-27 に照合）
+
+`tools/loop/results/` は `.gitignore` の対象で、**`git add -f` を忘れると入らない**。次は記録（`docs/history/` など）に場所が書いてあるが、リポジトリに残っていない。結果の数字は記録の本文にある。
+
+- 2026-11 以降: `p2-product-2026-11-07`・`mech-priority-2026-11-08`・`seesaw-300s-2026-11-08`・`spaced-deal-v2-2026-11-28`・`c3-cover-quality-2026-12-24`
+- それより前: `2026-10-25-overhaul-p10-t17.txt`・`2026-10-25-restart-arm*`・`2026-10-26-tol.txt`・`2026-10-27-weight-swap*`・`g15-2026-10-29-overhaul.csv`・`handleoptimize.csv`・`handleoptimize_diag_sample*`・`handleoptimize_head_sample120_2026-10-08.csv`・`handleoptimize_head_sample300_2026-10-08.csv`・`hardtie-60s-2026-10-18.csv`・`iter_runningkeepbest.csv`・`iter_runningkeepbestaft.csv`・`jointlns-rowcheck-2026-10-10.csv`・`portfoliobudget.csv`・`portfoliobudget_rsifocus.csv`・`w14-2026-10-31-high50-c3mn25.txt`（測り直しは `w14-2026-11-05-high50-c3mn25`）

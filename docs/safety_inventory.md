@@ -26,7 +26,9 @@ CI の対応（以下「CI」列の略号）
 | golden | Web 版の結果との一致、および言語跨ぎの基準値 | `app/src/test/resources/golden_eval_expected.txt` ほか | `V6WebGoldenParityTest.loadDataBitMatchesWeb` / `webOptimizedScheduleIsHardCleanAndConsistent`、`NativeParityFixtureTest.goldenEvaluatorValueMatchesTheSharedCrossLanguageFixture` | V6, REL, NP |
 | ScheduleWriteSites の許可リスト | ui/ で勤務表を書き換える場所を、許可した関数だけに限る | テストそのものが機構（`allowed` の 22 関数） | `ScheduleWriteSitesTest.everyScheduleWriteIsOnAnAllowedPath` | V6, REL |
 
-## Q-07 28 項目の分類
+## Q-07 28 項目の分類（3.723.0 時点の写し）
+
+**今の状態は下の「2026-10-24 の再照合」が正**（残る未解決は無し）。表で「テスト無し」の B-03・M-02 も、`OptimizationWorkerReleaseTest`・`BgEnqueueFailureTest` が入っている。
 
 3.723.0（INDEX の先頭行）でこの 28 項目は一度裏取りされている。下の表は、それをコードとテストで照合し直した結果。
 
@@ -61,7 +63,7 @@ CI の対応（以下「CI」列の略号）
 | U-04 | versionCode の重複（PR #393 で検査を追加） | 未解決 | main には検査が無い（`.github` と `tools` に `versionCode` の参照が 0 件）。PR #393 は未マージ。読める範囲（shallow）の履歴 47 版では、別の versionName が同じ code を持つ例は見つからなかった |
 | U-05 | CLAUDE.md に履歴が混ざる | 解決（2026-10-25） | 重みの節・D3 の版ごとの経緯（旧階層・旧値の列・指示の文言）を `docs/business-logic.md` §2「重みの経緯」へ移した。CLAUDE.md は現行値と変えない決定だけ。検査は無い（運用） |
 
-### 集計
+### 集計（3.723.0 時点）
 - 検証済み 11: B-01, B-02, B-04, B-05, B-06, B-08（C++）, L-01, L-04, L-06、および設計どおりかつテストのある B-07, L-05
 - 記録あり・テスト無し 2: B-03, M-02
 - 設計どおり 6: L-02, L-03, L-07, L-08, M-05, U-02

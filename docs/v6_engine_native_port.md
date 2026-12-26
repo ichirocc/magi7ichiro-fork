@@ -4,24 +4,11 @@ This is the complete native port of the Web **V6 / mirror** scheduling engine
 (`magi_python_mirror.py` + the V6 web worker), brought over from the standalone
 `MagiNative` reference build.
 
-## Why a separate package
+## Package
 
-The existing engine on `main` lives in `com.magi.app.engine` and already defines
-its own constraint model (`EngineConstraints.kt`: `C1`, `C2`, `C3`, `C41`, `C42`),
-its own `DeltaEvaluator`, and its own `C3Run`. The V6 mirror engine defines
-classes with the **same names** but different semantics (e.g. `c1` = in-window
-minimum vs. the resolved engine's gap band, `c2` = lower bound vs. upper cap).
-
-To avoid duplicate-declaration collisions — and to keep the two engine lineages
-from silently disagreeing — the entire V6 engine is isolated in
-**`com.magi.app.v6`**. The two packages share nothing except the model types in
-`com.magi.app.model`, so each lineage keeps its own authoritative semantics.
-
-This replaces the earlier `p11-bulk-sync` approach, which kept the engine in
-`com.magi.app.engine` and renamed the constraint rows to `P11C1..P11C42`. That
-partial sync shipped only a thinned subset (no `SaOptimizer`, no
-`V6LateOperators`, no `V6PortAnalyzer`, a 133-line stub `V6NativeOptimizer`,
-and only a smoke test). This port brings the full engine across verbatim.
+The engine lives in **`com.magi.app.v6`** and shares only the model types in
+`com.magi.app.model`. The older `com.magi.app.engine`, which this port was first
+placed next to, has been removed; `v6` is the only engine.
 
 ## Contents
 

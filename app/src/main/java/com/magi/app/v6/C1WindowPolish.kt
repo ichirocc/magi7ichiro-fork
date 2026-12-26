@@ -85,7 +85,7 @@ internal object C1WindowPolish {
             for (d in days) for (i in 0 until p.S) sb.append(work[i][d]).append(',')
             return sb.toString()
         }
-        // [C1 重複窓の連結成分化/測定中] components() 経路用（単一 shift を持たないため comp.start/end で束ねる）。
+        // [C1 重複窓の連結成分化/試験用] components() 経路用（単一 shift を持たないため comp.start/end で束ねる）。
         fun compSpanKey(staff: Int, start: Int, end: Int, days: List<Int>): String {
             val sb = StringBuilder().append(staff).append('|').append(start).append('|').append(end).append('|')
             for (d in days) for (i in 0 until p.S) sb.append(work[i][d]).append(',')
@@ -98,7 +98,7 @@ internal object C1WindowPolish {
         //   みなされ、探索されないままスキップ**されていた。同一スパンの重複は下の deadSpans（スパン
         //   内容ハッシュ）が引き続き弾き、走査全体は先頭の shouldStop() で予算内に収まる。
         val seenFocus = HashSet<String>()
-        // [C1 重複窓の連結成分化/測定中] 探索結果(patch)の採否だけを共通化する（analyze/components どちら
+        // [C1 重複窓の連結成分化/試験用] 探索結果(patch)の採否だけを共通化する（analyze/components どちら
         //   経由でも adopt-or-reject の意味論を完全に揃える＝分岐で挙動が分かれるのはループの起点だけ）。
         fun applyResult(res: C1RepairAnalysis.ExactResult, key: String) {
             solved++

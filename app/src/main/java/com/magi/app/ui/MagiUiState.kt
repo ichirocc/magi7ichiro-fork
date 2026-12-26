@@ -318,7 +318,7 @@ enum class EjectionChainMode {
     }
 }
 
-/** 設定画面「探索の強さ」。THOROUGH は測定中の4フラグを ON、NORMAL は既定値へ戻す（出力は従来どおり）。 */
+/** 設定画面「探索の強さ」。THOROUGH は調整用の4フラグを ON、NORMAL は既定値へ戻す（出力は従来どおり）。 */
 enum class SearchStrength {
     NORMAL, THOROUGH;
 

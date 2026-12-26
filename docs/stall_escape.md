@@ -36,7 +36,7 @@
 |---|---|
 | report | `ViolationReport`。`hard`・`weightedScore`・`total`・族別 `breakdown` |
 | HARD | `MirrorKeys.hard` = `groupViol`（群外）, `c3n`（禁止連続）, `covU`（人員不足）, `pref`（希望未充足）, `c3w`（希望前日の禁止）, `extWish`（拡張希望の違反、3.653.0） |
-| SOFT | それ以外の 15 族。HARD が下限でも改善余地が残る |
+| SOFT | それ以外の 18 族。HARD が下限でも改善余地が残る |
 | globalBest / elite / trajectory | ポートフォリオ全体の最良／ワーカーごとの保持最良／探索軌跡側の盤面（elite と同じとは限らない） |
 | focus | RSI が次に狙う族。`total` は「全違反セル起点の汎用修復」 |
 | epoch / round | ワーカーの役割実行単位／RSI 内部の探索単位 |
@@ -207,9 +207,9 @@ canExtra = ¬stopRequested ∧ ¬stagnationFired ∧ post.report.total > 0 ∧ �
 
 | 提案 | 状態 | 内容 |
 |---|---|---|
-| A: 追加待機 M | 未実装 | `c3nWallPlateau ∧ c3nWallProven ∧ B ≥ B_min` のとき `effStall = shortStall + M`（例 B_min=120 000 ms、M∈{15 000, 30 000, …}、8 000 ≤ M ≤ normalStall − shortStall）。未診断・診断 false・小予算は normalStall のまま。両端は測定済み: M=0 が DEFAULT、M=normalStall−shortStall が `c3nWallShortStall=false`（§11 の c3n 行: 60 s −1.6%・時間 1.75 倍、120 s 差なし・2.6 倍、300 s −0.7%・2.35 倍、いずれも非有意）。言える効果は「壁の成立後、最大およそ M ms の追加の無改善待機が入りうる」まで |
+| A: 追加待機 M | **もう作れない**（もとの「c3n 壁で早く止める」仕組みを 3.724.0 で無くした）。以下は当時の案 | `c3nWallPlateau ∧ c3nWallProven ∧ B ≥ B_min` のとき `effStall = shortStall + M`（例 B_min=120 000 ms、M∈{15 000, 30 000, …}、8 000 ≤ M ≤ normalStall − shortStall）。未診断・診断 false・小予算は normalStall のまま。両端は測定済み: M=0 が DEFAULT、M=normalStall−shortStall が `c3nWallShortStall=false`（§11 の c3n 行: 60 s −1.6%・時間 1.75 倍、120 s 差なし・2.6 倍、300 s −0.7%・2.35 倍、いずれも非有意）。言える効果は「壁の成立後、最大およそ M ms の追加の無改善待機が入りうる」まで |
 | B: 根拠の段階化 | 判定と表示へ組み込み済み（3.727.172、`V6PortAnalyzer.confirmForbiddenWalls`）。停止の判定には使わない | 停止の短縮そのものが 3.724.0 で無くなったので、証拠の強さは画面と記録の言い方だけに効く: 証明相当の壁＝「希望か手の固定を変えないかぎり崩せません」、経験的な壁＝「試した手では崩せませんでした」、崩す手が見つかった並び＝「崩せる」。壁条件に乗る経験的な壁の盤面は、実データ 4 件・合成 174 盤面には無かった（2026-10-09、`tools/loop/WallFixtureProbe.kt`、§11） |
-| C: 適応閾値 | 実装済み・既定 OFF・**計測で否決**（`PolishGate.adaptiveStall`、3.643.0。腕は再計測用に残す） | `adaptive = clamp(max(直近 ADAPTIVE_STALL_WINDOW=8 個の改善間隔) × ADAPTIVE_STALL_FACTOR=3, shortStall, normalStall)`（間隔が ADAPTIVE_STALL_MIN_GAPS=3 個未満なら無し）、`effStall = min(effStall_DEFAULT, adaptive)`（`V6FinalPort.adaptiveStallMs`・`effectiveStallMs(adaptiveMs)`）。間隔は `WatchdogBest.observe` が改善と改善の間だけ記録する（開始から最初の改善までは含めない）。縮めるのは通常分岐だけ＝床・壁の短い閾値より短くはならず、発火式の三条件（§5.4）はそのまま。動機: 通常閾値は予算の 9/10（300 s で 270 s）で実質発火しない（§5.7）。危険: 序盤の密な改善のあと大域ロールが遅い改善を出す局面を切る＝短縮方向にしか働かないので、測定で負ければ入れない。観測は `Watchdog` 行の「通常=長…s→適応…s」と「・適応閾値=…（改善間隔 N 個・最大 X s×3）」。測定（2026-10-09、blocked_covu・120 s・5 seed×2 rep、§11）: 適応は 15〜21 s の閾値で 40〜61 s に止まり（時間 −71 s）、weighted は +412 悪化（95% 区間 [−744, −74]＝決定・既定が良い）、必須は同じ 4。序盤の密な改善間隔が後半の遅い改善を切る＝動機のギャップは埋まるが品質を落とす。既定 OFF のまま否決。再提案は係数・窓・予算を変えて測ってから |
+| C: 適応閾値 | **計測で否決し、部品も 3.724.0 で消した**（旧 `PolishGate.adaptiveStall`、3.643.0）。以下は当時の形 | `adaptive = clamp(max(直近 ADAPTIVE_STALL_WINDOW=8 個の改善間隔) × ADAPTIVE_STALL_FACTOR=3, shortStall, normalStall)`（間隔が ADAPTIVE_STALL_MIN_GAPS=3 個未満なら無し）、`effStall = min(effStall_DEFAULT, adaptive)`（`V6FinalPort.adaptiveStallMs`・`effectiveStallMs(adaptiveMs)`）。間隔は `WatchdogBest.observe` が改善と改善の間だけ記録する（開始から最初の改善までは含めない）。縮めるのは通常分岐だけ＝床・壁の短い閾値より短くはならず、発火式の三条件（§5.4）はそのまま。動機: 通常閾値は予算の 9/10（300 s で 270 s）で実質発火しない（§5.7）。危険: 序盤の密な改善のあと大域ロールが遅い改善を出す局面を切る＝短縮方向にしか働かないので、測定で負ければ入れない。観測は `Watchdog` 行の「通常=長…s→適応…s」と「・適応閾値=…（改善間隔 N 個・最大 X s×3）」。測定（2026-10-09、blocked_covu・120 s・5 seed×2 rep、§11）: 適応は 15〜21 s の閾値で 40〜61 s に止まり（時間 −71 s）、weighted は +412 悪化（95% 区間 [−744, −74]＝決定・既定が良い）、必須は同じ 4。序盤の密な改善間隔が後半の遅い改善を切る＝動機のギャップは埋まるが品質を落とす。既定 OFF のまま否決。再提案は係数・窓・予算を変えて測ってから |
 
 出荷条件（両方）: §13 の 4 の作法で測り、事前に決めた基準を満たすこと。引き分け・負けは DEFAULT 維持で §11 に 1 行。
 
@@ -392,7 +392,7 @@ E10 の停滞早期終了（best が枠の 1/5（下限 3 s）無改善で早期
 | 戦略的振動／nonlinear restart／GLS スイープ／targeted-perturb／big-destroy／softFocusProb | 否決 | 2.55.0・2.58.0・2.56.0・3.95.0 |
 | 「修復途中の進捗」を停滞判定へ | 実装不要 | `improvedThisEpoch` が正式比較器で HARD 優先に拾っている（backlog #26） |
 | 同点の盤面を足場にした停滞脱出（プラトー探索 B） | 否決 | 停滞盤面 15 枚（5 データ×3 seed）×3 反復、同じ盤面・同じ持ち時間: 後処理直行に 10 s 3 勝 27 敗・30 s 9 勝 19 敗（2026-10-07） |
-| 適応閾値（`adaptiveStall`、§5.8 C） | 既定 OFF 温存＝**否決** | blocked_covu・120 s・5 seed×2 rep（`handleoptimize_adaptive_blockedcovu120_2026-10-09.csv`）: 10 対で weighted 差（既定−適応）の平均 −412、95% 区間 [−744, −74]、既定が良い 7／悪い 3、必須は全 run 4、時間 −71 s（適応は 40〜61 s で停止、閾値 15〜21 s）。品質を落として時間を買う＝入れない（2026-10-09） |
+| 適応閾値（旧 `adaptiveStall`、§5.8 C） | **否決**・3.724.0 で撤去 | blocked_covu・120 s・5 seed×2 rep（`handleoptimize_adaptive_blockedcovu120_2026-10-09.csv`）: 10 対で weighted 差（既定−適応）の平均 −412、95% 区間 [−744, −74]、既定が良い 7／悪い 3、必須は全 run 4、時間 −71 s（適応は 40〜61 s で停止、閾値 15〜21 s）。品質を落として時間を買う＝入れない（2026-10-09） |
 | 60 s モデルの品質（V1、3.666.0 で測定） | 既定 60 s を維持（品質と時間の交換＝業務判断、2026-10-13） | sample_v6・blocked_covu × seed 1〜4・workers 4（`handleoptimize_budget60v300_2026-10-13.csv`、腕 `budget`）: 8 対で weighted 差（60 s−300 s）の平均 +263、95% 区間 [+54, +524]＝**60 s が悪いと決定**（7/8、符号検定 p=0.070）。差は約 1%（sample 平均 +110・blocked 平均 +417）。必須は全対で同じ（1・4）。時間は平均 −186 s（60 s 腕の実時間は sample 約 34〜40 s＝壁の短い閾値で早期終了、blocked 約 79 s＝締切まで）。300 s へ戻すかは時間と品質の交換＝利用者の判断（既定の 60 s は 2026-10-13 の利用者指示） |
 | 停滞の通常閾値の割合を 0.5 に（T1、3.666.0 で測定） | 既定 0.9 を維持＝**未決**（割合は HF77 の対象。再提案は 136 対規模で測ってから） | 同じ 2 件 × seed 1〜8・60 s（`handleoptimize_earlystall05_60_2026-10-13.csv`＋`_seeds5-8_`、腕 `earlystall`、`MAGI_HO_FRACTION=0.5`）: 16 対で weighted 差（0.9−0.5）の平均 +59、95% 区間 [−126, +210]、0.9 が悪い 11／良い 5（p=0.21）、必須は全対で同じ、時間差 +6 s。最初の 8 対は +125 [−39, +290] だったが、追加の 8 対で −1007 の外れ（blocked seed 6）が出て縮んだ。区間を 0 から外すには約 136 対＝今は入れない |
 | 余った時間を玉突きの深い探索へ（3.667.0 で測定） | **否決**＝既定 OFF 温存（`PolishGate.ejectionUseLeftover`、腕 `leftover`） | 利用者「60秒で悪化するので、その分を後半処理で取り返します」（2026-10-14）。深い探索の上限を 10 s から「締切までの残り」へ広げる。sample_v6・blocked_covu × seed 1〜8・60 s（`handleoptimize_leftover_60_2026-10-14.csv`）: 16 対で weighted 差（OFF−ON）の平均 −115、95% 区間 [−282, +26]、勝ち負け 8／8、必須は全対で同じ、時間差 −2 s。ON でも実時間はほぼ変わらない（sample 約 31〜34 s で終わる）＝深い探索は起点の候補が尽きて止まり、余った時間を使い切れない。60 s の約 1% の損失（V1）はこの手では埋まらない |

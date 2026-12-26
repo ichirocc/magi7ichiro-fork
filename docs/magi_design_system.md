@@ -20,8 +20,8 @@ Apple直コピーではなく **Jetpack Compose / Material 3 に自然に落と�
 | Phase | 内容 | 状況 |
 |---|---|---|
 | A | テーマ整備（色・角丸・タイポ・スペーシング） | ✅ 色/角丸/タイポ（`MainActivity.MagiTheme`） + ✅ `MagiTokens`（spacing/意味色） |
-| B | 共通コンポーネント（カード/タイル/チップ/セグメント/ゲージ/ダイアログ） | 🟡 `MagiSegmentedControl`/`MagiScoreGauge`/`MagiTagChip`/`BigStat`/`Affordance.kt`✅ 他⬜（3.409.10 で実測して訂正） |
-| C | 画面反映（ホーム/勤務表/分析/編集/設定） | 🟡 ホーム✅ 勤務表(非色手がかり3段階)✅ 分析(ゲージ)🟡 編集(3ドア＋年間マスター5節)✅ 設定(冗長除去・見出し統一)✅（**§5 に現物を記載**・3.425.0 で実測して訂正。旧記述の「カレンダー」表示は存在しない） |
+| B | 共通コンポーネント（カード/タイル/チップ/セグメント/ゲージ/ダイアログ） | 🟡 `MagiSegmentedControl`/`MagiScoreGauge`/`MagiTagChip`/`BigStat`/`Affordance.kt`・`MagiGroup`・`MagiCardHeader` ほか（§4 の表） |
+| C | 画面反映（今月/勤務表/条件/設定。3.727.181 で 4 タブ） | 🟡 ホーム✅ 勤務表(非色手がかり3段階)✅ 分析(ゲージ)🟡 編集(3ドア＋年間マスター5節)✅ 設定(冗長除去・見出し統一)✅（**§5 に現物を記載**・3.425.0 で実測して訂正。旧記述の「カレンダー」表示は存在しない） |
 | D | 画面最適化（横/折りたたみ等） | 対象外（ユーザー指示により非対応） |
 
 ---
@@ -131,45 +131,23 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 
 ---
 
-## 4. 共通コンポーネント仕様（API 確定）
+## 4. 共通コンポーネント仕様
 
-すべて `com.magi.app.ui.components`（新規パッケージ）に置く想定。既存composableは移行先を併記。
+部品は `com.magi.app.ui`（`MagiComponents.kt`・`Affordance.kt` など）にある。最初の設計で決めた 14 個のうち、別の名前で入ったものと作らないものは次のとおり（番号は当時のまま）。
 
-### 4.1 MagiCard ⬜
-```kotlin
-@Composable fun MagiCard(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-)
-```
-- 形状 `shapes.medium`(20) / 面 `surface` / 内余白 `lg`(16) / 子間 `md`(12)。
-- onClick 非null時は `Card(onClick=…)`。タップ領域は最小 48dp を侵さない。
-- 既存 `Card(...){ Column(padding(16), spacedBy(12)) }` パターンの置換。
-
-### 4.2 セクション見出し ⬜（`MagiSectionHeader` は 3.409.10 で撤去）
-- 実装はあったが**呼出0のまま採用されなかった**（約660コミット）。実際の見出しは
-  `CollapsibleSection(title=…)`（条件タブの折りたたみ節）と、カード内で直接書く
-  `typography.titleMedium`（51箇所）で成り立っている。使われない部品を「用意されている」と
-  示し続けると、3.409.8 のように**この ✅ を根拠に撤去を見送る**判断を招くため、部品ごと撤去した。
-- 51箇所を共通部品へ寄せるのは、視覚上の利得が無い割に回帰リスクのある大きな改修＝別途の判断。
-
-### 4.3 MagiStatCard / BigStat 🟡（`BigStat` 実装済 → 名称統一）
-```kotlin
-@Composable fun MagiStatCard(label: String, value: String, accent: Color? = null, modifier: Modifier = Modifier)
-```
-- value=`headlineSmall`(24 Bold・等幅数字)、label=`labelMedium`+`onSurfaceVariant`。
-- accent 指定時は value をその色に。複数並置は `Row{ Modifier.weight(1f) }`。
-
-### 4.4 MagiQuickActionTile ⬜（`QuickActionTile` は**存在しない**。3.409.10 で ✅ を訂正）
-```kotlin
-@Composable fun MagiQuickActionTile(
-    icon: ImageVector, title: String, container: Color, onClick: () -> Unit,
-    enabled: Boolean = true, modifier: Modifier = Modifier,
-)
-```
-- 形状 `shapes.large`(24) / 高さ最小 86dp / パステル容器色 / アイコン上・タイトル下。
-- `enabled=false`（実行中）は淡色＋クリック無効。グリッドは2〜3列 `QuickActionGrid`。
+| 番号 | 設計のときの名前 | いま |
+|---|---|---|
+| 4.1 | MagiCard | `Card`＋`magiCardColors()`、設定風のまとまりは `MagiGroup`・`MagiGroupRow` |
+| 4.2 | セクション見出し | `MagiCardHeader`（カード）・`TileTitle`（小さい札）・`CollapsibleSection`（畳む節） |
+| 4.3 | MagiStatCard | `BigStat` |
+| 4.4 | MagiQuickActionTile | 作らない（ホームのタイルは 3.112.0 で撤去） |
+| 4.7 | MagiLabeledSlider | 作らない（数字は選ぶタイルと ± のボタン） |
+| 4.9 | MagiListRow | `MagiGroupRow` |
+| 4.10 | MagiEditSheet | `DialogHeader`＋共有ボタン＋`W1Shell`（§4.14） |
+| 4.11 | MagiColorPickerRow | `ColorPickerDialog` |
+| 4.12 | MagiCalendarMonthView | 作らない（月カレンダーは 3.193.0 で撤去、日を選ぶ丸は `CalendarDayNumber`） |
+| 4.13 | MagiScreenScaffold | 作らない。大タイトルは `MagiScreenTitle` |
+| — | （あとから追加） | `MagiPrimaryButton`・`MagiOutlinedButton`・`MagiTextButton`・`MagiFilterChip`・`RemovableChip`・`MagiAlertDialog`・`MagiNoticeCapsule` |
 
 ### 4.5 MagiSegmentedControl ✅（Time Allowances テイスト）
 ```kotlin
@@ -177,7 +155,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```
 - `Surface` を並べた自前の描画（溝＝`surfaceVariant` のカプセル、各セグメントは `Surface(onClick)`）。
 - 選択中=白いピル（`surface`）＋`outline` 1dp の輪郭＋太字（リデザイン B段 手順15。淡い面だけでは溝と見分けられない）、各セグメント最小高 48dp。
-- 用途: 勤務表の 月/週/スタッフ別 切替、設定の実行モード、編集の制約レベル（標準/強い/弱い）。
+- 用途: 条件タブの区分（月次条件／職員管理／年間マスター）、希望｜必要人数、表示のかんたん／プロ など。
 
 ### 4.6 MagiScoreGauge ✅（Time Allowances の中央大数値）
 ```kotlin
@@ -185,14 +163,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 ```
 - 中央に大数値（`displaySmall`＝40sp Bold・等幅数字。リデザイン A段 手順6）、下に 8dp の `LinearProgressIndicator(progress=score/max)`。
 - 色: score高=green / 中=blue / 低=orange（しきい値は呼び出し側）。
-- 用途: 今月タブの総合スコア、ホームの満足度（`CopilotCard` の満足度行を置換可）。
-
-### 4.7 MagiLabeledSlider ⬜
-```kotlin
-@Composable fun MagiLabeledSlider(label: String, value: Int, range: IntRange, onChange: (Int) -> Unit, suffix: String = "")
-```
-- 行: 左ラベル(`titleSmall`) / 右現在値(`titleMedium` 強調) / 下 `Slider`。
-- 用途: 設定（実行時間・仮説数1..5・研磨強度・並列数）、編集（必要人数・制約強度）。
+- 用途: 今月タブの総合スコア。
 
 ### 4.8 MagiTagChip ✅（Reminders のカテゴリ）
 ```kotlin
@@ -201,49 +172,8 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 - カプセル / 枠なし / `color.copy(alpha=.14f)` 背景 + `ensureReadable` を通した `color` 文字 / 余白 横 12・縦 8dp（リデザイン A段 手順6 で 1dp の枠を外した）。
 - 用途: シフト種別・制約タグ・希望タグ・違反タグ・グループタグ。
 
-### 4.9 MagiListRow ⬜（Reminders の軽い一覧）
-```kotlin
-@Composable fun MagiListRow(leadingIcon: ImageVector? = null, title: String, subtitle: String? = null,
-                            trailing: @Composable (() -> Unit)? = null, onClick: (() -> Unit)? = null)
-```
-- 左アイコン色付き / 中央 title+subtitle 階層 / 右 件数or状態（`MagiTagChip` 等）。行高 最小 56dp。
-- 用途: スタッフ/制約/希望/アラート/違反内訳の一覧。
-
-### 4.10 MagiEditSheet ⬜（Reminders の編集ダイアログ / ボトムシート）
-```kotlin
-@Composable fun MagiEditSheet(title: String, onDismiss: () -> Unit, onConfirm: () -> Unit,
-                              confirmEnabled: Boolean = true, content: @Composable ColumnScope.() -> Unit)
-```
-- `ModalBottomSheet`。上に title(`titleLarge`)、本文は入力欄を目立たせる、下に明確な確定/取消ボタン（最小48dp）。
-- 用途: スタッフ編集・希望編集・必要人数編集・色設定。既存 `ShiftPickerSheet` と作法を統一。
-- **実装メモ（v3.35）**: 専用 `MagiEditSheet` 名では作らず、**§4.14 の `DialogHeader`＋共有3ボタン＋`W1Shell`** で同等を実現（タイトル＋右上✕／確定=右・取消=左・48dp）。ボトムシート（`ShiftPickerSheet`/`WishBulkSheet`）も `DialogHeader` を共有し作法統一済み。
-
-### 4.11 MagiColorPickerRow ⬜
-```kotlin
-@Composable fun MagiColorPickerRow(selected: Color, palette: List<Color> = MagiAccent.all, onSelect: (Color) -> Unit)
-```
-- 丸いカラーチップ（36dp）横並び、選択中はリング。既存 AlertDialog 色ピッカーの置換。
-
-### 4.12 MagiCalendarMonthView / DayShiftCell / ShiftEventPill ⬜（3.409.10 で ✅ を訂正）
-> 実装はこの形になっていない。勤務表は `MagiFlatGrid`/`FlatCell`（横スクロールの格子）で、
-> 月カレンダー（`StaffCalendarCard`/`CalendarCell`）は **3.193.0 でユーザー判断により撤去**済み。
-> 以下は当時の設計案として残す。
-```kotlin
-@Composable fun MagiCalendarMonthView(year: Int, month: Int, days: List<DayCell>, onDayClick: (Int) -> Unit)
-data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: Boolean, val shortageNote: String?)
-@Composable fun ShiftEventPill(symbol: String, color: Color)
-```
-- 日曜始まり・曜日ヘッダ（`月火水木金土日`）。日付は大きく左上、シフトは小さな色付きピル、右上に違反マーカー（赤）、下部に人員不足/過剰の補助。
-- セル最小 64dp 角丸 `small`(16)。違反日は赤みの補助表示（背景 `error.copy(alpha=.08f)`）。
-- `CalendarModeSwitcher` = `MagiSegmentedControl(["月","週","スタッフ別"])`。
-
-### 4.13 MagiScreenScaffold ⬜
-```kotlin
-@Composable fun MagiScreenScaffold(title: String, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit)
-```
-- `background` 地 / 上部に大タイトル / 縦スクロール `Column(padding(horizontal=screenH), spacedBy(section))`。
-- 既存の各タブ Column ラッパを段階的に置換。
-- **大タイトルだけ先に実装済み（リデザイン A段 手順3）**: `MagiScreenTitle(text, modifier)`（`MagiComponents.kt`、`headlineMedium`・`onBackground`・`heading()`）を各タブ本文の先頭（`MagiApp` の縦スクロール列の最初）に置く。上部バーは「MAGI」の文字＋状態の札だけで、画面名は薄い帯に縮んだときだけ出す。タブ切替は本文の 150ms フェードイン。
+### 4.13 画面の外枠と、あとから入れた共通部品
+- **大タイトル（リデザイン A段 手順3）**: `MagiScreenTitle(text, modifier)`（`MagiComponents.kt`、`headlineMedium`・`onBackground`・`heading()`）を各タブ本文の先頭（`MagiApp` の縦スクロール列の最初）に置く。上部バーは「MAGI」の文字＋状態の札だけで、画面名は薄い帯に縮んだときだけ出す。タブ切替は本文の 150ms フェードイン。
 - **カードの見出し（リデザイン A段 手順4）**: `MagiCardHeader(title, modifier, trailing)`（`MagiComponents.kt`、`titleMedium`・`heading()`＋右端の補助 1 つ）。既存カードは 3.727.162 の手順 7〜13 で置き換えた。島（`MagiGroup`）の見出しは上に 4dp（積んだ島の間 8→12dp）、`ScopeHeaderCard` の副題は `bodySmall`。
 - **ボタンの共通ラッパー（リデザイン A段 手順5）**: `MagiPrimaryButton`（塗り）/ `MagiOutlinedButton`（外枠）を `MagiComponents.kt` に新設（capsule・最小の高さ 48dp・labelLarge・横余白 20dp、色は Material の既定）。`MagiTextButton` の形の既定を capsule に（地 onSurface 8% は不変）。画面側の直呼びは 3.727.162 の手順 7〜13 で置き換えた（色つきのボタンなど、直呼びのまま残した物を除く）。
 - **チップ・ゲージ・ダイアログ・注記（リデザイン A段 手順6）**: `MagiTagChip` は枠なし・地 14%・余白 横 12/縦 8。`MagiScoreGauge` は数値 `displaySmall`（等幅数字）・バー 8dp。`MagiAlertDialog` は題 `titleLarge`・題と本文の間 16dp。`SectionNote` は面なしの `bodySmall` 1 文。
@@ -265,12 +195,12 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 
 ## 5. 画面反映（**いま画面にある構成**）
 
-> §4 が「作りたい共通部品の目録（⬜=未実装を含む）」なのに対し、**§5 は現物だけ**を書く。
+> **§5 は現物だけ**を書く。
 > 撤去した部品の名前は `>` 引用で「存在しない」と明示して残す（旧記述をそのまま消すと、
 > 古い版を読んだ人が「あるはずのものが無い」と探し直すため）。
 
-> 下図は **トークン正確モック**（`MainActivity.kt`/`MagiApp.kt` の実トークンで描画）であり、
-> 実機スクリーンショットではない。`tools/mock_render_dogfood.py`（要 `pip install pillow`）で再生成できる
+> 下図は **6 月の見た目の古い見本**（道具で描いた絵。実機の写真ではない）。色・タブ・カードの並びは今と違い、
+> カレンダーの表示はもう無い。今の画面の正は本文と `docs/screen_spec.md`。`tools/mock_render_dogfood.py`（要 `pip install pillow`）で再生成できる
 > （出力先 `docs/screens/`）。運用フロー **初期解 → 手動修正 → 最適化** をたどって検証した版。
 
 | 画面 | 図 |
@@ -337,8 +267,9 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 
 ![ダイアログ](screens/05_dialog.png)
 
-### 5.4 分析 🟡
-上部に **一般/プロ** 切替(`proMode`)。**`ViolationHubCard`**（3.459.0＝旧`ConfirmListCard`/`AttentionCardsSection`/
+### 5.4 今月タブの診断（旧「分析」）🟡
+一般/プロの切替は設定タブの「表示」。いまの構成は 1 つ下の [3.727.152]・[3.727.185] の行、`ViolationHubCard` は撤去済み。以下は当時の構成:
+**`ViolationHubCard`**（3.459.0＝旧`ConfirmListCard`/`AttentionCardsSection`/
 `BreakdownCard`の3枚を統合。①見出し＋設定見直し件数 ②勤務表タブと共有するE7族フィルタ(6バケツ) ③一覧／
 日別・人別／内訳の3ビューを切り替えるセグメント。各ビューの中身は`ConfirmListBody`(箇所単位・重大度リスト)/
 `AttentionBody`(日別・人別＋「要確認のみ」トグル)/`BreakdownBody`(**違反内訳=全24種/100%**・fair/weekly含む・
@@ -401,7 +332,7 @@ data class DayCell(val day: Int, val pills: List<ShiftPill>, val hasViolation: B
 
 4. **色だけに頼らない（WCAG 1.4.1 / 色覚多様性）**
    - 根拠: WCAG 2.1 SC 1.4.1 Use of Color; Color Universal Design (CUDO)。
-   - 担保: 違反は色＋**形**（必須=実線枠＋塗りドット／要調整=破線枠＋中空リングドット）＋凡例。テーマに「見やすさ(UD)」を用意。
+   - 担保: 違反は色＋**形**（必須=実線枠＋塗りドット／要調整=破線枠＋中空リングドット）＋凡例。配色は明 1 つ（`docs/DESIGN.md` §3.1）。
 
 5. **コントラスト（WCAG 1.4.3）**
    - 根拠: WCAG 2.1 SC 1.4.3 Contrast (Minimum) 4.5:1（本文）。

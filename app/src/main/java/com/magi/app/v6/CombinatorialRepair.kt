@@ -97,7 +97,7 @@ object CombinatorialRepair {
         p: Problem? = null,
         /** [Iteration 2] 結合に使われず残った候補の受け皿（後処理チェーン全体の違反連結成分修復へ回す）。 */
         leftover: MutableList<Candidate>? = null,
-        /** [測定中/3.512.6] true なら2人組(k=2)の全組合せぶん（`pairCap` 上限）は連続不採用でも
+        /** [試験用/3.512.6] true なら2人組(k=2)の全組合せぶん（`pairCap` 上限）は連続不採用でも
          *  打ち切らない。isBetter ゲートは不変＝退化なし、増えるのは試す回数のみ（経緯: history 3.512.6）。 */
         exhaustPairs: Boolean = false,
         pairCap: Int = 5_000,

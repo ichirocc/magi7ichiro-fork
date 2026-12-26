@@ -25,11 +25,11 @@ internal object CyclicSwapWeeklyPolish {
      */
     fun applyCyclicSwapPolish(
         state: MagiState, schedule: Array<IntArray>, maxPasses: Int = 4,
-        /** [3.511.2/測定中] k=3 の先の循環人数の上限。既定 3=k=2,3 の全列挙のみ（挙動不変）。4/5 にすると
+        /** [3.511.2/試験用] k=3 の先の循環人数の上限。既定 3=k=2,3 の全列挙のみ（挙動不変）。4/5 にすると
          *  k=4,5 の循環を全列挙でなくランダム試行（[kTrialsPerDay]）で追加する（backlog #12(b)/#13(e)）。
          *  全列挙は S=30 で k=5 なら 1 日あたり C(30,5)=142,506 通り×4 方向と組合せ爆発するため避ける。 */
         maxK: Int = 3,
-        /** [3.511.2/測定中] maxK>=4 のときだけ使う、1 日・1 k 値あたりのランダム試行数上限。 */
+        /** [3.511.2/試験用] maxK>=4 のときだけ使う、1 日・1 k 値あたりのランダム試行数上限。 */
         kTrialsPerDay: Int = 20,
         seed: Long = 0L,
         shouldStop: () -> Boolean = { false },

@@ -215,10 +215,6 @@ ViewModel ハブ
 - `V6NativeOptimizer.kt` — 公開入口（`optimize`・`softPolishOnly`）と方針の選択。探索器は下の `PortfolioSearch.kt` ほか（P10）。
 - `V6HotfixPasses.kt`/`V6LateOperators.kt`/`V6SearchOperators.kt` — 後処理チェーン（`runPostOptimization`）と各オペレータ。
 - `PenaltyWeights.kt` — 修復の候補選び・研磨の見積りの重み（`MirrorKeys.weights` の写し、2026-10-24）。
-- `RestZeroWindowLns.kt` — **休0日の窓LNS**（3.555.0、既定 OFF＝`PostOptimizationParams.restZeroWindowLnsEnabled`）。休の必要人数を明示した日に
-  休が余るとき、前後の窓を職員ごとの窓内並べ替えで組み直す。外側で夜勤型シフト（翌日が自分か休に限られる＝2 長の禁止連続から判定）の
-  担当列を列挙（対象日の強制休が少ない順）、窓の外の同日交換で夜勤を人から人へ移す候補（1〜3 日）も試し、内側で日ごとのビーム
-  （推定は日内で決まる族だけ）、完成盤面は正式チェッカーで keep-best。最終段・退避（CovORelief）の前。C# は `V6HotfixPasses.RestZeroLns.cs`。
 - `ObjectiveWeights.kt` — **採点の重みの方式**（3.727.37）。`WEIGHTS`＝`MirrorKeys.weights`（エンジン単体の既定）／`PRIORITY`＝T1 200・T2 20・T3 1（アプリの既定、3.727.40）。評価器・差分評価・チェッカーの weightedScore・研磨/修復の見積り（`PenaltyWeights`・`ObjectiveWeights.of`）・C++（`SoftW`、`nativeSetSoftWeights`）が読む。表示の重み（色・重なり）は `MirrorKeys.weights` のまま。
 - `TierObjective.kt` — **重みを使わない目的関数の P1**（3.727.36、`docs/weightless_objective.md` §4・§8）。段の鍵（許容ライン 0）・T1 の職員ごとの不満・fair の leximin を出し、作成の終わりのログ「段の鍵」に並べる。**採否には使わない**（出力不変）。職員ごとの量はチェッカーと同じ数え方（`TierObjectiveTest` が合計の一致を固定）。
 - `MembraneCellLns.kt` — **膜の細胞 LNS**（3.727.19、3.727.20 で既定 ON＝`PolishGate.membraneCellLns`）。個人の違反が多い職員＋同じグループの職員 5 名×全期間を細胞にして焼きなまし、`betterReport` で良いときだけ書き戻す後処理の最終段。設計と測定は `docs/membrane_search.md` §10・§11。
@@ -226,16 +222,16 @@ ViewModel ハブ
 - `CovOReliefPolish.kt` — **人員過剰(covO)の退避研磨**（3.554.0）。過剰セルの在勤者を、受け皿のある担当可シフト（B4 のような需要 0 の
   シフトを含む）へ 1 セルずつ動かし、正式チェッカーの `betterReport` で採る。`V6PortAnalyzer.diagnoseSurpluses` が「移すだけで良くなる」と
   見つける手と同じ探索を修復として行う。後処理チェーンの最終段（成分修復の後・HF70 の前）＝後続パスが無いので旧チェーンの結果より
-  悪くならない（`PostOptimizationParams.covOReliefEnabled`。HF66 直後にも置く `covOReliefEarly` は tools/loop で経路が揺れたため 2026-09-25 撤去）。
+  悪くならない（常に動く。HF66 直後にも置く `covOReliefEarly` は tools/loop で経路が揺れたため 2026-09-25 撤去）。
   C# は `V6HotfixPasses.CovORelief.cs`。
 - `ViolationComponentRepair.kt` — **違反起点のトランザクション修復**（Iteration 2 第一弾, 3.505.0）。各研磨パスが単独で不採用にした候補
   （`CombinatorialRepair.Candidate`＝`CyclicSwapResult.rejectedCandidates` で巡ごとに集める）を、違反（セル/回数/人数）を起点に
   「主候補＋職員か日を共有する助候補」へ絞り、`DeltaEvaluator` の推定＋厳密ピンの事前枝刈りでビーム、commit は正式チェッカーの
   `betterReport`。3.505.4 から起点からの候補生成（半径 1）を**共同 LNS の後の最終段**でだけ行う（`componentRepairFinal`。巡の中で行うと
-  単セル covU 修正が LNS の余地を先に使い実データで HARD 退行）。`PostOptimizationParams.componentRepairEnabled`（3.505.1 で**既定 ON**＝Iteration 2 のベンチで必須退行 0・新良 68/同等 249/旧良 23、
+  単セル covU 修正が LNS の余地を先に使い実データで HARD 退行）。常に動く（3.505.1 で既定 ON にし、切り替えは後に外した＝Iteration 2 のベンチで必須退行 0・新良 68/同等 249/旧良 23、
   10% ゲートは未達なので §6 のハイブリッド併用として温存。数値は `docs/history/3.4xx.md`）。
 - `V6SwapSuggester.kt` — **`FixSuggester.suggest(...)`**（ユーザー向け修復提案。7種の手を探索）。
-- `ConstraintCatalog.kt` — 違反の族 21 個の表（必須か・位置の空間 セル/回数/人数/偏り）。重みは `MirrorKeys.weights` を読むだけ（全面改修 P5）。
+- `ConstraintCatalog.kt` — 違反の族 24 個の表（必須か・位置の空間 セル/回数/人数/偏り）。重みは `MirrorKeys.weights` を読むだけ（全面改修 P5）。
 - `PortfolioSearch.kt`／`AlnsSearch.kt`／`RsiSearch.kt` — 探索器（適応ポートフォリオ・多ワーカー／V5 の SA 多点・ALNS／RSI・RSI++、全面改修 P10b で `V6NativeOptimizer` から分けた）。`V6NativeOptimizer` は公開入口と方針の選択。
 - `SearchPolish.kt` — 探索直後の研磨（`hf80PostPolish`、全面改修 P10c）。各探索の最後と「自動で整える」から呼ぶ。後処理チェーン（`V6HotfixPasses`）とは別。
 - `SearchCommon.kt` — 探索器と公開入口が共有する小関数（`better`・`nowMs`・`actualSeed`・`extBanInDiff`、全面改修 P10e）。依存は入口 → 探索器 → ここの一方向。
@@ -251,7 +247,8 @@ UI は `app/src/main/java/com/magi/app/ui/`:
   ジョブ: `job`/`checkJob`/`fixJob`（連続タップ競合回避）。
   extension 関数の分割先（state/currentSchedule の書き込みは本体だけ、拡張は読むか本体の入口を呼ぶ）:
   `MagiViewModelFixSuggestions.kt`（変更案の探索・確認の画面・適用、全面改修 P6a・P6d）／ `MagiViewModelRelaxTrial.kt`（設定を緩める試算と承認フロー、P6b）／
-  `MagiViewModelWishTrial.kt`（希望を取り消したらの試算、P6c）／ `MagiViewModelRestCap.kt`（休の上限を増やすと良くなる日。計算は `v6/RestCapTrial.kt`、文は `RestCapText.kt`）／ `MagiViewModelCsv.kt`（CSV 取込、P6e）／ `MagiViewModelConditions.kt`・`MagiViewModelConstraints.kt`・`MagiViewModelWs1.kt`・`MagiViewModelIo.kt`（既存）。
+  `MagiViewModelWishTrial.kt`（希望を取り消したらの試算、P6c）／ `MagiViewModelRestCap.kt`（休の上限を増やすと良くなる日。計算は `v6/RestCapTrial.kt`、文は `RestCapText.kt`）／ `MagiViewModelCsv.kt`（CSV 取込、P6e）／ `MagiViewModelConditions.kt`・`MagiViewModelConstraints.kt`・`MagiViewModelWs1.kt`・`MagiViewModelIo.kt`（既存）／
+  `MagiViewModelAi.kt`（端末内 AI での入力）／ `MagiViewModelDiagnostics.kt`（原因の診断）。
 - `MagiUiState.kt` — `schedule`, `staffNames`, `staffGroupSymbols`, `shiftSymbols`, `countViolations("i,k")`,
   `needViolations("k,j")`, `needFamilies("k,j")`, `breakdown` 等。
   （`resultSchedule` は `MagiViewModel` のメンバで `UiState` には無い。UiState 側の結果スナップショットは

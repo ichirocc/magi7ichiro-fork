@@ -295,8 +295,8 @@ object ConstraintCatalog { val all: List<ConstraintSpec> /* 21 件 */ }
 | E-6 を足しても出力が変わらないか | 現行の `PostChain` は段の例外を外へ投げ、`handleOptimize` の catch で E-2 になる。E-6 は「その段だけ捨てて続ける」なので**出力が変わる可能性がある**。→ 方針: P4 では現行と同じく外へ投げる挙動を保ち、E-6 は改修の外（§11 の別手続き）とする。上表の E-6 は**改修後の目標ではなく将来案**として扱い、P4 の受け入れには使わない |
 | E-7 の判定順が `reportComparator` と同じか | `checkResultWorse` は hard → weighted → total（`:1525-1531`）。`betterReport` と同順。一致 |
 | B-10 を構造で守ると挙動が変わらないか | 現行も実行中の書き換え経路は無い（スイッチは実行中は無効）。値の読み取り時点が「開始時の写し」に変わるだけで、読む値は同じ。一致 |
-| E-8 の再試行が配線されているか | 配線のテストが無い（W6）。P1 の `SaveRetryWiringTest` で確かめるまで「未検証」とする |
-| B-11 の退化が JVM で通るか | ホストは `.so` を読めないため、退化経路を強制する試験用の口を P1 で足す。足すまで「未検証」 |
+| E-8 の再試行が配線されているか | 検証済み（`SaveRetryWiringTest`・`SaveRetryFileTest`） |
+| B-11 の退化が JVM で通るか | ホストは `.so` を読めないため、退化経路を強制する試験用の口を足した。検証済み（`NativeGateFallbackTest`・`NativeGateIntegrationTest`） |
 
 ---
 

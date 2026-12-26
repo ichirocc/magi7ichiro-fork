@@ -72,11 +72,9 @@ internal object RsiHypothesisOperators {
             //   cost(DestroyRepairMarginalCost.staffCountPenaltyAt)は既にaptを織込み済みのため、low/high/c2と同じ経路へ合流するだけで
             //   apt専用の新規オペレータ不要。ラウンド better() keep-best でゲート＝退化なし。
             // [同根の穴=weekly/fair] 同じ理由で weekly/fair も order に無く一度も focus されていなかった
-            //   （実データ検証: weekly L1偏差合計65(aptの37より大きい)・fair合計11）。DestroyRepairMarginalCost.staffCountPenaltyAt は
-            //   weekly/fair 未対応(曜日バケット・群平均を持たない)のため厳密な cost-aware 研磨ではないが、
-            //   destroyRepairStaff は職員1人の月全体を破壊再構築する汎用オペレータであり、weekly/fair が
-            //   支配的なときに専用ラウンドを割り当てるだけでも「total」の無指向な空振りより改善機会が増える。
-            //   ラウンド better() keep-best でゲート＝退化なし（厳密な cost 統合は将来の拡張候補）。
+            //   （実データ検証: weekly L1偏差合計65(aptの37より大きい)・fair合計11）。destroyRepairStaff の cost は
+            //   weekly/fair も数える（`weeklyMarginalAt`・`fairMarginalAt`、3.267.0）。
+            //   ラウンド better() keep-best でゲート＝退化なし。
             // [3.240.0/実機ログ起因=5ラウンド完全停滞の修正] destroyRepairStaff は「1人を丸ごと非希望日
             //   全休化→被覆穴のみ埋め直す」という1回で最大T(日数)セルを変える大きな摂動。covU focus の
             //   destroyRepairDay(1回で最大S(職員数)セル、repeat(6))と揃えるはずが、固定repeat(8)のまま

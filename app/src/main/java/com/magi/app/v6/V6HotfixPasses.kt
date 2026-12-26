@@ -138,14 +138,14 @@ object PolishGate {
     //   escape = ON5/OFF10（中立〜OFF寄り。3.306.0 の n=24 と合わせ2度目の中立）。
     //   hard 中央値はどちらも全データセットで不変。docs/algorithm_portfolio.md「廃止・統合済み」参照。
 
-    /** [E0/測定中] 前面の「つくる」で HARD が希望衝突の床に到達したら頭打ち（E0A＝後処理は通常／E0B＝研磨を省いて時間を返す）。
+    /** [E0/試験用] 前面の「つくる」で HARD が希望衝突の床に到達したら頭打ち（E0A＝後処理は通常／E0B＝研磨を省いて時間を返す）。
      *  既定 OFF＝実データ A/B を見て利用者が決める（docs/history 3.613.0）。背景 Worker には渡さない。 */
     @Volatile var wishConflictFloorMode: WishFloorMode = WishFloorMode.OFF
 
-    /** [測定中] C1 共同 LNS の直後に月全体の玉突き連鎖（`C1EjectionChainPolish`）を走らせる。既定 OFF＝段そのものを呼ばない。 */
+    /** [試験用] C1 共同 LNS の直後に月全体の玉突き連鎖（`C1EjectionChainPolish`）を走らせる。既定 OFF＝段そのものを呼ばない。 */
     @Volatile var c1EjectionChain: Boolean = false
 
-    /** [測定中] 同じ位置で全族起点の玉突き連鎖を走らせる。既定 OFF。[c1EjectionChain] と両方 ON ならこちらだけを 1 回走らせる。 */
+    /** [試験用] 同じ位置で全族起点の玉突き連鎖を走らせる。既定 OFF。[c1EjectionChain] と両方 ON ならこちらだけを 1 回走らせる。 */
     @Volatile var allFamilyEjectionChain: Boolean = false
 
     /** 玉突きを予察つきのパイプライン（[EjectionChainPipeline]）で行う。OFF 以外のとき従来の玉突き（どの置き場所も）は走らせない。
@@ -213,7 +213,7 @@ object PolishGate {
     /** 膜の細胞 LNS（`MembraneCellLns`、`docs/membrane_search.md` §11）を後処理の最終段に入れる。既定 **true**（2 腕比較 12 勝 3 敗、3.727.20 ユーザー決定）。 */
     @Volatile var membraneCellLns: Boolean = true
 
-    /** シーソーの Path Relinking（`SeesawRelink`、`docs/seesaw.md` §6.3）を後処理の後に入れ、交換の候補を「他の案」にする。既定 **false**（測ってから採否）。 */
+    /** シーソーの Path Relinking（`SeesawRelink`、`docs/seesaw.md` §6.3）を後処理の後に入れ、交換の候補を「他の案」にする。エンジン単体の既定は **false**、アプリは常に ON（3.727.45）。 */
     @Volatile var seesawRelink: Boolean = false
     /** CP-SAT（OR-Tools）を作成と併走させ、下限・ギャップ・より良い勤務表を得る（`docs/cpsat_formal.md`）。OR-Tools を組み込んだビルドだけで効く。 */
     @Volatile var cpsatCoRun: Boolean = true
@@ -430,7 +430,7 @@ object V6HotfixPasses {
         val jointLnsReserveMaxMs: Long = 14_000L,
         val maxRounds: Int = 4,
         val cyclicSwapPasses: Int = 4,
-        /** [3.511.2/測定中] 循環交換(CyclicSwapPolish)の最大人数。既定 3=既存 k=2,3 の全列挙のみ（挙動不変）。
+        /** [3.511.2/試験用] 循環交換(CyclicSwapPolish)の最大人数。既定 3=既存 k=2,3 の全列挙のみ（挙動不変）。
          *  4/5 にすると k=4,5 の循環をランダム試行で追加する（backlog #12(b)/#13(e)）。既定 OFF。 */
         val cyclicSwapMaxK: Int = 3,
         val cyclicSwapKTrialsPerDay: Int = 20,
@@ -472,13 +472,13 @@ object V6HotfixPasses {
         val personalLnsFirstMs: Long = 1_500L,
         /** [backlog #12(a)・実験段階] c2/c41/c41sを二値でなく不足量/距離量で評価する（既定false=挙動不変）。
          *  全Polishパス・checker呼出へ明示伝播（Stage2）。 */
-        /** [測定中/3.512.6] `CombinatorialRepair.combineAndApply` の2人組(k=2)探索を既定の連続不採用200回より
+        /** [試験用/3.512.6] `CombinatorialRepair.combineAndApply` の2人組(k=2)探索を既定の連続不採用200回より
          *  多くても打ち切らず試す（経緯: history 3.512.6）。既定false=挙動不変。 */
         val combineExhaustPairs: Boolean = false,
         /** [3.535.0/HF77明示数値指示] AptPolish/FairPolishの採否で、研磨開始時点の対象家族(apt/fair)
          *  以外のSOFT合計比+6%まで悪化を容認する（累積予算・keep-bestのHARD不増加は不変）。既定false。 */
         val aptFairSoftTolerance: Boolean = false,
-        /** [3.540.0/測定中] 回数連鎖研磨（`CountChainPolish`）。既定 OFF。 */
+        /** [3.540.0/試験用] 回数連鎖研磨（`CountChainPolish`）。既定 OFF。 */
         val countChainEnabled: Boolean = false,
         /** 膜の細胞 LNS を最終段に入れる（[EngineConfig.membraneCellLns] の写し）。 */
         val membraneCell: Boolean = true,
@@ -764,7 +764,7 @@ object V6HotfixPasses {
                 val cap = BudgetShare.proportional(EngineClock.remainingMs(deadlineMs, tC1Lns), params.remainingClampMs, params.c1LnsMaxMs, lnsTotal)
                 val cfg = if (params.deterministic) C1JointLnsPolish.Config(maxMillis = 60_000L, patienceMs = 0L, maxEvaluations = params.c1LnsMaxEvaluations)
                     else C1JointLnsPolish.Config(maxMillis = cap)
-                // [3.510.2/測定中] 短い試行で採用が無ければそこで止める（ログでは共同 LNS が後処理時間の大半を使って採用 0 が多い）。
+                // [3.510.2] 短い試行で採用が無ければそこで止める（ログでは共同 LNS が後処理時間の大半を使って採用 0 が多い）。
                 val first = if (params.deterministic) cfg.copy(maxEvaluations = params.c1LnsFirstEvaluations) else cfg.copy(maxMillis = minOf(cap, params.c1LnsFirstMs))
                 val r1 = C1RepairOperators.jointLns(state, work, config = first, shouldStop = shouldStop)
                 PostFold.Swap(if (r1.applied == 0) r1 else {

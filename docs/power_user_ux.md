@@ -58,7 +58,7 @@
 
 ![完成予想：プロ診断パネル](screens/power_02_diagnostics.png)
 
-- **HARD/SOFT を族別の実数**で一覧（`groupViol/c3n/covU/pref` ＝必須、`c1/c2/c3/c3m/c3mn/c41/c42/covO/low/high` ＝任意）。各族に件数＋棒。
+- **HARD/SOFT を族別の実数**で一覧（必須 6 族＝`groupViol/covU/c3n/c3w/pref/extWish`、ほかの 18 族＝任意）。各族に件数＋棒。
 - **スコア（weightedScore）・iter/s・フェーズ・各ワーカー最良**を表示。
 - フィルタ:「重大のみ」「族で絞る」→**タップで該当セルへジャンプ**。
 - 不足枠は **capacity/need の実数**つき（充足不可＝capacity<need／未到達）。

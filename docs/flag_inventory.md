@@ -39,7 +39,7 @@
 | 4 | rotationDeltaPrescreen | true | コードのみ | C3RotationPolish / PostWasteRemovalTest / WasteRemovalProbe | 出力不変の無駄取り、既定 ON（3.680.0、4 件で盤面一致） | RotationDeltaPrescreen | **定着→フラグを外す**（速度専用。OFF 腕は等価性テストにだけ使われている） |
 | 5 | roundPassMemo | true | コードのみ | V6HotfixPasses 内 2 か所 / PostWasteRemovalTest / WasteRemovalProbe | 同上（3.680.0） | RoundPassMemo | **定着→フラグを外す** |
 | 6 | hardDeltaPrefilter | true | コードのみ | C1WindowPolish, CyclicSwapWeeklyPolish, HardDelta / HardDeltaPrefilterTest / – | 既定 ON、速度専用で盤面同一（2026-09-25） | HardDeltaPrefilter | **定着→フラグを外す**。HardDeltaPrefilterTest の OFF 比較腕は「測定用」として残すか、テストを書き換える |
-| 7 | wishConflictFloorMode（OFF/E0A/E0B） | OFF | 詳細設定（3.727.41、3.727.129 から OFF／E0B の 2 択＝OFF と E0A は同じ動き）・ベンチ | V6FinalPort, MagiViewModel / StallEscapeSpecTest / HandleOptimizeBench 腕 `wishfloor` | 測定中（3.613.0。2026-10-19 の再測定で区間が 0 をまたぎ、未決） | WishConflictFloorMode | **EngineConfig に「測定用」として残す** |
+| 7 | wishConflictFloorMode（OFF/E0A/E0B） | OFF | 詳細設定（3.727.41、3.727.129 から OFF／E0B の 2 択＝OFF と E0A は同じ動き）・ベンチ | V6FinalPort, MagiViewModel / StallEscapeSpecTest / HandleOptimizeBench 腕 `wishfloor` | **決定済み**: 早めに終える動きは常に使い、仕上げも省く E0B は既定にしない（設定で選べる） | WishConflictFloorMode | **EngineConfig に「測定用」として残す** |
 | 8 | c1EjectionChain | false | **UI「玉突きで直す＝期間の制約から」** | C1EjectionChainPolish, MagiUiState / C1EjectionChainPolishTest, EjectionChainPipelineTest, SearchStrength / LoopBench, probe-EJ, probe-AF | 置き場所の測定で便益が測れず（2026-10-06）、パイプラインが上位（3.656.0） | なし（未移植） | **削除不可（UI から ON になる）**。EjectionChainMode.C1 と一緒に消すなら要ユーザー判断 |
 | 9 | allFamilyEjectionChain | false | **UI「すべての違反から」** | 同上と OptimizationRepositoryBgTest、HandleOptimizeBench | 効果は確認できず（3.618.0、p=0.83） | なし | 同上（mode ALL） |
 | 10 | ejectionPipelineFocus | BOTH | UI のモードから派生（PIPELINE→BOTH、その他→OFF） | MagiUiState, V6HotfixPasses / EjectionChainPipelineTest, SearchStrength / HandleOptimizeBench, LoopBench | 既定 ON（3.656.0、76勝0負） | EjectionPipelineFocus | **EngineConfig に残す**（UI の 4 択の写像）。C1/SOFT の値は使われていない |
@@ -66,10 +66,10 @@
 | 31 | stallPolishInjection | false | 非表示のイベントのみ（3.628.0） | StallPolishInjection, V6NativeOptimizer, MagiUiState, MagiViewModel / StallEscapeSpec, StallPolishInjectionTest / – | 3.628.0「確実に悪化」（15 組で重み +1291） | なし（C# のテストに名前があるだけ） | **削除候補**。main 約 90 行（V6NativeOptimizer の injector 約 57 行、StallPolishInjection.kt 20 行、UI 約 12 行）、テスト 50 行。**要ユーザー判断**（選択は「非表示」だった） |
 | 32 | prePostDescent | false | ベンチ（prepostdescent） | PrePostDescent, V6HotfixPasses / PrePostDescentTest / LoopBench | **否決・「測定用に残す」**（2026-10-07、stall_escape §10） | なし | **要ユーザー判断**（残す明記あり）。消すと main 約 112 行、テスト 93 行 |
 | 33 | c3nWallShortStall | false | **UI「c3n 壁で早く止める」** | MagiSetupCards, MagiUiState, MagiViewModel, V6FinalPort / StallEscapeSpec / HandleOptimizeBench `c3nwall` | 既定 OFF に決定（3.673.0、短縮は損） | C3nWallShortStall | **EngineConfig に残す**（UI あり。消すなら要判断） |
-| 34 | floorShortStall | true | 詳細設定（3.727.41）・ベンチ | V6FinalPort / StallEscapeSpec / HandleOptimizeBench | **測定中**（「採否は測ってから」、実機ログ 2026-10-15） | FloorShortStall | **EngineConfig に「測定用」として残す** |
+| 34 | floorShortStall | true | 詳細設定（3.727.41）・ベンチ | V6FinalPort / StallEscapeSpec / HandleOptimizeBench | **決定済み**: 常に使う（300 秒の測定は `tools/loop/results/floorstall-300s-2026-11-09/`） | FloorShortStall | **EngineConfig に「測定用」として残す** |
 | 35 | c3nWallLegacy | false | ベンチの基準腕 | V6FinalPort / StallEscapeSpec / HandleOptimizeBench | 測定用の HEAD 基準（3.641〜3.643.0） | C3nWallLegacy | **EngineConfig に「測定用」として残す**。stall_escape の計測を閉じるなら削除候補（約 5 行と C3nWallProof.legacy） |
 | 36 | lateOpStopPropagation | true | ベンチの切り分け | V6LateOperators / StallEscapeSpec / HandleOptimizeBench | 3.642.0 で既定維持（測定用） | LateOpStopPropagation | **定着→フラグを外す**か、**測定用**として残す（false は HEAD とも一致しない切り分け用） |
-| 37 | c3nWallDeepCheck | false | 詳細設定（3.727.41）・ベンチの腕 `deep` | V6FinalPort / StallEscapeSpec / HandleOptimizeBench | **測定中**（フィクスチャ待ち、§11） | C3nWallDeepCheck | **EngineConfig に「測定用」として残す**（c3nWallShortStall=false のもとでは効き所が狭いので要確認） |
+| 37 | c3nWallDeepCheck | false | 詳細設定（3.727.41）・ベンチの腕 `deep` | V6FinalPort / StallEscapeSpec / HandleOptimizeBench | **決定済み**: 切り替えをやめ、原因の判定へ組み込んだ（3.727.172） | C3nWallDeepCheck | **EngineConfig に「測定用」として残す**（c3nWallShortStall=false のもとでは効き所が狭いので要確認） |
 | 38 | adaptiveStall | false | ベンチの腕 `adaptive` | V6FinalPort 3 か所 / StallEscapeSpec / HandleOptimizeBench | **否決**（2026-10-09）。backlog #43③「**腕は残置**」 | AdaptiveStall | **要ユーザー判断**（残す明記あり）。消すと main 約 25 行（adaptiveStallMs とログ） |
 | 39 | floorCountsUpperZero | true | ベンチの腕 `floorup0` | V6FinalPort / V6PortAnalyzerTest / HandleOptimizeBench | 既定 ON（3.709.0、時間 −74%・結果同一） | FloorCountsUpperZero | **定着→フラグを外す**（OFF 腕を測定用に残す選択肢あり） |
 | 40 | stageProbe（関数） | null | テストのみ | V6HotfixPasses / ExtWishOptimizeTest / – | 計測用の差し込み口 | – | フラグではない。**テスト用フックとして残す** |
@@ -127,6 +127,8 @@
 ---
 
 ## 4. 提案の集計
+
+（下の「要判断」は 2026-10-22 の「決定」ですべて決まり、「進捗」のとおり片付いた。2 章・3 章の表の「要判断」も同じ。）
 
 | 提案 | 対象 | 削除の概算 |
 |---|---|---|
