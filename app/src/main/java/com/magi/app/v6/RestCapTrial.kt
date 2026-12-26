@@ -42,6 +42,10 @@ object RestCapTrial {
     fun control(state: MagiState, board: Array<IntArray>, solver: Solver): ViolationReport? =
         solver.solve(state, Problem(state), board, UnifiedViolationChecker.check(state, board))?.report
 
+    /** 設定を変えない解き直しだけではっきり良くなる勤務表か。真なら各日の差は「まだ途中」の分に埋もれて読めない（実測は history 3.727.184）。 */
+    fun unsettled(before: ViolationReport, control: ViolationReport): Boolean =
+        control.hard < before.hard || (control.hard == before.hard && before.weightedScore - control.weightedScore >= CLEAR_DROP * before.weightedScore && before.weightedScore > 0.0)
+
     fun tryDay(state: MagiState, board: Array<IntArray>, day: Int, control: ViolationReport, solver: Solver): Row? {
         val rest = restShiftIndex(state) ?: return null
         val s2 = raised(state, day)

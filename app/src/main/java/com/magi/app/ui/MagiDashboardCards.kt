@@ -2139,7 +2139,7 @@ internal fun RestCapCard(ui: UiState, vm: MagiViewModel, onEditDay: (rest: Int, 
                             }
                         }
                     }
-                    if (!v.failed) restCapSummary(v, ui.startDate)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+                    restCapSummary(v, ui.startDate)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
                 }
             }
             if (ui.restCapBusy) MagiOutlinedButton(onClick = { vm.cancelRestCapTrial() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }

@@ -2,8 +2,8 @@ package com.magi.app.ui
 
 import com.magi.app.v6.RestCapTrial
 
-/** 休の上限を試した結果の表示。[done]/[total]＝試し終えた日数、[running]＝試している最中、[stale]＝試したあとで勤務表か設定が変わった。 */
-internal data class RestCapView(val rows: List<RestCapTrial.Row>, val total: Int, val running: Boolean, val stale: Boolean, val failed: Boolean) {
+/** 休の上限を試した結果の表示。[unsettled]＝設定を変えなくてもまだ良くなる勤務表なので日ごとの比較をしなかった。[done]/[total]＝試し終えた日数、[running]＝試している最中、[stale]＝試したあとで勤務表か設定が変わった。 */
+internal data class RestCapView(val rows: List<RestCapTrial.Row>, val total: Int, val running: Boolean, val stale: Boolean, val failed: Boolean, val unsettled: Boolean = false) {
     val done: Int get() = rows.size
 }
 
@@ -11,6 +11,7 @@ internal const val REST_CAP_TITLE = "休の上限を増やすと良くなる日"
 internal const val REST_CAP_FOOTER = "上限は自動では変えません。必須が増える日は「良くなる」に入れません。"
 internal const val REST_CAP_STALE = "勤務表か設定が変わりました。もう一度試してください。"
 internal const val REST_CAP_FAILED = "計算の途中で止まりました。もう一度お試しください。"
+internal const val REST_CAP_UNSETTLED = "この勤務表は、設定を変えなくてもまだ良くなります。先に作り直してから試してください。"
 internal const val REST_CAP_RETRY = "もう一度試す"
 internal const val REST_CAP_EDIT = "この日の上限を見直す"
 
@@ -31,7 +32,8 @@ internal fun restCapRowPeople(r: RestCapTrial.Row): String = "この日に休む
 
 /** 試し終えた（または止めた）あとのまとめ。良くなる日があって最後まで試したときは null＝行が言う。 */
 internal fun restCapSummary(v: RestCapView, startDate: String): String? {
-    if (v.running) return null
+    if (v.running || v.failed) return null
+    if (v.unsettled) return REST_CAP_UNSETTLED
     val helps = v.rows.any { it.helps }
     val part = v.done < v.total
     return when {

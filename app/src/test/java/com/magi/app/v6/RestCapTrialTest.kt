@@ -7,6 +7,7 @@ import com.magi.app.model.ShiftRole
 import com.magi.app.model.Staff
 import com.magi.app.model.StateParser
 import com.magi.app.ui.RestCapView
+import com.magi.app.ui.REST_CAP_UNSETTLED
 import com.magi.app.ui.restCapIntro
 import com.magi.app.ui.restCapRowHead
 import com.magi.app.ui.restCapRowPeople
@@ -77,6 +78,13 @@ class RestCapTrialTest {
         assertTrue("必須が減れば良くなる", row(0, -0.20, hard = 0, hardControl = 1).helps)
     }
 
+    @Test fun boardThatStillImprovesWithoutAnyChangeIsNotCompared() {
+        assertTrue(RestCapTrial.unsettled(report(449_028.0), report(254_673.0)))
+        assertFalse(RestCapTrial.unsettled(report(69_813.0), report(67_800.0)))
+        assertTrue("必須が減った", RestCapTrial.unsettled(report(100.0, hard = 1), report(100.0)))
+        assertFalse(RestCapTrial.unsettled(report(0.0), report(0.0)))
+    }
+
     @Test fun texts() {
         assertEquals("休の上限が 0 人の日が 7日あります。1日ずつ上限を 1 人にして組み直し、良くなるかを調べます（約80秒）。", restCapIntro(7))
         assertEquals("1/2(金)：要調整の重みが約36%減る", restCapRowHead(row(1, 0.36), "2026-01-01"))
@@ -90,6 +98,8 @@ class RestCapTrialTest {
         assertEquals("はっきりとは良くならなかった日：1/3", restCapSummary(view(2, good, flat), "2026-01-01"))
         assertEquals("どの日も、上限を増やしてもはっきりとは良くなりませんでした。", restCapSummary(view(1, flat), "2026-01-01"))
         assertEquals("途中で止めました（3日のうち 1日を試しました）。", restCapSummary(view(3, good), "2026-01-01"))
+        assertEquals(REST_CAP_UNSETTLED, restCapSummary(view(3).copy(unsettled = true), "2026-01-01"))
+        assertNull(restCapSummary(view(3).copy(failed = true), "2026-01-01"))
         assertEquals("止めました。まだどの日も試していません。", restCapSummary(view(3), "2026-01-01"))
     }
 }

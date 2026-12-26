@@ -3,6 +3,7 @@ package com.magi.app.ui
 import androidx.lifecycle.viewModelScope
 import com.magi.app.v6.CpsatBridge
 import com.magi.app.v6.RestCapTrial
+import com.magi.app.v6.UnifiedViolationChecker
 import com.magi.app.v6.copy2D
 import com.magi.app.v6.restShiftIndex
 import kotlinx.coroutines.CancellationException
@@ -35,7 +36,12 @@ internal fun MagiViewModel.startRestCapTrial() {
     logOp("I", "休の上限の試算 開始（${days.size}日）")
     restCapJob = viewModelScope.launch {
         try {
+            val before = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st, board) }
             val control = withContext(Dispatchers.Default) { RestCapTrial.control(st, board, RestCapTrial.cpsat { !isActive }) }
+            if (seq == restCapSeq && control != null && RestCapTrial.unsettled(before, control)) {
+                restCapResult = restCapResult?.copy(unsettled = true)
+                return@launch
+            }
             for (d in days) {
                 // 途中で設定か勤務表が変わったら、残りは古い盤面の答えになる＝やめる。
                 if (seq != restCapSeq || !ctxMatches(ctx)) break
@@ -59,7 +65,7 @@ internal fun MagiViewModel.startRestCapTrial() {
 private fun MagiViewModel.finishRestCap() {
     restCapResult = restCapResult?.copy(running = false)
     restCapResult?.let { v ->
-        logOp("I", "休の上限の試算 終了 ${v.done}/${v.total}日 " + v.rows.joinToString { "${it.day + 1}日 ${it.dropPercent}%・休${it.restBefore}→${it.restAfter}・必須${it.hard}" })
+        logOp("I", "休の上限の試算 終了 ${v.done}/${v.total}日 " + (if (v.unsettled) "（設定を変えない解き直しで良くなった＝比べない）" else "") + v.rows.joinToString { "${it.day + 1}日 ${it.dropPercent}%・休${it.restBefore}→${it.restAfter}・必須${it.hard}" })
     }
     _ui.update { it.copy(restCapBusy = false, restCapRev = it.restCapRev + 1) }
 }
