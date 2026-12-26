@@ -115,7 +115,7 @@ class CountShortageTextTest {
     }
 
     @Test fun readyBadgeDoesNotSayReadyWhileAdjustmentsRemain() {
-        assertEquals("必須違反 0・配布前の確認", READY_BADGE)
+        assertEquals("必須違反 0", READY_BADGE)
         assertFalse("元に戻せます" in APPLY_CHANGE_BUTTON)
         assertEquals("対象期間：10/1〜10/31", periodLine("2026-10-01", 31))
     }

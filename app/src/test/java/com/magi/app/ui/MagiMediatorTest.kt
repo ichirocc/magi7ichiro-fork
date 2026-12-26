@@ -24,7 +24,7 @@ class MagiMediatorTest {
             MagiEvent.Board.SetCell(0, 0, 1),
             MagiEvent.Structure.AddShift("夜", "N", "1", "1"),
             MagiEvent.Run.Optimize,
-            MagiEvent.Session.RefreshCheck,
+            MagiEvent.Session.CancelFixSearch,
         )
         events.forEach { m.dispatch(it) }
         assertEquals("待機中は全種別が通る", events, seen)
@@ -45,8 +45,8 @@ class MagiMediatorTest {
 
         // 中止は実行中にこそ押される＝閉じてはいけない唯一の実行系イベント。
         m.dispatch(MagiEvent.Run.Stop)
-        m.dispatch(MagiEvent.Session.ClearMessage(null))
-        assertEquals(listOf<MagiEvent>(MagiEvent.Run.Stop, MagiEvent.Session.ClearMessage(null)), seen)
+        m.dispatch(MagiEvent.Session.CancelFixSearch)
+        assertEquals(listOf<MagiEvent>(MagiEvent.Run.Stop, MagiEvent.Session.CancelFixSearch), seen)
         assertEquals(3, rejects.size)
     }
 
@@ -73,7 +73,7 @@ class MagiMediatorTest {
         assertEquals("勤務表づくりの実行中は編集できません。終わってから、もう一度お試しください", rejects[0].userMessage)
         assertEquals("盤面編集の拒否は記録しない（旧 editBlockedNow に logOp なし）", "", rejects[0].logLine)
 
-        m.dispatch(MagiEvent.Structure.SetUse2(true))
+        m.dispatch(MagiEvent.Structure.SetNextMonth)
         assertEquals("勤務表づくりの実行中は設定を変更できません。終わるか「やめる」を押してから、もう一度お試しください。", rejects[1].userMessage)
         assertEquals("勤務表づくりの実行中のため設定変更を取り消しました（終わってから、または「やめる」の後にどうぞ）", rejects[1].logLine)
 
@@ -123,7 +123,7 @@ class MagiMediatorTest {
             ),
             onReject = { _, _ -> },
         )
-        m.dispatch(MagiEvent.Session.RefreshCheck)
+        m.dispatch(MagiEvent.Session.CancelFixSearch)
         assertEquals("名乗り出た輪より先へは流れない", listOf("a", "b"), order)
     }
 
@@ -131,8 +131,8 @@ class MagiMediatorTest {
     fun unclaimedEventReachesUnhandled() {
         val unhandled = mutableListOf<MagiEvent>()
         val m = mediator(listOf(MagiEventHandler { false }), unhandled = unhandled)
-        m.dispatch(MagiEvent.Session.RefreshCheck)
-        assertEquals(listOf<MagiEvent>(MagiEvent.Session.RefreshCheck), unhandled)
+        m.dispatch(MagiEvent.Session.CancelFixSearch)
+        assertEquals(listOf<MagiEvent>(MagiEvent.Session.CancelFixSearch), unhandled)
     }
 
     @Test
@@ -146,18 +146,17 @@ class MagiMediatorTest {
         assertEquals(MagiPhase.Importing, phaseFor(MagiEvent.Io.ImportRosterAs("", false)))
         assertEquals("盤面を差し替えないものは段階を作らない", null, phaseFor(MagiEvent.Board.SetCell(0, 0, 1)))
         assertEquals(null, phaseFor(MagiEvent.Run.Stop))
-        assertEquals(null, phaseFor(MagiEvent.Io.Export(MagiEvent.ExportKind.Json)))
+        assertEquals(null, phaseFor(MagiEvent.Io.SaveNow))
     }
 
     @Test
-    fun exportAndSettingsPassDuringRun() {
+    fun saveAndSettingsPassDuringRun() {
         val seen = mutableListOf<MagiEvent>()
         val m = mediator(listOf(MagiEventHandler { seen.add(it); true }))
         machine.begin(MagiPhase.Polishing)
-        m.dispatch(MagiEvent.Io.Export(MagiEvent.ExportKind.Logs))
         m.dispatch(MagiEvent.Io.SaveNow)
         m.dispatch(MagiEvent.Settings.SetBudget(60))
-        assertEquals("盤面を触らない操作は実行中でも通る", 3, seen.size)
+        assertEquals("盤面を触らない操作は実行中でも通る", 2, seen.size)
     }
     /** [3.568.0/外部レビュー] 画面消灯防止は「前景で探索が走っている段階」だけ。
      *  旧: 画面が `ui.running` を見ており、背景実行・読み込み・違反チェックでも点けっぱなしだった。 */

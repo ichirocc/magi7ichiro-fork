@@ -17,7 +17,7 @@ Claude Design のキャンバス（アートボード＝`*.dc.html`、配置＝`
 
 - 幅 390px のスマホ枠。高さは Chromium 実測＋6% の余裕（`canvas.json` の `h`）。
 - 配色・字面・角丸・ボタン高さは `MainActivity.MagiTheme`（UD固定 mode 3）と `MagiTokens.kt` の実値。
-  文言と並びは 3.483.0 の実装文字列から写した（`docs/screen_inventory_textart.md` の所見20件は反映済み）。
+  文言と並びは 3.483.0 の実装文字列から写した（`docs/archive/screen_inventory_textart.md` の所見20件は反映済み）。
 - 職員名はサンプル。シフト記号と色はテストデータ（`golden_state.json`）のもの。
 - 各 `.dc.html` は `<script src="./support.js">` をキャンバス側の実行時に差し替える形式＝単体で開くと
   素の HTML として見えるが、テンプレート機能は使っていないので見た目はそのまま読める。

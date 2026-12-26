@@ -137,20 +137,6 @@ internal fun MonthPickerCard(ui: UiState, onEvent: (MagiEvent) -> Unit, bare: Bo
 }
 
 
-@Composable
-internal fun GuideRow(label: String, value: String, done: Boolean?, onClick: (() -> Unit)? = null) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = if (onClick != null) Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick) else Modifier,
-    ) {
-        Text(when (done) { null -> "—"; true -> "✓"; false -> "・" }, color = if (done == true) cs.primary else cs.onSurfaceVariant, fontWeight = FontWeight.Bold)
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(value + (if (onClick != null) " ›" else ""), color = if (onClick != null) cs.primary else cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
 
 /**
  * [3.188.0 オプション集約] 主要（毎回の判断材料になる項目）だけを常時表示: 計算の制限時間・計算方式・
@@ -159,7 +145,7 @@ internal fun GuideRow(label: String, value: String, done: Boolean?, onClick: (()
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SettingsCard(ui: UiState, onEvent: (MagiEvent) -> Unit, onBgOptimize: () -> Unit = {}) {
+internal fun SettingsCard(ui: UiState, onEvent: (MagiEvent) -> Unit) {
     MagiGroup(SETTINGS_HEADING) {
         Column(Modifier.padding(16.dp)) {
             // [3.714.0] 組む時間の 1 行＋主ボタン。仕上げの秒数と注記は「詳しく」の中。見出しは入れ物の外（iOS の一覧の形、2026-10-23）。
@@ -180,14 +166,6 @@ internal fun SettingsCard(ui: UiState, onEvent: (MagiEvent) -> Unit, onBgOptimiz
             if (ui.saveState == SaveState.Failed) MagiOutlinedButton(onClick = { picking = true }, enabled = !ui.running, modifier = m) { Text(BUDGET_CHANGE_BUTTON) }
             else MagiPrimaryButton(onClick = { picking = true }, enabled = !ui.running, modifier = m) { Text(BUDGET_CHANGE_BUTTON) }
             if (picking) BudgetPickerSheet(ui.budgetSec, onPick = { onEvent(MagiEvent.Settings.SetBudget(it)); picking = false }, onDismiss = { picking = false })
-            Spacer(Modifier.height(8.dp))
-            Spacer(Modifier.height(8.dp))
-            // [移設] ホームの「ほかの作り方」カード撤去（ユーザー赤囲い指示）に伴い、固有機能の
-            //   バックグラウンド実行だけをここ（実行条件＝予算の設定と同じ場所）へ移設。
-            MagiOutlinedButton(onClick = onBgOptimize, enabled = ui.loaded && !ui.running,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            ) { Text("閉じてもつくり続ける") }
-            Text("できたら通知します。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -470,8 +448,8 @@ internal fun v6AlgorithmLabel(alg: V6Algorithm): String = when (alg) {
  */
 @Composable
 internal fun EditHeaderCard(
-    ui: UiState, plan: EditHeaderPlan, wishNoInput: Int,
-    onOpenWish: () -> Unit, onOpenNeed: () -> Unit, onWishConflicts: () -> Unit, inner: (@Composable () -> Unit)? = null) {
+    ui: UiState, plan: EditHeaderPlan,
+    onWishConflicts: () -> Unit, inner: (@Composable () -> Unit)? = null) {
     if (!ui.loaded) return
     val cs = MaterialTheme.colorScheme
     // [3.483.0 E-3] 入力診断の中身をこの場で開く（旧「（ホームに詳細）」＝ホームへ往復させていた）。
@@ -482,12 +460,7 @@ internal fun EditHeaderCard(
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             inner?.invoke()
-            val (wishLabel, needLabel, issueLabel) = plan.points.map { it.substringBefore(' ') to it.substringAfter(' ') }.let { Triple(it[0], it[1], it[2]) }
-            // [3.643.0] 登録の有無だけを数える（✓ で「集め終わった」と読まれないよう判定は出さない）。
-            ChecklistRow(wishLabel.first, wishLabel.second, ok = null, onClick = onOpenWish)
-            if (wishNoInput > 0) Text("未入力の ${wishNoInput}人が「希望なし」か「まだ聞いていない」かは、ここでは分かりません。",
-                style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(start = 24.dp))
-            ChecklistRow(needLabel.first, needLabel.second, ok = !needLabel.second.startsWith("標準が未設定"), onClick = onOpenNeed)
+            val issueLabel = plan.points.first().let { it.substringBefore(' ') to it.substringAfter(' ') }
             ChecklistRow(issueLabel.first, issueLabel.second + (if (issues == 0) "" else if (issuesOpen) " ▾" else " ▸"), ok = issues == 0,
                 onClick = if (issues > 0) ({ issuesOpen = !issuesOpen }) else null)
             if (issuesOpen && issues > 0) {
@@ -618,6 +591,7 @@ internal fun AdvancedSettingsSection(
     onEvent: (MagiEvent) -> Unit,
     onExportLog: () -> Unit,
     onExportJson: () -> Unit,
+    onCheck: () -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }   // 既定は閉
     MagiGroup(null) {
@@ -661,6 +635,7 @@ internal fun AdvancedSettingsSection(
                     //   一般の運用では触らない内部チューニングのため SettingsCard からここへ移動。
                     AlgorithmChoiceSection(ui, onEvent)
                     OptimizationTuningSection(ui, onEvent)
+                    MagiOutlinedButton(onClick = onCheck, enabled = ui.loaded && !ui.running, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("いま診断し直す") }
                     LogsCard(ui = ui, onExportLog = onExportLog, onExportJson = onExportJson)
                 }
             }
@@ -715,7 +690,7 @@ internal fun LogsCard(ui: UiState, onExportLog: () -> Unit, onExportJson: () -> 
 internal fun DataActionsCard(
     ui: UiState,
     onOpenJson: () -> Unit, onSample: () -> Unit, onSaveJson: () -> Unit,
-    onOpenCsv: () -> Unit, onSaveCsv: () -> Unit, onCheck: () -> Unit,
+    onOpenCsv: () -> Unit, onSaveCsv: () -> Unit,
     onSaveStaffCsv: () -> Unit = {}, onSaveWishesCsv: () -> Unit = {}, onSaveConstraintsCsv: () -> Unit = {},
     onSaveShiftColorsCsv: () -> Unit = {},
     onRestorePrev: () -> Unit = {},
@@ -741,16 +716,15 @@ internal fun DataActionsCard(
             MagiGroupRow("データを開く", enabled = !ui.running, onClick = onOpenJson)
             MagiGroupRow("サンプルで試す", enabled = !ui.running, onClick = onSample)
             if (ui.prevBackupAvailable) MagiGroupRow("開く前のデータに戻す", enabled = !ui.running, onClick = onRestorePrev)
-            MagiGroupRow("データを保存する", enabled = ok, onClick = onSaveJson)
-            MagiGroupRow("いま診断し直す", enabled = ok, divider = false, onClick = onCheck)
+            MagiGroupRow("データを保存する", enabled = ok, divider = false, onClick = onSaveJson)
         }
-        // 種類別の書き出し 4 つは畳む（データの常時の行を減らす）。
+        // 何を書き出すかは、押してから選ぶ。
         var kindsOpen by remember { mutableStateOf(false) }
         MagiGroup("CSV") {
             MagiGroupRow("CSVを取り込む", enabled = ok, onClick = onOpenCsv)
-            MagiGroupRow("CSVを書き出す", enabled = ok, onClick = onSaveCsv)
-            MagiGroupRow("種類別のCSVを書き出す", trailing = if (kindsOpen) "▾" else "▸", divider = kindsOpen, open = kindsOpen, onClick = { kindsOpen = !kindsOpen })
+            MagiGroupRow("CSVを書き出す", enabled = ok, trailing = if (kindsOpen) "▾" else "▸", divider = kindsOpen, open = kindsOpen, onClick = { kindsOpen = !kindsOpen })
             if (kindsOpen) {
+                MagiGroupRow("　勤務表", enabled = ok, onClick = onSaveCsv)
                 MagiGroupRow("　職員一覧", enabled = ok, onClick = onSaveStaffCsv)
                 MagiGroupRow("　希望シフト", enabled = ok, onClick = onSaveWishesCsv)
                 MagiGroupRow("　各制約", enabled = ok, onClick = onSaveConstraintsCsv)
@@ -809,7 +783,7 @@ internal fun AppearanceCard(
             Text("表示モード", style = MaterialTheme.typography.titleSmall)
             MagiSegmentedControl(options = listOf("かんたん", "プロ"), selected = if (proMode) 1 else 0, onSelect = { onProMode(it == 1) })
             // [3.483.0 C-3] 何が変わるかを1行で（旧: 無説明のトグル）。
-            Text("プロにすると、今月タブの詳しい数値のカードと、勤務表の「まとめて割当」を表示します。",
+            Text("プロにすると、今月タブの詳しい数値のカードと、勤務表の一括操作の「割当」を表示します。",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             inner?.invoke()
         }

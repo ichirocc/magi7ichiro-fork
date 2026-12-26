@@ -23,13 +23,6 @@ import kotlinx.coroutines.flow.update
  *
  * 呼出側（ConstraintEditor/SkillGroupEditor）は同一パッケージのため無修正で拡張関数へ解決される。
  */
-fun MagiViewModel.groupKigouList(): List<String> = state?.groups?.map { it.kigou } ?: emptyList()
-
-internal fun MagiViewModel.constraintFamilies(): List<ConstraintFamilyView> = constraintsViewOf(state).families
-
-internal fun MagiViewModel.skillConstraintFamilies(): List<ConstraintFamilyView> = constraintsViewOf(state).skillFamilies
-
-fun MagiViewModel.skillGroupKigouList(): List<String> = state?.skillGroups?.map { it.kigou } ?: emptyList()
 
 /** 値がすべて同じ行があれば知らせて true（画面も [ConstraintsView.rowDuplicate] で確定を止める）。
  *  既存の重複は消さない（エンジンでも dedup しない）＝画面経由の追加・変更だけを止める。 */

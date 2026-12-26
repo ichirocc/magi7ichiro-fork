@@ -47,11 +47,6 @@ internal fun isHeavySoftCellViolation(v: String?): Boolean =
 internal fun cellVioClasses(ui: UiState, key: String): List<String> =
     ui.violationCellFamilies[key] ?: listOfNotNull(ui.violationCells[key])
 
-/** フィルタを通過する最重の違反クラス。最重1クラスだけで判定すると、最重族のバケツを OFF にしたときに
- *  表示中の族が同セルに残っていても枠ごと消える。 */
-internal fun visibleCellVio(ui: UiState, key: String, enabled: Set<String>): String? =
-    cellVioClasses(ui, key).firstOrNull { vioVisible(it, enabled) }
-
 /** 各バケットの「違反ロケーション数」(=箇所数、見出し『要確認 N件』と同単位)。
  *  被覆キーもセルと同じく重なった全クラスから数える（最重1クラスだけだと c41s に隠れた covO が「人員 0」になる）。 */
 internal fun vioBucketLocCounts(ui: UiState): Map<String, Int> {
@@ -163,8 +158,6 @@ internal class MagiViewState(val ui: UiState, val vioEnabled: Set<String> = allV
     val coverageMarks: List<List<CoverageMark>> = coverageHeaderMarks(ui, vioEnabled, dayCount)
 
     val days: List<DayStaffing> = buildDays()
-
-    fun coverageAt(shift: Int, day: Int): String? = coverageVioAt(ui, shift, day, vioEnabled)
 
     /** 違反ナビ（＜前/次＞）が巡回する日。日ヘッダの印が付く日と同じ集合であること。 */
     val violationDays: List<Int> get() = days.filter { it.mark != DayMark.None }.map { it.day }
@@ -396,7 +389,6 @@ internal data class RelaxTrialText(
 )
 
 internal const val RELAX_WISH_LINE = "希望: 変更しません"
-internal const val RELAX_PREREQ_HEAD = "前提として上限を上げる設定"
 internal const val RELAX_PREREQ_WHY = "今の勤務表の勤務に合わせます（再作成したときにその勤務が外れないため）。"
 internal const val RELAX_SET_HEAD = "解消に使う設定"
 

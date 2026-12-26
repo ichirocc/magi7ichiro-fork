@@ -59,6 +59,7 @@ class NextItemsTest {
         assertTrue(s.indexOf(HomeSection.NEXT_ITEMS) < s.indexOf(HomeSection.PRIMARY))
         assertFalse(HomeSection.NEXT_ITEMS in homeCardSections(homePlan(false, true, true), UiState(loaded = true, hasResult = true, bestHard = 0L, checkRev = 1L)))
         assertFalse(HomeSection.NEXT_ITEMS in homeCardSections(plan, UiState(loaded = true, hasResult = true, bestHard = 3L, checkRev = 0L)))
+        assertTrue(s.indexOf(HomeSection.PRIMARY) < s.indexOf(HomeSection.GUIDE) && s.indexOf(HomeSection.GUIDE) < s.indexOf(HomeSection.DETAIL))
         assertEquals(HomeSection.INFO, s.last())   // まれな操作は最後の「…」の中（UI-S1）
     }
 }

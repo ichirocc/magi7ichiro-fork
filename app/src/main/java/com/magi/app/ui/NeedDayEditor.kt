@@ -118,7 +118,6 @@ internal fun NeedCalendarCard(
     // 選んでいるシフトと日は呼出側（画面全体）が持つ＝タブを離れても入力途中が残る（3.646.0 U02）。
     shiftSel: Int, onShiftSel: (Int) -> Unit, daysSel: Set<Int>, onDaysSel: (Set<Int>) -> Unit,
     initialShift: Int? = null, initialDay: Int? = null, onInitialConsumed: () -> Unit = {},
-    scrollKey: Int = 0,
     inner: (@Composable () -> Unit)? = null,   // カードの末尾に差し込む中身（日別の例外一覧）
 ) {
     if (v.shifts.isEmpty()) return
@@ -138,7 +137,6 @@ internal fun NeedCalendarCard(
         }
     }
     // [3.707.0 3a-4] 見出しの「必要人数 ›」「必要人数を編集する」は寄せるだけ（選んだシフトと日はそのまま）。
-    LaunchedEffect(scrollKey) { if (scrollKey > 0) { withFrameNanos { }; requester.bringIntoView() } }
     val shift = v.shifts[k]
     val cs = MaterialTheme.colorScheme
     var shiftMenu by remember { mutableStateOf(false) }

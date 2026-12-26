@@ -31,7 +31,6 @@ class Review3714Test {
         val items = listOf(TourItem("c3w", 0, listOf(0, 1), "希望の前日の禁止 Dﾃ→休 ・ 10/1〜10/2", syms = listOf("Dﾃ", "休"), dayMd = "10/1"))
         val rows = hardViolationRows(items, listOf("福澤"), emptySet())
         assertEquals("福澤 10/1 希望の前日", rows.single().line)
-        assertEquals("残っている問題 4件", hardListTitle("4件"))
         for (f in listOf("covU", "c3w", "low", "high", "c3n", "pref", "extWish", "groupViol", "c41")) {
             val l = problemLine(f, "とても長い名前の職員さん", "12/31", "長い記号の勤務", "長い記号の勤務", 12)
             assertTrue(l, l.length <= PROBLEM_LINE_MAX)
@@ -52,21 +51,19 @@ class Review3714Test {
 
     @Test fun noFixCellSheetTabsAndHome() {
         assertEquals("問題一覧", NO_FIX_LIST_BUTTON)
-        assertEquals("閉じる", NO_FIX_CLOSE_BUTTON)
         assertEquals("希望の前日ルールに当たります", cellRuleLine("c3w"))
         assertEquals("詳しく", CELL_DETAIL_BUTTON)
         assertEquals("計算", SETTINGS_HEADING)   // [UI-S7] 区分は 計算・表示・色・データ・詳細設定
         assertEquals("組む時間 1分", budgetShortLine(60))
         assertEquals("組む時間 10秒", budgetShortLine(10))
         assertEquals("組む時間を変える", BUDGET_CHANGE_BUTTON)
-        assertEquals(listOf("希望", "必要人数"), COND_PICKS)
         assertEquals("まだ作っていません", homeHeadline(HomePlanKind.MAKE))
         assertEquals("データを開く", EMPTY_STATE_TITLE)
         assertEquals("勤務を見る", CONSULT_OPEN)
     }
 
     @Test fun lengthLimits() {
-        for (h in listOf(SETTINGS_HEADING, HOME_MAKE_HEADLINE, EMPTY_STATE_TITLE, hardListTitle("12件"))) assertTrue(h, h.length <= 12)
+        for (h in listOf(SETTINGS_HEADING, HOME_MAKE_HEADLINE, EMPTY_STATE_TITLE)) assertTrue(h, h.length <= 12)
         val fams = listOf("c3n", "c3mn", "c3w", "pref", "extWish", "groupViol", "covU", "covO", "low", "high", "c1", "c41s", "c42s")
         for (l in fams.map { cellRuleLine(it) } + listOf(budgetShortLine(300), c3wShortLine(true, "Dﾃ"), c3wShortLine(false, "Pｼ"), emptyStateSubtitle(false)))
             assertTrue(l, l.length <= 22)

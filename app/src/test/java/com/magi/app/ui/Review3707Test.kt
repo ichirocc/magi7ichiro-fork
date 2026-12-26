@@ -10,15 +10,12 @@ import org.junit.Test
  * 寄せたときに選んだ日が残るか（3a-4）は Composable の動きなので android-sdk.yml と実機で確かめる。
  */
 class Review3707Test {
-    private val ready = EditHeaderCounts(month = "2026年11月", staff = 5, shifts = 4, wish = WishEntryCounts(3, 1, 2),
-        needStdOk = true, needExceptions = 2, issues = 0)
+    private val ready = EditHeaderCounts(month = "2026年11月", staff = 5, shifts = 4, issues = 0)
 
-    @Test fun monthlyHeaderHasTitleSubtitleAndThreeOneUnitPoints() {
+    @Test fun monthlyHeaderKeepsOnlyTheInputCheck() {
         val p = editHeaderPlan(0, ready, panelOpen = false, ranBeforeEdit = false, running = false)
         assertEquals("月次条件（2026年11月）", p.title)
-        assertEquals(EDIT_SCOPE_MONTHLY_NOTE, p.subtitle)
-        assertEquals(listOf("希望・休暇 入力あり 3人（拡張希望のみ 1人）・未入力 2人", "必要人数 標準あり・例外 2件", "入力診断 問題なし"), p.points)
-        assertTrue(p.points.size <= 3)
+        assertEquals(listOf("入力診断 問題なし"), p.points)
         assertEquals(EditHeaderPrimary.EDIT_NEED, p.primary)
         assertNull(p.secondary)
         assertTrue(editBarSecondary(p))
@@ -40,11 +37,16 @@ class Review3707Test {
     }
 
     @Test fun monthlyPointsVariants() {
-        val p = editHeaderPlan(0, ready.copy(month = "", needStdOk = false, needExceptions = 0, issues = 3, wishConflicts = true), false, false, false)
+        val p = editHeaderPlan(0, ready.copy(month = "", issues = 3, wishConflicts = true), false, false, false)
         assertEquals("月次条件", p.title)
-        assertEquals("必要人数 標準が未設定・例外 0件", p.points[1])
-        assertEquals("入力診断 見直し 3件", p.points[2])
+        assertEquals(listOf("入力診断 見直し 3件"), p.points)
         assertEquals(EditHeaderSecondary.WISH_CONFLICTS, p.secondary)
+    }
+
+    @Test fun condPicksCarryTheCounts() {
+        assertEquals(listOf("希望 3人", "必要人数 例外2件"), condPicks(WishEntryCounts(3, 1, 2), needStdOk = true, needExceptions = 2))
+        assertEquals(listOf("希望 0人", "必要人数 標準"), condPicks(WishEntryCounts(0, 0, 5), needStdOk = true, needExceptions = 0))
+        assertEquals("必要人数 未設定", condPicks(WishEntryCounts(0, 0, 5), needStdOk = false, needExceptions = 2)[1])
     }
 
     @Test fun wishEntryTextCountsPeopleInNin() {

@@ -10,15 +10,7 @@ import org.junit.Test
  * 「一覧へ」の語（C# `Review3718Test` と同じ文字列）。
  */
 class Review3718Test {
-    @Test fun panelModeTransitions() {
-        // 一覧を開く → 行を押しても一覧のまま → セルを押すと編集（閉じない）→「一覧へ」で一覧 → 閉じる。
-        var m = nextPanelMode(PanelMode.CLOSED, PanelAction.OPEN_LIST); assertEquals(PanelMode.LIST, m)
-        m = nextPanelMode(m, PanelAction.ROW_TAP); assertEquals(PanelMode.LIST, m)
-        m = nextPanelMode(m, PanelAction.CELL_TAP); assertEquals(PanelMode.CELL, m)
-        m = nextPanelMode(m, PanelAction.TO_LIST); assertEquals(PanelMode.LIST, m)
-        m = nextPanelMode(m, PanelAction.CLOSE); assertEquals(PanelMode.CLOSED, m)
-        assertEquals(PanelMode.CLOSED, nextPanelMode(PanelMode.CLOSED, PanelAction.ROW_TAP))
-        assertEquals(PanelMode.CELL, nextPanelMode(PanelMode.CLOSED, PanelAction.CELL_TAP))
+    @Test fun panelModeFromScreenState() {
         // 画面の状態から: セルを開いていれば編集が優先。
         assertEquals(PanelMode.CELL, panelModeOf(listOpen = true, cellOpen = true))
         assertEquals(PanelMode.LIST, panelModeOf(listOpen = true, cellOpen = false))
@@ -32,8 +24,6 @@ class Review3718Test {
         assertEquals(305, cellSheetMaxHeightDp(915, expanded = false))
         assertEquals(686, cellSheetMaxHeightDp(915, expanded = true))
         assertEquals("一覧へ", PANEL_LIST_BUTTON)
-        assertEquals("要調整 3件", softRowsHeading(3))
-        assertNull(softRowsHeading(0))
     }
 
     @Test fun problemRowsPutHardFirstThenSoftByDay() {

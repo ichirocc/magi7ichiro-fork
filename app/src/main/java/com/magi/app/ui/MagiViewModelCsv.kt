@@ -25,37 +25,12 @@ fun MagiViewModel.importCsv(rawText: String) {
     if (runBlockedByInFlight("CSV取込")) return
     val st = state ?: return
     val sched = currentSchedule ?: return
-    runCsvImport(st, sched, partial = false) { parseCsvOrAsk(st, sched, rawText) }
+    runCsvImport(st, sched) { parseCsv(st, sched, rawText) }
 }
-
-/** 「この部分だけ取り込む」。指紋が作成時と同じときだけ、通常の取込と同じ適用（[runCsvImport]）へ渡す。 */
-fun MagiViewModel.confirmCsvPartialImport() {
-    val pending = csvPartialPending ?: run { dropCsvPartial(); return }
-    dropCsvPartial()
-    if (runBlockedByInFlight("CSV取込")) return
-    val st = state; val sched = currentSchedule
-    val resolution = if (st != null && sched != null) CsvPartialImport.resolve(pending, stateKey(st), boardKey(sched))
-        else CsvPartialImport.Resolution.Stale
-    if (resolution is CsvPartialImport.Resolution.Apply && st != null && sched != null)
-        runCsvImport(st, sched, partial = true) { resolution.pending.ask.result }
-    else notify(CsvPartialImport.STALE, "W")
-}
-
-fun MagiViewModel.cancelCsvPartialImport() {
-    val had = csvPartialPending != null
-    dropCsvPartial()
-    if (had) notify(CsvPartialImport.CANCELLED)
-}
-
-internal fun MagiViewModel.dropCsvPartial() {
-    csvPartialPending = null
-    if (_ui.value.csvPartialPrompt != null) _ui.update { it.copy(csvPartialPrompt = null) }
-}
-
 
 internal fun MagiViewModel.dropCsvImport() {
     csvImportPending = null
-    if (_ui.value.csvImportPrompt != null) _ui.update { it.copy(csvImportPrompt = null) }
+    if (_ui.value.csvImportPrompt != null) _ui.update { it.copy(csvImportPrompt = null, csvImportPartial = false) }
 }
 
 /** 確認の「取り込む」。指紋が作成時と同じときだけ、確認済みとして同じ結果を当てる。 */
@@ -65,7 +40,7 @@ fun MagiViewModel.confirmCsvImport() {
     if (runBlockedByInFlight(importWord(pending.image != null))) return
     val st = state; val sched = currentSchedule
     if (st == null || sched == null || stateKey(st) != pending.stateKey || boardKey(sched) != pending.boardKey) { notify(CsvPartialImport.STALE, "W"); return }
-    runCsvImport(st, sched, partial = false, confirmed = true, image = pending.image) { pending.result }
+    runCsvImport(st, sched, confirmed = true, image = pending.image) { pending.parsed }
 }
 
 fun MagiViewModel.cancelCsvImport() {
@@ -75,18 +50,16 @@ fun MagiViewModel.cancelCsvImport() {
 }
 
 
-/** 適用してよい結果を返す。引用符が閉じていないときは確認待ち／断りを画面に出して null。 */
-internal suspend fun MagiViewModel.parseCsvOrAsk(st: MagiState, sched: Array<IntArray>, rawText: String): ScheduleRunResult? {
+/** 読んだ勤務表。[brokenAfter]＝引用符が閉じておらず、この行までしか読めなかった（null＝全部読めた）。 */
+internal class CsvParsed(val result: ScheduleRunResult, val brokenAfter: Int? = null)
+
+/** 読んだ結果を返す。引用符が閉じていなくて読めた職員がいないときは、断りを画面に出して null。 */
+internal suspend fun MagiViewModel.parseCsv(st: MagiState, sched: Array<IntArray>, rawText: String): CsvParsed? {
     val text = MojibakeRepair.repair(rawText)
     // [3.282.0] JSON 側(loadAsync)と同じ是正: BOM 除去だけの健全な CSV で誤警告しない。
     if (MojibakeRepair.wasDecoded(rawText, text)) logOp("W", "文字化け（二重エンコード）を自動修復してCSVを取り込みました。元のファイル自体は修復されません")
     when (val v = withContext(Dispatchers.Default) { CsvPartialImport.judge(text, st, sched) }) {
-        is CsvPartialImport.Verdict.Ask -> {
-            csvPartialPending = CsvPartialImport.Pending(v, stateKey(st), boardKey(sched))
-            _ui.update { it.copy(running = false, messageIsError = false, message = null, csvPartialPrompt = v.prompt) }
-            logOp("I", "CSV取込 確認待ち: 引用符が閉じていません（${v.endLine}行目まで ${v.matched}名分が読めました）")
-            return null
-        }
+        is CsvPartialImport.Verdict.Ask -> return CsvParsed(v.result, v.endLine)
         CsvPartialImport.Verdict.NothingReadable -> {
             _ui.update { it.copy(messageIsError = true, running = false, message = "CSVを取り込めませんでした。${CsvPartialImport.NOTHING_READABLE}。引用符（\"）の閉じ忘れを直してから、もう一度取り込んでください") }
             logOp("W", "CSV取込 失敗: 引用符が閉じていなくて読めた職員の行がないため取込を中止しました")
@@ -94,13 +67,13 @@ internal suspend fun MagiViewModel.parseCsvOrAsk(st: MagiState, sched: Array<Int
         }
         CsvPartialImport.Verdict.WellFormed -> Unit
     }
-    return withContext(Dispatchers.Default) { ScheduleCsvBridge.parse(text, st, sched) }
+    return CsvParsed(withContext(Dispatchers.Default) { ScheduleCsvBridge.parse(text, st, sched) })
 }
 
-/** 取込の適用本体。[produce] が null なら適用しない。[partial]＝確認済みの部分取込（結果メッセージに注意を残す）。[image]＝画像からの取込（文・ログ・元に戻すの段の名前を変え、希望を勤務表と同じ段で入れる＝[wishesOnBoard]）。 */
+/** 取込の適用本体。[produce] が null なら適用しない。[image]＝画像からの取込（文・ログ・元に戻すの段の名前を変え、希望を勤務表と同じ段で入れる＝[wishesOnBoard]）。 */
 internal fun MagiViewModel.runCsvImport(
-    st: MagiState, sched: Array<IntArray>, partial: Boolean, confirmed: Boolean = false, image: ImageImport? = null,
-    produce: suspend () -> ScheduleRunResult?,
+    st: MagiState, sched: Array<IntArray>, confirmed: Boolean = false, image: ImageImport? = null,
+    produce: suspend () -> CsvParsed?,
 ) {
     val word = importWord(image != null)
     _ui.update { it.copy(messageIsError = false, running = true, message = "${word}中…") }
@@ -111,7 +84,8 @@ internal fun MagiViewModel.runCsvImport(
     var ui0 = _ui.value; var result0 = resultSchedule
     job = viewModelScope.launch {
         try {
-            val res0 = produce() ?: return@launch
+            val parsed = produce() ?: return@launch
+            val res0 = parsed.result; val partial = parsed.brokenAfter != null
             // 取込失敗の明示: 氏名が1件も一致しなければ適用せず、オペレーターに原因を表示する。
             if (res0.matched == 0) {
                 val why = if (image != null) "画像から取り込める職員の行がありませんでした"
@@ -130,12 +104,13 @@ internal fun MagiViewModel.runCsvImport(
                 val rep = UnifiedViolationChecker.check(next, res0.schedule.copy2D())
                 res0.copy(report = rep.copy(logs = res0.report.logs.take(1) + rep.logs))
             }
-            // 反映の前に件数と注意を見せる（部分取込は引用符の確認で既に 1 度聞いた＝重ねて聞かない）。
-            if (!partial && !confirmed) {
+            // 反映の前に件数と注意（途中までしか読めないことを含む）を見せる。
+            if (!confirmed) {
                 val hardNow = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st, sched.copy2D()).hard }
-                csvImportPending = MagiViewModel.CsvImportPending(res0, stateKey(st), boardKey(sched), image)
-                _ui.update { it.copy(running = false, messageIsError = false, message = null, csvImportPrompt = csvImportPreviewLines(res, st.staff.size, sched, hardNow, add.size, image != null)) }
-                logOp("I", "$word 確認待ち: ${res.matched}/${st.staff.size}名一致 必須=${res.report.hard}" + if (add.isNotEmpty()) " 希望 ${add.size}件" else "")
+                csvImportPending = MagiViewModel.CsvImportPending(parsed, stateKey(st), boardKey(sched), image)
+                _ui.update { it.copy(running = false, messageIsError = false, message = null, csvImportPrompt = csvImportPreviewLines(res, st.staff.size, sched, hardNow, add.size, image != null, parsed.brokenAfter), csvImportPartial = partial) }
+                logOp("I", "$word 確認待ち: ${res.matched}/${st.staff.size}名一致 必須=${res.report.hard}" + if (add.isNotEmpty()) " 希望 ${add.size}件" else "" +
+                    (parsed.brokenAfter?.let { " 引用符が閉じていません（${it}行目まで）" }.orEmpty()))
                 return@launch
             }
             ui0 = _ui.value; result0 = resultSchedule

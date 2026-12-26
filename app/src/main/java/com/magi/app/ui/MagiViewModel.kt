@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.magi.app.v6.PreRunCheck
 import com.magi.app.v6.betterReport
 import com.magi.app.v6.csvAmbiguousText
-import com.magi.app.v6.CsvPartialImport
 import com.magi.app.v6.ScheduleRunResult
 import com.magi.app.v6.Problem
 import com.magi.app.v6.ScheduleCsvBridge
@@ -153,7 +152,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     @Volatile private var activeRunSerial = 0
 
     internal fun beginBoardJob(phase: MagiPhase, engineRun: Boolean = false): Int {
-        dropCsvPartial()    // 確認待ちの部分取込は、盤面を動かすジョブが始まった時点で古い
+        dropCsvImport()    // 確認待ちの取込は、盤面を動かすジョブが始まった時点で古い
         cancelWishTrial()   // [S5 §8] 盤面を差し替えるジョブの前に試算の CPU を返す
         cancelRelaxTrial()  // [S6 §8] 同じ
         cancelRestCapTrial()
@@ -1094,7 +1093,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 段を積めたら true（積めないときに通知を前の操作の段へ結ばないため）。 */
     internal fun pushUndo(label: String? = null, invalidate: Boolean = true, colorKey: String? = null): Boolean {
-        if (invalidate) dropCsvPartial()
+        if (invalidate) dropCsvImport()
         val snap = snapNow(label, colorKey) ?: return false
         undoStack.addLast(snap)
         val oldest = ArrayList<UndoSnap>()
@@ -1123,7 +1122,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         if (job?.isActive == true || optimizeInFlight()) return   // [3.328.0] 背景の最適化中も抑止（job は前景のみ）
         val snap = undoStack.removeLastOrNull() ?: return
         if (restoreDisplayOnly(snap, toRedo = true)) return
-        dropCsvPartial()
+        dropCsvImport()
         pendingGuided = null   // 案内で入れた結果の行は、戻した盤面には結ばない
         snapNow(snap.label)?.let { redoStack.addLast(it) }   // [Web反映] 現在をやり直し用に退避（同じ操作名を引き継ぐ）
         state = snap.st
@@ -1153,7 +1152,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         if (job?.isActive == true || optimizeInFlight()) return   // [3.328.0] 背景の最適化中も抑止（job は前景のみ）
         val snap = redoStack.removeLastOrNull() ?: return
         if (restoreDisplayOnly(snap, toRedo = false)) return
-        dropCsvPartial()
+        dropCsvImport()
         pendingGuided = null
         snapNow(snap.label)?.let { undoStack.addLast(it) }
         state = snap.st
@@ -1443,13 +1442,6 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setWorkers(n: Int) { if (structuralEditBlocked()) return; val v = n.coerceIn(1, 16); _ui.update { it.copy(workers = v) }; logOp("I", "設定変更: 並列数 → $v") }
     // タイムアウト上限は10分（`MAX_OPTIMIZE_SEC`）。エンジンは budgetMs を全フェーズで厳守し、超過しない（停滞時はさらに早期終了）。
-    /** [ネイティブ加速 Stage4] ユーザートグル。OFF=C++チャンク不使用（番兵ゲートとは独立の意思表示）。 */
-    fun setNativeAccel(on: Boolean) {
-        if (structuralEditBlocked()) return
-        com.magi.app.v6.NativeGate.userEnabled = on
-        _ui.update { it.copy(nativeAccel = on) }
-        logOp("I", "設定変更: ネイティブ加速 → ${if (on) "ON" else "OFF"}")
-    }
 
     /** [照合トグル] Kotlinパリティ照合の ON/OFF。OFF=純ネイティブ（Kotlin照合を行わず C++結果を信頼＝
      *  検証/ベンチ用・誤結果の可能性）。C++内部の自己整合(status)番兵は独立に常時有効。 */
@@ -1519,28 +1511,10 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         logOp("I", "設定変更: 玉突きで探す範囲 → ${ejectionChainScopeLabel(scope)}")
     }
 
-    fun setMembraneCellLns(on: Boolean) {
-        com.magi.app.v6.PolishGate.membraneCellLns = on
-        _ui.update { it.copy(membraneCellLns = on) }
-        logOp("I", "設定変更: 最後に職員をまとめて組み直す → ${if (on) "ON" else "OFF"}")
-    }
-
     fun setEjectionPipelineHardLeg(on: Boolean) {
         com.magi.app.v6.PolishGate.ejectionPipelineHardLeg = on
         _ui.update { it.copy(ejectionPipelineHardLeg = on) }
         logOp("I", "設定変更: 玉突きを必須の違反からも始める → ${if (on) "ON" else "OFF"}")
-    }
-
-    fun setSeesawRelink(on: Boolean) {
-        com.magi.app.v6.PolishGate.seesawRelink = on
-        _ui.update { it.copy(seesawRelink = on) }
-        logOp("I", "設定変更: 他の案を手がかりに仕上げる → ${if (on) "ON" else "OFF"}")
-    }
-
-    fun setFloorShortStall(on: Boolean) {
-        com.magi.app.v6.PolishGate.floorShortStall = on
-        _ui.update { it.copy(floorShortStall = on) }
-        logOp("I", "設定変更: 必須が下限に届いたら早めに終える → ${if (on) "ON" else "OFF"}")
     }
 
     fun setNormalStallFraction(fraction: Double) {
@@ -1561,7 +1535,6 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
 
 
     fun setBudget(sec: Int) { if (structuralEditBlocked()) return; val v = sec.coerceIn(MIN_BUDGET_SEC, MAX_BUDGET_SEC); _ui.update { it.copy(budgetSec = v) }; logOp("I", "設定変更: 予算 → ${v}秒") }
-    fun setSoftPolish(b: Boolean) { if (structuralEditBlocked()) return; _ui.update { it.copy(softPolish = b) }; logOp("I", "設定変更: ソフト研磨 → ${if (b) "ON" else "OFF"}") }
     fun setV6Algorithm(a: V6Algorithm) { if (structuralEditBlocked()) return; _ui.update { it.copy(v6Algorithm = a) }; logOp("I", "設定変更: 方式 → $a") }
     fun setAgentAuto(b: Boolean) { _ui.update { it.copy(agentAuto = b) }; logOp("I", "設定変更: 作成のあと代行で仕上げる → ${if (b) "ON" else "OFF"}") }
 
@@ -1927,11 +1900,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 5 つの入口（フッター・ホーム・イベント）が通る。作成の前に「勤務表を作成する」シート（自動で行うこと・保持するもの・時間と、
      * 何度つくっても残る／再作成すると外れる項目）を出して止まる（2026-10-14 利用者レビュー「自動作成と半自動修正を分ける」）。
-     * 同じデータ（指紋）で一度「勤務表を作成」を押したら、次からは出さない。
+     * 同じデータ（指紋）・同じ計算の設定で一度「勤務表を作成」を押したら、次からは出さない（「閉じてもつくり続ける」で始めたときは次も出す）。
      */
     fun runV6FullOptimize() {
         val st = state; val sched = currentSchedule
-        if (st != null && sched != null && !_ui.value.running && preRunAckFingerprint(st, PreRunCheck.rerunClears(st, sched)) != preRunAckKey) {
+        if (st != null && sched != null && !_ui.value.running && (preRunAckFingerprint(st, PreRunCheck.rerunClears(st, sched)) != preRunAckKey || preRunAckSig != runSig())) {
             val sum = PreRunCheck.build(st, sched)
             _ui.update { it.copy(preRunCheck = sum, preRunRepeatHint = repeatHint()) }
             logOp("I", "勤務表を作成する 表示 (消えない${sum.floorCount}件, 外れる${sum.rerunClears.size}件)")
@@ -1948,7 +1921,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     fun proceedPreRun() {
         val st = state ?: return
         val sched = currentSchedule ?: return
-        preRunAckKey = preRunAckFingerprint(st, PreRunCheck.rerunClears(st, sched))
+        preRunAckKey = preRunAckFingerprint(st, PreRunCheck.rerunClears(st, sched)); preRunAckSig = runSig()
         _ui.update { it.copy(preRunCheck = null, preRunRepeatHint = null) }
         logOp("I", "勤務表を作成する 勤務表を作成")
         startFullOptimize("勤務表の作成", null, hintShown = true)
@@ -1969,6 +1942,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var preRunAckKey = 0L
+    private var preRunAckSig = ""
 
     private fun runSig() = "${_ui.value.budgetSec}|${_ui.value.workers}|${_ui.value.v6Algorithm}|${_ui.value.softPolish}"
 
@@ -3532,10 +3506,8 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 反映前の確認待ちの取込（結果と、作った時点の設定・盤面の指紋。[image]＝画像からの取込）。ui.csvImportPrompt と同時に立て外す。保存しない。 */
-    internal class CsvImportPending(val result: ScheduleRunResult, val stateKey: Long, val boardKey: Long, val image: ImageImport? = null)
+    internal class CsvImportPending(val parsed: CsvParsed, val stateKey: Long, val boardKey: Long, val image: ImageImport? = null)
     internal var csvImportPending: CsvImportPending? = null
-    /** 確認待ちの部分取込。ui.csvPartialPrompt と同時に立て外す（[dropCsvPartial]）。保存しない＝プロセスが死ねば消える。 */
-    internal var csvPartialPending: CsvPartialImport.Pending? = null
 
     /** CSV 取込の盤面の差し替え（state/currentSchedule/resultSchedule の書き込みは本体だけ）。取込で値が変わったセルの手動固定は
      *  取り込んだ値へ追従させる（手の編集 setCell と同じ規約、同じ undo 段）。追従した固定の数を返す。 */

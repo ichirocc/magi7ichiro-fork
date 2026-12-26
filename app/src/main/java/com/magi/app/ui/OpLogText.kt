@@ -75,6 +75,7 @@ internal object OpLogText {
         data class TourEnd(val at: Int) : UiOp
         data object PreRunOpen : UiOp
         data object PreRunCheckConditions : UiOp
+        data object PreRunBackground : UiOp
         data object PreRunClose : UiOp
         data object PreDistOpen : UiOp
         data object PreDistExport : UiOp
@@ -90,6 +91,7 @@ internal object OpLogText {
         is UiOp.TourEnd -> "巡回 終了: ${op.at + 1}/$tourTotal"
         UiOp.PreRunOpen -> "作成前の確認: 開く"
         UiOp.PreRunCheckConditions -> "作成前の確認: 条件を確認する"
+        UiOp.PreRunBackground -> "作成前の確認: 閉じてもつくり続ける"
         UiOp.PreRunClose -> "作成前の確認: 閉じる"
         UiOp.PreDistOpen -> "配布前の確認: 開く"
         UiOp.PreDistExport -> "配布前の確認: 書き出す"

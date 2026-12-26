@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import android.content.ActivityNotFoundException
@@ -59,7 +60,6 @@ internal const val AI_OTHERS = "ほか"
 internal const val AI_ASK_BUTTON = "言葉で日を探す（端末内 AI）"
 internal const val AI_ASK_HINT = "例: 第三週で柳グループの職員が 有・休・Dﾃ 以外にできる日"
 internal const val AI_ASK_NOTE = "端末内の AI が質問を条件に直し、MAGI が勤務表を調べて答えます（勤務表は変えません）。週は月曜始まりで、1 日を含む週が第 1 週です"
-internal const val AI_SUMMARY_BUTTON = "AI で要約する（端末内）"
 internal const val AI_WISH_NOTHING = "希望として読み取れる内容がありませんでした。「山本さんは 24日 休み」のように、誰が・何日に・どのシフトかを入れてください"
 internal const val AI_RULE_NOTHING = "ルールとして読み取れる内容がありませんでした。例のような言い方（入れない並び・続けたい並び・シフトの間隔・期間の回数・個人の回数・グループの日数）で入れてください"
 /** 聞き返しの問いを答えずに終える押し所。直している行の問いでは元の行が残るので、語を変える。 */
@@ -358,54 +358,51 @@ internal fun AiAskRow(
 
 internal const val OVERSIGHT_HEADING = "人が見落としやすい点（決まりの外）"
 internal const val OVERSIGHT_NONE = "連勤・回数の差・土日の休み・1日だけの休み・人数の少ない日・スキルグループの不在に、目立つ偏りはありません"
-internal const val GUIDE_TITLE = "いま、これをしましょう"
 internal const val GUIDE_AI_BUTTON = "AI に次の一手を選んでもらう（端末内）"
 internal const val GUIDE_AI_NOTE = "MAGI が挙げた候補から、分析の結果と見落としやすい点を読んで AI が 1 つ選び、理由を添えます。結果に無い数や人を含む文は出しません"
 internal const val GUIDE_OTHERS = "ほかの候補"
+internal const val GUIDE_PICKED_TAG = "AI のおすすめ"
 
 /**
- * 今月タブの思考誘導（3.727.150。3.727.147 で設定から移した AI による分析を置き換え）: 次の一手 1 つを見出しと理由で示し、
- * その行き先へ飛ぶボタンを 1 つ。候補は MAGI が作る（[AiInput.nextSteps]）。AI は候補から選んで理由を言うだけで、使えない端末では MAGI の順の先頭。
- * [view] が null＝勤務表が無い。見落としやすい点は②の段の [OversightCard]（3.727.152）。
+ * 主カードの「ほかの候補」: MAGI が作った次の一手（[AiInput.nextSteps]）を畳んで置き、行を押すとその場所へ。AI は候補から 1 つ選んで理由を言うだけ。
+ * 「表で全体を見る」は同じカードの補助ボタンにあるので除く。[view] が null＝勤務表が無い。
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiGuideCard(view: AiGuideView?, enabled: Boolean, ask: suspend (AiGuideView) -> Pair<AiGuide?, String?>, go: (AiInput.NextAction) -> Unit) {
-    if (view == null || view.steps.isEmpty()) return
+internal fun HomeGuideList(view: AiGuideView?, fg: Color, ask: suspend (AiGuideView) -> Pair<AiGuide?, String?>, go: (AiInput.NextAction) -> Unit) {
+    val list = remember(view) { view?.let { v -> v.copy(steps = v.steps.filter { it.action != AiInput.NextAction.ViewTable }) } }
+    if (list == null || list.steps.isEmpty()) return
     val scope = rememberCoroutineScope()
-    var busy by remember(view) { mutableStateOf(false) }
-    var error by remember(view) { mutableStateOf<String?>(null) }
-    var guide by remember(view) { mutableStateOf<AiGuide?>(null) }
-    val cs = MaterialTheme.colorScheme
-    val pick = guide?.pick?.takeIf { it in view.steps.indices } ?: 0
-    val step = view.steps[pick]
-    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle(GUIDE_TITLE)
-            Text(step.label, style = MaterialTheme.typography.titleMedium)
-            Text(step.why, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-            guide?.let { g ->
-                if (g.text.isNotBlank()) Text("AI: " + g.text, style = MaterialTheme.typography.bodyMedium)
-                if (g.dropped > 0) Text("（事実と合わない ${g.dropped}文を除きました）", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            }
-            FilledTonalButton(onClick = { go(step.action) }, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(step.label) }
-            val others = view.steps.filterIndexed { n, _ -> n != pick }
-            if (others.isNotEmpty()) {
-                Text(GUIDE_OTHERS, style = MaterialTheme.typography.titleSmall, color = cs.onSurfaceVariant, modifier = Modifier.semantics { heading() })
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    others.forEach { o -> MagiOutlinedButton(onClick = { go(o.action) }) { Text(o.label) } }
+    var open by rememberSaveable { mutableStateOf(false) }
+    var busy by remember(list) { mutableStateOf(false) }
+    var error by remember(list) { mutableStateOf<String?>(null) }
+    var guide by remember(list) { mutableStateOf<AiGuide?>(null) }
+    val small = MaterialTheme.typography.bodySmall
+    val picked = guide?.pick?.takeIf { it in list.steps.indices }
+    MagiTextButton(onClick = { open = !open }, modifier = Modifier.heightIn(min = 48.dp)) { DisclosureText("$GUIDE_OTHERS（${list.steps.size}件）", open, color = fg) }
+    if (!open) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        guide?.let { g ->
+            if (g.text.isNotBlank()) Text("AI: " + g.text, style = MaterialTheme.typography.bodyMedium, color = fg)
+            if (g.dropped > 0) Text("（事実と合わない ${g.dropped}文を除きました）", style = small, color = fg)
+        }
+        Surface(color = MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+            Column {
+                list.steps.withIndex().sortedByDescending { it.index == picked }.forEachIndexed { n, (i, s) ->
+                    ProblemItemRow(s.label, s.why, if (i == picked) GUIDE_PICKED_TAG else null, MaterialTheme.colorScheme.primary, divider = n < list.steps.lastIndex) { go(s.action) }
                 }
             }
-            Text(GUIDE_AI_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+        if (list.steps.size > 1) {
             MagiOutlinedButton(
-                onClick = { busy = true; error = null; scope.launch { val (g, e) = ask(view); guide = g ?: guide; error = e; busy = false } },
-                enabled = enabled && !busy, modifier = Modifier.fillMaxWidth(),
+                onClick = { busy = true; error = null; scope.launch { val (g, e) = ask(list); guide = g ?: guide; error = e; busy = false } },
+                enabled = !busy, modifier = Modifier.fillMaxWidth(),
             ) {
                 if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
                 Text(if (busy) "AI が考えています…" else GUIDE_AI_BUTTON)
             }
-            error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
+            Text(GUIDE_AI_NOTE, style = small, color = fg)
         }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = small) }
     }
 }
 

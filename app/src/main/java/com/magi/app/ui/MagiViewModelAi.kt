@@ -195,7 +195,7 @@ fun MagiViewModel.applyAiImage(read: AiImage.Read, withWishes: Boolean) {
     val st = state ?: return
     val sched = currentSchedule ?: return
     val wishes = if (withWishes) AiImage.wishes(read.rows).associate { "${it.staff},${it.day}" to it.shift } else emptyMap()
-    runCsvImport(st, sched, partial = false, image = ImageImport(wishes)) { parseCsvOrAsk(st, sched, AiImage.csv(st, read.rows)) }
+    runCsvImport(st, sched, image = ImageImport(wishes)) { parseCsv(st, sched, AiImage.csv(st, read.rows)) }
 }
 
 /** 言葉の質問を「日を探す」の条件に読む（3.727.145）。読めない欄は [AiInput.Rejected.ask] で聞き返す（3.727.147）。 */

@@ -158,7 +158,7 @@ class MirrorEngineTest {
 
     /**
      * [/code-review, 3.111.0/3.353.0と同根の第3キー空間] covU(重み8000)がc41(重み1)と同じ(シフト,日)に
-     * 重なると needViolations から c41 が消える（breakdownLocations の「群のレンジ」タップ→場所一覧が
+     * 重なると needViolations から c41 が消える（内訳の「群のレンジ」タップ→場所一覧が
      * 内訳件数より少なく見える）。needFamilies は重なった全クラスを重み降順で保持する。
      */
     @Test

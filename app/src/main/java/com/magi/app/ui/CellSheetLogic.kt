@@ -522,17 +522,6 @@ internal fun hardViolationRows(items: List<TourItem>, staffNames: List<String>, 
 /** [3.718.0] 勤務表タブの下のパネルの状態。閉じる／セルの編集／問題一覧（2026-10-18 ユーザー指示「制約違反を見ながら勤務表を修正したい」）。 */
 internal enum class PanelMode { CLOSED, CELL, LIST }
 
-/** パネルへの操作。一覧を開く／セルをタップ／一覧の行をタップ／「一覧へ」／閉じる（✕・戻る・余白のタップ）。 */
-internal enum class PanelAction { OPEN_LIST, CELL_TAP, ROW_TAP, TO_LIST, CLOSE }
-
-/** パネルの次の状態。セルのタップは閉じずに編集へ、行のタップは一覧のまま（表をそのセルへ送るだけ）、「一覧へ」は一覧へ戻る。 */
-internal fun nextPanelMode(mode: PanelMode, action: PanelAction): PanelMode = when (action) {
-    PanelAction.OPEN_LIST, PanelAction.TO_LIST -> PanelMode.LIST
-    PanelAction.CELL_TAP -> PanelMode.CELL
-    PanelAction.ROW_TAP -> if (mode == PanelMode.CLOSED) PanelMode.CLOSED else mode
-    PanelAction.CLOSE -> PanelMode.CLOSED
-}
-
 /** 画面の状態からパネルの状態を出す（セルを開いていれば編集が優先＝「一覧へ」でセルを離すと一覧へ戻る）。 */
 internal fun panelModeOf(listOpen: Boolean, cellOpen: Boolean): PanelMode =
     if (cellOpen) PanelMode.CELL else if (listOpen) PanelMode.LIST else PanelMode.CLOSED
@@ -603,9 +592,6 @@ internal fun homeNextItems(rows: List<HardListRow>, items: List<TourItem>, fixab
         val (_, reason) = problemRowParts(r.line, r.name)
         HomeNextItem(n + 1, r.name, reason, tag, r.tourAt, it.cell, it.family)
     }
-
-/** 要調整の見出し「要調整 N件」（0 なら出さない）。 */
-internal fun softRowsHeading(n: Int): String? = if (n > 0) "要調整 ${n}件" else null
 
 /**
  * 残っている問題の一覧＝必須（[hardViolationRows] の順）に続けて要調整のセル（セル×族ごとに 1 行、日→職員→族の順）。
@@ -1029,7 +1015,7 @@ internal fun applyCountButton(n: Int): String = if (n >= 2) "この${n}か所の
 internal const val BACK_TO_FIXES_BUTTON = "別案を見る"
 
 /** 必須 0 の結果の札。「配布可」とは言い切らず、配布前の確認へ案内する（押すと配布前の確認が開く）。 */
-internal const val READY_BADGE = "必須違反 0・配布前の確認"
+internal const val READY_BADGE = "必須違反 0"
 
 /** 集計期間（見出しの 2 行目）。 */
 internal fun periodLine(startDate: String, days: Int): String? =
@@ -1615,6 +1601,9 @@ internal fun preRunAckFingerprint(st: com.magi.app.model.MagiState, clears: List
 
 internal const val PRE_RUN_TITLE = "勤務表を作成する"
 internal const val PRE_RUN_CHECK_CONDITIONS = "条件を確認する"
+/** 背景で作る（アプリを閉じても計算が続く）。 */
+internal const val PRE_RUN_BACKGROUND = "閉じてもつくり続ける"
+internal const val PRE_RUN_BACKGROUND_NOTE = "アプリを閉じても計算が続き、できたら通知します。"
 
 /** 要調整の内訳（族ごとに件数か pt。多い順に [max] 種まで）。 */
 internal fun softSummary(breakdown: Map<String, Int>, max: Int = 4): String {
@@ -1893,7 +1882,6 @@ internal fun alternativesAllWorse(worse: List<Boolean>, n: Int): Boolean = n > 0
 internal const val SHORTAGE_LABEL_INFEASIBLE = "担当できる人が足りない"
 internal const val SHORTAGE_LABEL_BLOCKED = "今の希望では埋まらない"
 internal const val SHORTAGE_LABEL_FIXABLE = "動かせば埋まる"
-internal const val SHORTAGE_LABEL_SEARCH_MISS = "試した入れ替えでは埋まらなかった"
 internal const val SHORTAGE_ENOUGH_TEXT = "担当できる人の数は足りています。「直し方を見る」で 1 人ずつ入れられます"
 
 /** [3.712.0] 診断カードの行は 1 行の事実と札だけ。理由・内訳はカードの末尾の「詳しく」に 1 回だけ（利用者仕様: 説明は画面に 1 回）。 */
@@ -1984,8 +1972,14 @@ internal const val EDIT_COUNT_FOOTER = "年間マスターの③で設定しま�
 internal const val SETTINGS_COLORS_HEADING = "色"
 internal const val BUDGET_CHANGE_BUTTON = "組む時間を変える"
 internal fun budgetShortLine(sec: Int): String = "組む時間 ${budgetText(sec)}"
-/** 月次条件で切り替える 2 つのカレンダーと、ほかの入れ方の見出し。 */
-internal val COND_PICKS = listOf("希望", "必要人数")
+/** 月次条件で切り替える 2 つのカレンダー（入れた人数・例外の件数つき）と、ほかの入れ方の見出し。 */
+internal fun condPicks(wish: WishEntryCounts, needStdOk: Boolean, needExceptions: Int): List<String> = listOf(
+    "希望 ${wish.entered}人",
+    "必要人数 " + if (!needStdOk) "未設定" else if (needExceptions == 0) "標準" else "例外${needExceptions}件",
+)
+internal const val COND_WISH_UNKNOWN = "未入力の人が「希望なし」か「まだ聞いていない」かは、ここでは分かりません。"
+internal val BULK_KINDS = listOf("希望", "割当")
+internal fun bulkTitle(proMode: Boolean): String = if (proMode) "希望・割当の一括操作" else "希望の一括操作"
 internal const val COND_OTHER_INPUT = "ほかの入れ方"
 
 /** 名前・記号が引けないときの共通の表示（番号を見せない）。 */
@@ -2099,13 +2093,13 @@ internal fun homePlan(
 }
 
 /** ホームの主カードの区画。並びの順は `homeCardSections` が決め、`OperatorNextActionCard` はその順に描くだけ（C# `HomeCardSectionsOf` と 1 対 1）。 */
-internal enum class HomeSection { CREATION, HEADLINE, BADGES, STATUS, NEXT_ITEMS, PROGRESS, PRIMARY, HELPER, OTHERS, DETAIL, SATISFACTION, INFO }
+internal enum class HomeSection { CREATION, HEADLINE, BADGES, STATUS, NEXT_ITEMS, PROGRESS, PRIMARY, HELPER, OTHERS, GUIDE, DETAIL, SATISFACTION, INFO }
 
 /** 主ボタンが今月タブへ行く段（「ほかの問題を見る」と行き先が同じ）。 */
 private val homeActionsToAnalysis = setOf(HomeAction.SHOW_MOVE, HomeAction.SHOW_LIST)
 
 /**
- * ホームの主カードの並び（純関数）: 作成の 2 行 → 見出し → 札 → 状態（2 行まで）→ 次にやること（必須の上位 3 件）→ 主ボタン 1 つ → 補助 →「ほかの問題を見る」→
+ * ホームの主カードの並び（純関数）: 作成の 2 行 → 見出し → 札 → 状態（2 行まで）→ 次にやること（必須の上位 3 件）→ 主ボタン 1 つ → 補助 →「ほかの問題を見る」→ ほかの候補 →
  * 詳細 → でき具合 → 「…」（でき具合の意味・下書きから作り直す。UI-S1 のまれな操作）。実行中は進捗の行だけ。でき具合は結果があるときだけ（作っていないのに出さない）。札は検査済み（checkRev>0）のときだけ。
  */
 internal fun homeCardSections(plan: HomePlan, ui: UiState): List<HomeSection> = buildList {
@@ -2118,13 +2112,13 @@ internal fun homeCardSections(plan: HomePlan, ui: UiState): List<HomeSection> = 
     if (plan.primaryEnabled) add(HomeSection.PRIMARY)
     if (plan.helper != null || ui.hasResult) add(HomeSection.HELPER)
     if (creation && plan.primary !in homeActionsToAnalysis) add(HomeSection.OTHERS)
+    if (ui.hasResult) add(HomeSection.GUIDE)
     add(HomeSection.DETAIL)
     if (ui.hasResult) { add(HomeSection.SATISFACTION); add(HomeSection.INFO) }
 }
 
 /** 下書きの段の状態の 1 文（次は仕上げの作成）。 */
-internal fun homeDraftStatus(hard: String, bestHard: Long): String =
-    "下書きができました" + (if (bestHard > 0L) "（必須 $hard）" else "") + "。「勤務表をつくる」で仕上げます"
+internal const val HOME_DRAFT_STATUS = "下書きができました。「勤務表をつくる」で仕上げます"
 
 internal const val HOME_MAKE_HEADLINE = "まだ作っていません"
 internal const val HOME_HARD0_HEADLINE = "必須は満たしています"
@@ -2208,8 +2202,6 @@ internal fun contestCard(target: FixTarget, label: String, main: List<com.magi.a
     return ContestCard("${label}の${target.gapWord}", a, b)
 }
 
-/** 必須違反の一覧の見出し（単位ごとの件数を添える）と、先頭の主ボタンの語（G2-3）。 */
-internal fun hardListTitle(hardText: String): String = "残っている問題 $hardText"
 internal const val HARD_LIST_START_BUTTON = "直し方を見る"
 
 /** セルの確認シートの題（S-1）。 */
@@ -2236,7 +2228,6 @@ internal enum class EditHeaderSecondary { WISH_CONFLICTS }
 /** 見出しカードに要る数（画面の状態から集める）。[month] は「2026年11月」、無ければ空。 */
 internal data class EditHeaderCounts(
     val month: String = "", val staff: Int = 0, val shifts: Int = 0,
-    val wish: WishEntryCounts = WishEntryCounts(0, 0, 0), val needStdOk: Boolean = false, val needExceptions: Int = 0,
     val issues: Int = 0, val wishConflicts: Boolean = false,
     val rules: Int = 0, val ranges: Int = 0, val shortShifts: Int = 0,
 )
@@ -2247,13 +2238,10 @@ internal data class EditHeaderPlan(
     val notice: String? = null,
 )
 
-internal const val EDIT_SCOPE_MONTHLY_NOTE = "翌月だけの条件：希望・必要人数・例外（毎月ここから）"
-internal const val EDIT_SCOPE_STAFF_NOTE = "入退職・所属・資格スキル（随時変更）。職員の一覧はここだけ"
 internal const val EDIT_SCOPE_MASTER_NOTE = "制度が変わったときだけ"
 internal const val EDIT_MASTER_EMPTY_NOTE = "まず①でシフトを追加しましょう"
-internal const val OPEN_MASTER_BUTTON = "基本設定を開く"
+internal fun staffListHeading(n: Int): String = "職員の一覧（${n}人）"
 internal const val ADD_STAFF_BUTTON = "職員を追加する"
-internal const val EDIT_NEED_BUTTON = "必要人数を編集する"
 internal const val WISH_CONFLICTS_BUTTON = "ぶつかっている希望を見る"
 
 /**
@@ -2267,14 +2255,11 @@ internal fun editHeaderPlan(scope: Int, counts: EditHeaderCounts, panelOpen: Boo
         1 -> "職員管理"
         else -> "年間マスター"
     }
-    val subtitle = when (scope) { 0 -> EDIT_SCOPE_MONTHLY_NOTE; 1 -> EDIT_SCOPE_STAFF_NOTE; else -> EDIT_SCOPE_MASTER_NOTE }
+    // 点と副題を持つのは画面に出す所だけ: 月次の人数と件数は切り替え（[condPicks]）、職員の人数は一覧の見出し（[staffListHeading]）が言う。
+    val subtitle = if (scope == 2) EDIT_SCOPE_MASTER_NOTE else ""
     val points = when (scope) {
-        0 -> listOf(
-            "希望・休暇 ${wishEntryText(counts.wish)}",
-            "必要人数 " + (if (counts.needStdOk) "標準あり" else "標準が未設定") + "・例外 ${counts.needExceptions}件",
-            "入力診断 " + (if (counts.issues == 0) "問題なし" else "見直し ${counts.issues}件"),
-        )
-        1 -> listOf("職員 ${counts.staff}人")
+        0 -> listOf("入力診断 " + (if (counts.issues == 0) "問題なし" else "見直し ${counts.issues}件"))
+        1 -> emptyList()
         else -> listOf("ルール ${counts.rules}件", "ひとりの回数の上限・下限 ${counts.ranges}件", "担当が足りないシフト ${counts.shortShifts}種類")
     }
     val primary = when {
@@ -2418,15 +2403,6 @@ internal fun editReturnProblem(shortfalls: List<com.magi.app.v6.CoverageShortfal
 internal fun raiseCapButton(n: Int): String = "上限を${n}回に上げて適用"
 internal fun lowerFloorButton(n: Int): String = "下限を${n}回に下げて適用"
 
-/** ホームの「原因の診断」に畳むカードのうち、いま中身があるものの数（各カードの表示条件と同じ）。 */
-internal fun homeDiagnosisCount(ui: UiState): Int = listOf(
-    ui.copilotHint != null || (ui.polishExhausted && !ui.running),
-    ui.coverageDiag?.let { it.hasShortage || it.hasSurplus } == true,
-    ui.forbiddenDiag?.hasRuns == true,
-    ui.c1Plateau?.let { it.causeUnknown || it.hasEntries } == true,
-    ui.observedPinBlockedAttempts > 0,
-).count { it }
-
 /** [iOS の時計（タイマー）] 作成の進み具合 0..1。全体の枠は予算＋後処理・玉突きの予約＝[progressSummary] の「残り」と同じ枠。 */
 internal fun runProgressFraction(budgetSec: Int, elapsedMs: Long): Float {
     val total = (budgetSec + com.magi.app.v6.POST_RESERVE_SEC + com.magi.app.v6.CHAIN_RESERVE_SEC) * 1000L
@@ -2485,3 +2461,25 @@ internal fun dayMarkSpoken(m: DayStripMark): String =
 /** [iOS のリマインダー] 配布前の確認の並び＝要対応を上、未評価を中、済みを下（同じ組の中は元の順）。 */
 internal fun preDistributionOrder(rows: List<PreDistRow>): List<PreDistRow> =
     rows.sortedBy { when (it.ok) { false -> 0; null -> 1; true -> 2 } }
+
+/** 「直せない理由」のカードの行の種類（[unfixableRows]）。 */
+internal enum class UnfixableKind { COVERAGE, FORBIDDEN, C1, PIN }
+
+/** 「直せない理由」の 1 行: 種類の名 [title] と、件数の要約 [sub]。[hard]＝必須違反が残る種類。 */
+internal data class UnfixableRow(val kind: UnfixableKind, val title: String, val sub: String, val hard: Boolean)
+
+internal const val UNFIXABLE_TITLE = "直せない理由"
+
+/** いま中身がある種類だけを、必須に関わる順に並べる。 */
+internal fun unfixableRows(ui: UiState): List<UnfixableRow> = buildList {
+    ui.coverageDiag?.takeIf { it.hasShortage || it.hasSurplus }?.let { d ->
+        val name = listOfNotNull("人員不足".takeIf { d.hasShortage }, "人員過剰".takeIf { d.hasSurplus }).joinToString("・")
+        val n = listOfNotNull("不足 ${d.totalShortfall}人".takeIf { d.hasShortage }, "過剰 ${d.totalSurplus}人".takeIf { d.hasSurplus }).joinToString("・")
+        add(UnfixableRow(UnfixableKind.COVERAGE, name, n, d.hasShortage))
+    }
+    ui.forbiddenDiag?.takeIf { it.hasRuns }?.let { add(UnfixableRow(UnfixableKind.FORBIDDEN, "禁止の並び", "残り ${it.totalRuns}件", true)) }
+    ui.c1Plateau?.takeIf { it.causeUnknown || it.hasEntries }?.let {
+        add(UnfixableRow(UnfixableKind.C1, "期間の制約", "残り ${it.remainingC1}件" + if (it.causeUnknown) "（原因は未確定）" else "", false))
+    }
+    if (ui.observedPinBlockedAttempts > 0) add(UnfixableRow(UnfixableKind.PIN, "回数の固定", "見送った手 ${ui.observedPinBlockedAttempts}回以上", false))
+}

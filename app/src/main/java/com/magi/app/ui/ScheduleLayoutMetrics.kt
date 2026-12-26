@@ -20,7 +20,6 @@ internal object ScheduleLayoutMetrics {
     fun dayHeaderDp(fontScale: Float): Int = Math.round(DAY_HEADER_DP * growth(fontScale))
     fun cellMaxDp(fontScale: Float): Int = Math.round(CELL_MAX_DP * growth(fontScale))
     const val TOP_BAR_DP = 60
-    const val TOP_BAR_WITH_VIOLATION_DP = 72
     const val NAV_BAR_DP = 80
 
     const val COMMAND_BUTTON_DP = 60
@@ -34,8 +33,6 @@ internal object ScheduleLayoutMetrics {
     const val OLD_SCHEDULE_NAV_BAR_DP = 60
 
     const val SHEET_PEEK_DP = 144
-    const val SHEET_PEEK_TOUR_RECOMMEND_DP = 238
-    const val SHEET_MAX_FRACTION = 0.62f
 
     private const val FILTER_BAR_DP = 120
     private const val SEARCH_BAR_DP = 72

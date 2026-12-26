@@ -48,17 +48,6 @@ fun MagiViewModel.needDayOverrides(): List<NeedDayView> {
     }.sortedWith(compareBy({ it.j }, { it.k }))
 }
 
-fun MagiViewModel.setNeedDay(k: Int, j: Int, p1: String, p2: String) {
-    val st = state ?: return
-    val key = "$k,$j"
-    val nd1 = st.needDay1.toMutableMap()
-    val nd2 = st.needDay2.toMutableMap()
-    if (p1.isBlank()) nd1.remove(key) else nd1[key] = p1.trim()
-    if (p2.isBlank()) nd2.remove(key) else nd2[key] = p2.trim()
-    logOp("I", "需要設定: ${opSy(k)} ${j + 1}日 → P1=${p1.ifBlank { "-" }} P2=${p2.ifBlank { "-" }}")
-    applyStructure(st.copy(needDay1 = nd1, needDay2 = nd2))
-}
-
 fun MagiViewModel.removeNeedDay(k: Int, j: Int) {
     val st = state ?: return
     val key = "$k,$j"

@@ -11,12 +11,10 @@ object CsvPartialImport {
     const val STALE = "勤務表か設定が変わったため、取込をやめました。もう一度取り込んでください"
     const val CANCELLED = "取込をやめました"
     const val CONFIRM_LABEL = "この部分だけ取り込む"
-    const val CANCEL_LABEL = "取り込まない"
 
     const val APPLIED_WARNING = "｜⚠ 引用符（\"）が閉じていません。ここから後ろの行は読めていません"
 
-    fun promptText(endLine: Int, matched: Int): String =
-        "CSV の ${endLine}行目までは読めました（${matched} 名分）。その先は引用符が閉じていないため読めません。この部分だけ取り込みますか？"
+    fun promptText(endLine: Int): String = "CSV の${endLine}行目より後ろは、引用符が閉じていないため読めない"
 
     /** [records]＝改行で終わった行の数、[endLine]＝その最後の行の最終物理行（1 始まり、0＝無し）、[prefixText]＝読めた部分の本文（閉じていれば全文）。 */
     class Readable(val unclosedQuote: Boolean, val records: Int, val endLine: Int, val prefixText: String)
@@ -36,7 +34,6 @@ object CsvPartialImport {
         /** 読めた部分だけの結果（吸い込まれた行は含まない）。確認のあとにそのまま適用できる。 */
         class Ask(val result: ScheduleRunResult, val endLine: Int) : Verdict {
             val matched: Int get() = result.matched
-            val prompt: String get() = promptText(endLine, matched)
         }
     }
 
@@ -46,21 +43,5 @@ object CsvPartialImport {
         val res = ScheduleCsvBridge.parse(r.prefixText, state, base)
         if (res.matched <= 0) return Verdict.NothingReadable
         return Verdict.Ask(res, r.endLine)
-    }
-
-    /** 確認待ちの取込。[stateKey]/[boardKey] は結果を作った時点の設定と盤面の指紋。 */
-    class Pending(val ask: Verdict.Ask, val stateKey: Long, val boardKey: Long)
-
-    sealed interface Resolution {
-        class Apply(val pending: Pending) : Resolution
-        object Stale : Resolution
-        object NoPending : Resolution
-    }
-
-    /** 「この部分だけ取り込む」が押されたとき、いまの指紋が保留の作成時と同じなら適用、違えば捨てる。 */
-    fun resolve(pending: Pending?, stateKeyNow: Long, boardKeyNow: Long): Resolution = when {
-        pending == null -> Resolution.NoPending
-        pending.stateKey != stateKeyNow || pending.boardKey != boardKeyNow -> Resolution.Stale
-        else -> Resolution.Apply(pending)
     }
 }
