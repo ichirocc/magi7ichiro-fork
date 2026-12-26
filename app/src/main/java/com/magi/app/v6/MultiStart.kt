@@ -20,7 +20,9 @@ object MultiStart {
     const val MIN_EXTRA_SEC = 31
     private const val MAX_RUNS = 12
     /** 探索の 1 段の停滞とみなす長さ（[EngineConfig.phaseStallMs]）。測定は docs/history の 3.727.188。 */
-    const val PHASE_STALL_MS = 4_000L
+    @JvmField var PHASE_STALL_MS = 0L
+    /** 測定用: 2 回目からは、それまでの最良のこの割合のマスを崩した表から始める（0＝毎回元の表から）。 */
+    @JvmField var kickPercent = 0
 
     /** 1 回あたりの探索の秒数。全体（制限時間＋後処理＋玉突き）の 8 割を [RUNS] 回で分け、2 割を最後の解き直しに残す。解き直しが使えないときは全部を回に使う。 */
     fun searchSec(seconds: Int, polish: Boolean): Int {
@@ -33,7 +35,7 @@ object MultiStart {
     internal suspend fun run(
         state: MagiState, seconds: Int, seed: Long?, config: EngineConfig, label: V6FinalPort.AlgorithmLabel,
         onProgress: (String, ViolationReport?, Long, Long) -> Unit,
-        once: suspend (Int, Long?, (String, ViolationReport?, Long, Long) -> Unit) -> V6FinalPort.ActionResult,
+        once: suspend (Int, Long?, Array<IntArray>?, (String, ViolationReport?, Long, Long) -> Unit) -> V6FinalPort.ActionResult,
     ): V6FinalPort.ActionResult = withContext(Dispatchers.Default) {
         val startMs = EngineClock.nowMs()
         val endMs = startMs + (seconds + POST_RESERVE_SEC + CHAIN_RESERVE_SEC) * 1000L
@@ -48,7 +50,9 @@ object MultiStart {
             val sec = if (n < RUNS) each else minOf(each.toLong(), (runsEndMs - EngineClock.nowMs()) / 1000 - POST_RESERVE_SEC - CHAIN_RESERVE_SEC).toInt()
             if (n >= RUNS && (config.phaseStallMs <= 0L || sec < MIN_EXTRA_SEC)) break
             val kept = best
-            val r = once(sec, seed?.let { it + 1000L * n }) { phase, rep, iters, ms ->
+            val from = if (kept == null || kickPercent == 0) null else
+                DestroyRepairOperators.perturb(state, kept.schedule, java.util.Random((seed ?: startMs) + 1000L * n), kickPercent / 100.0)
+            val r = once(sec, seed?.let { it + 1000L * n }, from) { phase, rep, iters, ms ->
                 onProgress(phase, if (rep != null && kept != null && !betterReport(rep, kept.report)) kept.report else rep, iters, ms)
             }
             results += r
