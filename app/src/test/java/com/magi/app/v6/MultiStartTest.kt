@@ -42,11 +42,18 @@ class MultiStartTest {
         val boards = listOf(bad(0), good, bad(1))
         val goodRep = UnifiedViolationChecker.check(st, good)
         assertTrue("前提", boards.filter { it !== good }.all { betterReport(goodRep, UnifiedViolationChecker.check(st, it)) })
-        val seeds = ArrayList<Long?>(); val told = ArrayList<ViolationReport>(); var n = 0
-        val r = MultiStart.run(st, 300, 7L, config, label, { _, rep, _, _ -> rep?.let { told += it } }) { sec, seed, tell ->
+        val seeds = ArrayList<Long?>(); val told = ArrayList<ViolationReport>(); var n = 0; var best = good
+        val r = MultiStart.run(st, 300, 7L, config, label, { _, rep, _, _ -> rep?.let { told += it } }) { sec, seed, from, tell ->
             assertEquals(MultiStart.searchSec(300, false), sec)
             seeds += seed
+            if (n == 0) assertEquals("1 回目は元の表から", null, from)
+            else {
+                val f = from!!
+                val moved = f.indices.sumOf { i -> f[i].indices.count { j -> f[i][j] != best[i][j] } }
+                assertTrue("それまでの一番良い表を少し崩す: $moved マス", moved in 1..(f.size * f[0].size * MultiStart.KICK_PERCENT / 100))
+            }
             val b = boards[n++]
+            if (n <= 2) best = b
             tell("探索", UnifiedViolationChecker.check(st, b), 0L, 0L)
             result(b)
         }
@@ -60,9 +67,18 @@ class MultiStartTest {
         assertEquals(good.map { it.toList() }, OptimizerRuntime.liveBest)
     }
 
+    @Test fun runsThatEndEarlyMakeRoomForAnotherOnlyWhenPhasesMayStop() = runBlocking {
+        for ((stall, atLeast) in listOf(0L to 3, MultiStart.PHASE_STALL_MS to 4)) {
+            val secs = ArrayList<Int>()
+            MultiStart.run(st, 300, null, config.copy(phaseStallMs = stall), label, { _, _, _, _ -> }) { sec, _, _, _ -> secs += sec; result(good) }
+            if (stall == 0L) assertEquals(atLeast, secs.size) else assertTrue("${secs.size} 回", secs.size >= atLeast)
+            assertTrue(secs.all { it in MultiStart.MIN_EXTRA_SEC..MultiStart.searchSec(300, false) })
+        }
+    }
+
     @Test fun stopsWhenAnotherRunCannotHelp() = runBlocking {
         var n = 0
-        MultiStart.run(st, 300, null, config, label, { _, _, _, _ -> }) { _, _, _ -> n++; result(good, stopped = true) }
+        MultiStart.run(st, 300, null, config, label, { _, _, _, _ -> }) { _, _, _, _ -> n++; result(good, stopped = true) }
         assertEquals(1, n)
     }
 }

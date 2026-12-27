@@ -419,7 +419,7 @@ object V6FinalPort {
         // [実機指摘] 31〜210s は複合（違反集中→研磨）に統一。表示ラベルもプランと同期。
         // [3.551.0] desc は設定画面に出る利用者向け文（内部名 RSI/ALNS を出さない）。tech は内部用・テスト固定。
         seconds < MultiStart.MIN_SEC -> AlgorithmLabel("🧬", "違反集中→組み替え", "違反集中のあと組み替えで仕上げ", "RSI→ALNS")
-        else -> AlgorithmLabel("🧬", "${MultiStart.RUNS}回つくって選ぶ", "短い作成を${MultiStart.RUNS}回して、一番良い表を仕上げる", "MULTI_START")
+        else -> AlgorithmLabel("🧬", "何回かつくって選ぶ", "短い作成を${MultiStart.RUNS}回以上して、一番良い表を仕上げる", "MULTI_START")
     }
 
     /** 実際に動かす方式の名前（手で方式を選んだら選んだ方式。おまかせは予算で決まる [getAlgorithmLabel]）。
@@ -507,11 +507,12 @@ object V6FinalPort {
         onProgress: (String, ViolationReport?, Long, Long) -> Unit = { _, _, _, _ -> },
     ): ActionResult {
         OptimizerRuntime.keepBest(null)
-        suspend fun once(sec: Int, runSeed: Long?, tell: (String, ViolationReport?, Long, Long) -> Unit) = optimizeOnce(state, schedule, sec, workers,
-            softPolish, requestedAlgorithm, allowImpossible, extraRefineRequirePostHardDrop, wishFloorMode, runSeed, config, tell)
+        suspend fun once(sec: Int, runSeed: Long?, cfg: EngineConfig, from: Array<IntArray>?, tell: (String, ViolationReport?, Long, Long) -> Unit) = optimizeOnce(state, from ?: schedule, sec, workers,
+            softPolish, requestedAlgorithm, allowImpossible, extraRefineRequirePostHardDrop, wishFloorMode, runSeed, cfg, tell)
         val seconds = secondsRaw.coerceIn(1, MAX_OPTIMIZE_SEC)
-        if (requestedAlgorithm != V6Algorithm.AUTO || seconds < MultiStart.MIN_SEC) return once(seconds, seed, onProgress)
-        return MultiStart.run(state, seconds, seed, config, getAlgorithmLabel(seconds), onProgress, ::once)
+        if (requestedAlgorithm != V6Algorithm.AUTO || seconds < MultiStart.MIN_SEC) return once(seconds, seed, config, null, onProgress)
+        val multi = config.copy(phaseStallMs = MultiStart.PHASE_STALL_MS)
+        return MultiStart.run(state, seconds, seed, multi, getAlgorithmLabel(seconds), onProgress) { sec, s, from, tell -> once(sec, s, multi, from, tell) }
     }
 
     /** 1 回の作成（探索 → 後処理 → 最後の解き直し）。引数は [handleOptimize] と同じ。 */
@@ -583,7 +584,7 @@ object V6FinalPort {
         val startMs = tb.startMs
         val budgetMs = tb.searchMs
         val postReserveFixedMs = tb.reserveMs
-        val hardDeadlineMs = tb.hardDeadlineMs
+        var hardDeadlineMs = tb.hardDeadlineMs
         // [仮説数上限撤廃・ユーザー指示] 診断ログ表示専用。実際の dispatch は V6NativeOptimizer.optimize()
         //   内の同名関数呼出が担うため、ここも同じ HypothesisPlanning.hypothesisCount から導出し独立再計算による
         //   表示/実挙動の乖離を防ぐ（3.212.0 と同じ設計原則）。
@@ -831,9 +832,12 @@ object V6FinalPort {
         //   postPolish=false（optsR で統一）なので段内 polish は走らない。最終 polish は段ではなく
         //   下流の runPostOptimization() に一度だけ集約しているため、ここでの二重 polish は意図的に無い。
         val chained = if (requestedAlgorithm == V6Algorithm.AUTO && plan is OptimizationPlan.RSIThenALNS && !shouldStop()) {
-            V6NativeOptimizer.optimize(state, first.schedule, optsR.copy(algorithm = V6Algorithm.ALNS, totalBudgetSec = plan.alnsSec), shouldStop, progressWatch, stopIsFinal)
+            val watch = PhaseStall(config.phaseStallMs, shouldStop)
+            V6NativeOptimizer.optimize(state, first.schedule, optsR.copy(algorithm = V6Algorithm.ALNS, totalBudgetSec = plan.alnsSec), watch.stop, watch.watch(progressWatch), stopIsFinal)
         } else first
         val tChain1 = EngineClock.nowMs()
+        // 早く終わった分は後処理に回さず、次の作成に使う（[MultiStart]）。
+        if (config.phaseStallMs > 0L) hardDeadlineMs = minOf(hardDeadlineMs, tChain1 + postReserveMs)
         // [3.377.0/実機ログ起因] 停滞ウォッチドッグの遠隔測定は**探索フェーズの話**なのに、ログは
         //   `lastBestImproveMs` を出力時（後処理・追加精製のあと）に読んでいた。ExtraRefine(3.102.0)の
         //   改善も `progressWatch` を通るので lastBestImproveMs は tChain1 より後へ進み、
