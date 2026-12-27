@@ -12,6 +12,7 @@ name: Design Lint
 #   （3.407.0 で発見・修復。アプリが自分の見本データを読むたび「文字化けを自動修復しました」と警告していた）。
 #
 # python3 のみ＝数秒。SDK/NDK ジョブとは分離する。
+# P8 は文書（magi_design_system.md）も読むので、文書だけの変更でも飛ばさない（tools/ci/gate.py を通さない）。
 
 on:
   workflow_dispatch:
@@ -44,6 +45,9 @@ jobs:
       - name: Run design lint (P5/P6/P7 fail the job)
         shell: bash
         run: python3 tools/design_lint.py
+
+      - name: CI gate self-test
+        run: python3 -m unittest tools/ci/test_gate.py
 
       - name: Check versionCode/versionName (U-04)
         if: github.ref != 'refs/heads/main'
