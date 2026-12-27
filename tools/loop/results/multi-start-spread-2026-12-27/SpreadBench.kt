@@ -27,7 +27,13 @@ fun main(a: Array<String>) {
         }
         val t = System.nanoTime()
         val r = runBlocking { V6FinalPort.handleOptimize(st, st.schedule.map { it.toIntArray() }.toTypedArray(), secondsRaw = sec, workers = 4, allowImpossible = true, softPolish = true, seed = seed * 1_000_000L + k * 100_000L) }
-        println("RUN,$fx,$seed,$name,${MultiStart.searchSec(sec, true)},${r.report.hard},${r.report.weightedScore.toLong()},${(System.nanoTime() - t) / 1_000_000}")
+        // 固定した回数（下限＝上限）からのずれの合計
+        val p = Problem(st)
+        val pinOff = (0 until p.S).sumOf { i -> (0 until p.K).sumOf { k ->
+            val lo = p.rangeLo[i][k]
+            if (lo != p.rangeHi[i][k] || lo == Int.MIN_VALUE || lo == Int.MAX_VALUE) 0 else kotlin.math.abs(r.schedule[i].count { it == k } - lo)
+        } }
+        println("RUN,$fx,$seed,$name,${MultiStart.searchSec(sec, true)},${r.report.hard},${r.report.weightedScore.toLong()},${(System.nanoTime() - t) / 1_000_000},$pinOff")
         // 1 回ごとの、最良が良くなった時刻（回;ミリ秒;必須;重み;段）。
         println("TRACE,$fx,$seed,$name," + lines.joinToString("|"))
         println("LINE $name ${r.logs.first().message}")

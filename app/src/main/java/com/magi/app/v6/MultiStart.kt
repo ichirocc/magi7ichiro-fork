@@ -42,7 +42,6 @@ object MultiStart {
         val canPolish = config.cpsatCohortPolish && CpsatBridge.available
         val results = ArrayList<V6FinalPort.ActionResult>()
         var best: V6FinalPort.ActionResult? = null
-        val problem = cachedProblem(state)
         val each = searchSec(seconds, canPolish)
         val runsEndMs = startMs + (each + POST_RESERVE_SEC + CHAIN_RESERVE_SEC) * 1000L * RUNS
         var n = 0
@@ -57,8 +56,7 @@ object MultiStart {
                 onProgress(phase, if (rep != null && kept != null && !betterReport(rep, kept.report)) kept.report else rep, iters, ms)
             }
             results += r
-            // 崩した表から始めた回は、固定した回数がそれまでの一番良い表より外れていたら採らない（回の中の番兵は崩した表と比べるので見えない）。
-            if (kept == null || (betterReport(r.report, kept.report) && (from == null || !exactPinRegression(problem, kept.schedule, r.schedule)))) { best = r; OptimizerRuntime.keepBest(r) }
+            if (kept == null || betterReport(r.report, kept.report)) { best = r; OptimizerRuntime.keepBest(r) }
             // 違反が無い、または証明された下限に届いた表は、もう一度つくっても良くならない。
             if (r.report.total == 0 || r.bound?.stoppedByGap == true) break
             n++
@@ -66,7 +64,7 @@ object MultiStart {
         val chosen = best!!
         var toldMs = 0L
         val context = currentCoroutineContext()
-        val polished = if (!canPolish) null else CpsatResolve.polish(state, problem, chosen.schedule, chosen.schedule, chosen.report,
+        val polished = if (!canPolish) null else CpsatResolve.polish(state, cachedProblem(state), chosen.schedule, chosen.schedule, chosen.report,
             endMs - EngineClock.nowMs(), seed ?: startMs, onWait = {
                 val now = EngineClock.nowMs()
                 if (now - toldMs >= 1_000L) { toldMs = now; onProgress("$COHORT_PHASE 最大${(endMs - startMs) / 1000}秒", chosen.report, 0L, now - startMs) }
