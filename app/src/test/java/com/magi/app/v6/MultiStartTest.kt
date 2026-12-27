@@ -47,7 +47,11 @@ class MultiStartTest {
             assertEquals(MultiStart.searchSec(300, false), sec)
             seeds += seed
             if (n == 0) assertEquals("1 回目は元の表から", null, from)
-            else assertTrue("それまでの一番良い表を少し崩す", from!!.indices.sumOf { i -> from[i].indices.count { from[i][it] != best[i][it] } } in 1..(from.size * from[0].size * MultiStart.KICK_PERCENT / 100))
+            else {
+                val f = from!!
+                val moved = f.indices.sumOf { i -> f[i].indices.count { j -> f[i][j] != best[i][j] } }
+                assertTrue("それまでの一番良い表を少し崩す: $moved マス", moved in 1..(f.size * f[0].size * MultiStart.KICK_PERCENT / 100))
+            }
             val b = boards[n++]
             if (n <= 2) best = b
             tell("探索", UnifiedViolationChecker.check(st, b), 0L, 0L)
