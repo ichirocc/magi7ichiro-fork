@@ -174,7 +174,7 @@ internal fun decodeCsvBytes(bytes: ByteArray): String {
         dec.decode(java.nio.ByteBuffer.wrap(bytes)).toString()
     }.getOrNull()
     val text = utf8 ?: runCatching { String(bytes, charset("MS932")) }.getOrElse { String(bytes, Charsets.UTF_8) }
-    return text.removePrefix("﻿")
+    return text.removePrefix("\uFEFF")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

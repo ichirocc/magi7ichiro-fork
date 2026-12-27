@@ -199,8 +199,6 @@ object Ws1Ops {
         return state.copy(groupShiftApt = grid)
     }
 
-    fun setUse2(state: MagiState, on: Boolean): MagiState = state.copy(use2Patterns = on)
-
     // ---- append (low-risk dimension change, no re-indexing) ------------------
 
     /** Add a shift (index K). Existing schedule/wishes indices stay valid; groupShift/apt gain a column. */

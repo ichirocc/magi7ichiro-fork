@@ -131,14 +131,6 @@ data class ScheduleRunResult(
     val cellsBeyondPeriod: Int = 0,
 )
 
-data class LightOptimizeResult(
-    val schedule: Array<IntArray>,
-    val report: ViolationReport,
-    val iterations: Long,
-    val accepts: Long,
-    val elapsedMs: Long,
-)
-
 object MirrorKeys {
     val hard = listOf("groupViol", "c3n", "covU", "pref", "c3w", "extWish")
     val soft = listOf("c1", "c2", "c3", "c3m", "c3mn", "c41", "c42", "c41s", "c42s", "covO", "low", "high", "apt", "fair", "weekly", "gap", "freeDay", "allHands")
