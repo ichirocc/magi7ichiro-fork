@@ -38,3 +38,4 @@ jobs:
           D=tools/loop/results/multi-start-spread-2026-12-27; O=$(ls -d /tmp/ort/or-tools*)
           MAGI_BUILD=1 bash $D/run.sh "$O"
           bash $D/run.sh "$O" ${{ matrix.fx }} ${{ matrix.seed }} 300 now/kick15
+# kick15 をアプリに入れる形そのもので測る

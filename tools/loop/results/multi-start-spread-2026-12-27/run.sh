@@ -14,7 +14,7 @@ if [ -n "$MAGI_BUILD" ]; then
   A=$ROOT/app/src/main/java/com/magi/app
   # 測る間だけ、回数と探索の割合を書き換えられる写しを使う（製品のコードは変えない）。
   mkdir -p "$W/src"; cp -r "$A/v6" "$A/model" "$W/src/"
-  sed -i 's/const val RUNS = 3/@JvmField var RUNS = 3\n    @JvmField var searchPercent = 80/; s#all \* 4 / 5#all * searchPercent / 100#' "$W/src/v6/MultiStart.kt"
+  sed -i 's/const val RUNS = 3/@JvmField var RUNS = 3\n    @JvmField var searchPercent = 80/; s#all \* 4 / 5#all * searchPercent / 100#; s/const val PHASE_STALL_MS/@JvmField var PHASE_STALL_MS/; s/const val KICK_PERCENT/@JvmField var KICK_PERCENT/' "$W/src/v6/MultiStart.kt"
   sed -i 's/^        while (n < MAX_RUNS) {/        while (n < MAX_RUNS) { val beganMs = EngineClock.nowMs()/; s/{ phase, rep, iters, ms ->$/{ phase, rep, iters, ms -> trace?.invoke(n, EngineClock.nowMs() - beganMs, phase, rep)/; s/^    @JvmField var searchPercent.*/&\n    @JvmField var trace: ((Int, Long, String, ViolationReport?) -> Unit)? = null/' "$W/src/v6/MultiStart.kt"
   [ "$(grep -c 'trace?.invoke\|beganMs = ' "$W/src/v6/MultiStart.kt")" = 2 ] || exit 1
   [ "$(grep -c searchPercent "$W/src/v6/MultiStart.kt")" = 2 ] || exit 1

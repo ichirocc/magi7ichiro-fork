@@ -17,7 +17,7 @@ fun main(a: Array<String>) {
     // 走る順は種ごとに回す。乱数の種も形ごとに変え、同じ探索を 2 度使わない。
     for (x in arms.indices) {
         val k = ((x + seed) % arms.size).toInt(); val (name, runs, share, stall) = arms[k]
-        MultiStart.RUNS = runs; MultiStart.searchPercent = share; MultiStart.PHASE_STALL_MS = stall; MultiStart.kickPercent = arms[k].kick
+        MultiStart.RUNS = runs; MultiStart.searchPercent = share; MultiStart.PHASE_STALL_MS = stall; MultiStart.KICK_PERCENT = arms[k].kick
         val best = HashMap<Int, ViolationReport>(); val lines = ArrayList<String>()
         MultiStart.trace = { n, ms, phase, rep ->
             synchronized(lines) {
