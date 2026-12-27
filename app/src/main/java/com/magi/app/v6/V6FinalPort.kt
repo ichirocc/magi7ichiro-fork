@@ -512,9 +512,7 @@ object V6FinalPort {
         val seconds = secondsRaw.coerceIn(1, MAX_OPTIMIZE_SEC)
         if (requestedAlgorithm != V6Algorithm.AUTO || seconds < MultiStart.MIN_SEC) return once(seconds, seed, config, null, onProgress)
         val multi = config.copy(phaseStallMs = MultiStart.PHASE_STALL_MS)
-        return MultiStart.run(state, seconds, seed, multi, getAlgorithmLabel(seconds), onProgress) { sec, s, from, tell ->
-            once(sec, s, config.copy(phaseStallMs = MultiStart.stallMs(from)), from, tell)
-        }
+        return MultiStart.run(state, seconds, seed, multi, getAlgorithmLabel(seconds), onProgress) { sec, s, from, tell -> once(sec, s, multi, from, tell) }
     }
 
     /** 1 回の作成（探索 → 後処理 → 最後の解き直し）。引数は [handleOptimize] と同じ。 */

@@ -67,11 +67,6 @@ class MultiStartTest {
         assertEquals(good.map { it.toList() }, OptimizerRuntime.liveBest)
     }
 
-    @Test fun theFirstRunIsNeverCutShort() {
-        assertEquals(0L, MultiStart.stallMs(null))
-        assertEquals(MultiStart.PHASE_STALL_MS, MultiStart.stallMs(good))
-    }
-
     @Test fun runsThatEndEarlyMakeRoomForAnotherOnlyWhenPhasesMayStop() = runBlocking {
         for ((stall, atLeast) in listOf(0L to 3, MultiStart.PHASE_STALL_MS to 4)) {
             val secs = ArrayList<Int>()
