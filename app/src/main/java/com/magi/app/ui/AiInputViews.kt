@@ -34,7 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Color
@@ -66,6 +68,8 @@ internal const val AI_RULE_NOTHING = "ルールとして読み取れる内容が
 internal const val AI_DROP = "この行は捨てる"
 internal const val AI_DROP_EDIT = "直すのをやめる（元の行のまま）"
 internal fun aiPendingHint(editing: Boolean) = "確かめたいことが残っています。答えるか［${if (editing) AI_DROP_EDIT else AI_DROP}］を押すと登録できます"
+internal const val AI_VOICE_ANSWER = "声で答える"
+internal fun aiVoiceUnclear(said: String) = "「${said.take(40)}」では決められませんでした。もう一度話すか、下から選んでください"
 internal const val AI_VOICE_FAILED = "聞き取れませんでした。もう一度話すか、文字で入れてください"
 internal const val AI_NONE_PICKED = "登録する行にチェックを付けてください"
 internal const val AI_NOT_TAKEN = "登録しないもの"
@@ -86,7 +90,7 @@ internal const val AI_NOTE = "端末内の AI（Gemini Nano）が読み取りま
 internal fun <T> AiTextInputRow(
     button: String, hint: String, enabled: Boolean, asRow: Boolean = false,
     read: suspend (String) -> AiRead<T>, reparse: suspend (String, String) -> AiInput.Parsed<T>?, describe: (T) -> String, apply: (List<T>) -> Unit,
-    vocabulary: () -> List<String> = { emptyList() },
+    vocabulary: () -> List<String>, answers: VoiceAnswers,
     edits: (T) -> List<AiInput.Edit> = { emptyList() },
     preselect: (T) -> Boolean = { true },
     nothingRead: String = "読み取れる内容がありませんでした",
@@ -146,7 +150,7 @@ internal fun <T> AiTextInputRow(
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending.firstOrNull()?.let { r ->
-                    AiFollowUp(r, left = pending.size, heard = heard, enabled = !busy, drop = if (r in replacing) AI_DROP_EDIT else AI_DROP,
+                    AiFollowUp(r, left = pending.size, heard = heard, enabled = !busy, answers = answers, drop = if (r in replacing) AI_DROP_EDIT else AI_DROP,
                         onAnswer = { v -> if (!busy) {
                             busy = true
                             scope.launch {
@@ -206,13 +210,17 @@ internal fun <T> AiTextInputRow(
     if (confirmDiscard) DiscardConfirmDialog(onDiscard = { confirmDiscard = false; open = false }, onContinue = { confirmDiscard = false })
 }
 
+/** 声の答えを問いの札・数へ当てる処理（[AiAnswer]）。[words]＝聞き取りで優先する語。 */
+internal class VoiceAnswers(val words: (AiInput.Ask) -> List<String>, val hear: (AiInput.Ask, String) -> List<String>?)
+
 /**
  * 聞き返しの 1 問（3.727.147）: 読めなかった理由と問い、札（1 つ／複数）か数の欄、答えずに終える［[drop]］。AI は呼び直さない。
  * 思考誘導（3.727.151）: 聞き取った文をそのまま見せ、文に近い札を「文に出てきた候補」として先に、残りを「ほか」に分ける。数の問いは文に出た数を札に。
+ * ［声で答える］は押したときだけ聞き取り、1 つに決まらなければ選ばずに言い直してもらう（3.727.189）。複数を選ぶ問いは札を選ぶところまで＝決めるのは下のボタン。
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, enabled: Boolean, onAnswer: (String) -> Unit, onDrop: () -> Unit, drop: String = AI_DROP) {
+internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, enabled: Boolean, answers: VoiceAnswers, onAnswer: (String) -> Unit, onDrop: () -> Unit, drop: String = AI_DROP) {
     val ask = r.ask ?: return
     val cs = MaterialTheme.colorScheme
     @Composable fun chips(options: List<AiInput.Option>, selected: (AiInput.Option) -> Boolean, onClick: (AiInput.Option) -> Unit) =
@@ -229,6 +237,14 @@ internal fun AiFollowUp(r: AiInput.Rejected, left: Int, heard: String, enabled: 
             // 問いが変わったら入力を空に戻す（同じ欄でも別の行なら別の問い）
             var number by remember(r) { mutableStateOf("") }
             val multi = remember(r) { mutableStateListOf<String>() }
+            var unclear by remember(r) { mutableStateOf<String?>(null) }
+            val listen = rememberVoiceInput({ answers.words(ask) }, onError = { unclear = it }, onText = { said ->
+                val v = answers.hear(ask, said)
+                unclear = if (v == null) aiVoiceUnclear(said) else null
+                if (v != null) { if (ask.type == AiInput.AskType.MULTI) { multi.clear(); multi.addAll(v) } else onAnswer(v.single()) }
+            })
+            MagiOutlinedButton(onClick = listen, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(AI_VOICE_ANSWER) }
+            unclear?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             val near = ask.options.take(ask.lead); val rest = ask.options.drop(ask.lead)
             @Composable fun split(selected: (AiInput.Option) -> Boolean, onClick: (AiInput.Option) -> Unit) {
                 if (near.isNotEmpty()) {
@@ -298,7 +314,7 @@ internal fun rememberVoiceInput(vocabulary: () -> List<String>, onText: (String)
 internal fun AiAskRow(
     button: String, hint: String, enabled: Boolean, asRow: Boolean = false,
     read: suspend (String) -> AiRead<AiInput.DayQuery>, reparse: suspend (String, String) -> AiInput.Parsed<AiInput.DayQuery>?,
-    find: suspend (AiInput.DayQuery) -> String, vocabulary: () -> List<String>,
+    find: suspend (AiInput.DayQuery) -> String, vocabulary: () -> List<String>, answers: VoiceAnswers,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     if (asRow) MagiGroupRow(button, enabled = enabled, divider = false) { open = true }
@@ -344,7 +360,7 @@ internal fun AiAskRow(
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
                 pending?.let { r ->
-                    AiFollowUp(r, left = 1, heard = heard, enabled = !busy,
+                    AiFollowUp(r, left = 1, heard = heard, enabled = !busy, answers = answers,
                         onAnswer = { v -> if (!busy) { busy = true; scope.launch { val p = reparse(AiInput.fill(r, v), heard); busy = false; if (p == null) error = AI_FAILED; take(p) } } },
                         onDrop = { pending = null })
                 }

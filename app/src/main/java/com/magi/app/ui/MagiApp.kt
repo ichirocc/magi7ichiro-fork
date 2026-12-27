@@ -293,6 +293,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     val constraintsView = remember(vm.state) { constraintsViewOf(vm.state) }
     val ws1View = remember(vm.state, vm.currentSchedule?.firstOrNull()?.size) { vm.ws1() }
     val conditionsView = remember(vm.state) { vm.conditionsView() }
+    val voiceAnswers = remember(vm) { VoiceAnswers(words = { a -> vm.state?.let { AiAnswer.words(it, a) }.orEmpty() }, hear = { a, said -> vm.state?.let { AiAnswer.hear(it, a, said) } }) }
     // conditionsView ごとに作る＝勤務表の希望バッジがこれをキーに作り直される（担当可否の Undo でも）。
     val canDoShift = remember(conditionsView) { { i: Int, k: Int -> k in conditionsView.allowedShiftsFor(i) } }
 
@@ -992,7 +993,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 AiTextInputRow(AI_WISH_BUTTON, AI_WISH_HINT, asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                     read = { vm.aiReadWishes(it) }, reparse = { l, h -> vm.aiRereadWishes(l, h) }, edits = { x -> vm.state?.let { AiInput.wishEdits(it, x) }.orEmpty() },
                                     describe = { w -> vm.state?.let { st -> AiInput.describe(st, w) } ?: w.line },
-                                    apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
+                                    apply = { vm.applyAiWishes(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() }, answers = voiceAnswers,
                                     preselect = { w -> vm.state?.let { st -> AiInput.preselect(st, w) } ?: true }, nothingRead = AI_WISH_NOTHING)
                                 val imageNow by vm.aiImage.collectAsStateWithLifecycle()
                                 AiImageImportRow(asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
@@ -1001,7 +1002,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     apply = { r, withWishes -> vm.applyAiImage(r, withWishes) })
                                 AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                     read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.aiRereadQuery(l, h) },
-                                    find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() })
+                                    find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() }, answers = voiceAnswers)
                             }
                             // [UI-S5] よく使う 3 つ目の「回数の目標」は入口だけ（中身は年間マスター③＝制度の設定。月次と混ぜない）。
                             MagiGroup(null, footer = EDIT_COUNT_FOOTER) { MagiGroupRow(EDIT_COUNT_ROW, divider = false) { openEditLanding(EditLanding(2, "yr_count")) } }
@@ -1065,7 +1066,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                     AiTextInputRow(AI_RULE_BUTTON, AI_RULE_HINT, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                         read = { vm.aiReadRules(it) }, reparse = { l, h -> vm.aiRereadRules(l, h) }, edits = { x -> vm.state?.let { AiInput.ruleEdits(it, x) }.orEmpty() },
                                         describe = { r -> vm.state?.let { st -> AiInput.describe(st, r) } ?: r.line },
-                                        apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() },
+                                        apply = { vm.applyAiRules(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() }, answers = voiceAnswers,
                                         preselect = { r -> vm.state?.let { st -> AiInput.preselect(st, r) } ?: true }, nothingRead = AI_RULE_NOTHING)
                                 }
                             }

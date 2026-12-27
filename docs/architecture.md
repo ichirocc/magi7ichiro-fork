@@ -114,6 +114,7 @@ MagiRoot（唯一の合成ルート）
 | `AiInput` / `OnDeviceAi` / `MagiViewModelAi` | UI-Logic / Platform | 端末内の生成 AI（AICore の Gemini Nano）で言葉から希望・ルールを読み取る／今月タブの思考誘導（次の一手の候補から選ぶ、3.727.150）。AI が書いた値は利用者の文（`AiInput.Heard`）と照らし、文に無ければ聞き返す（3.727.151）。AI の出力は `AiInput` が照合・検査し、確認画面で選んだ行だけを既存の経路で入れる（3.727.141、最適化の計算には使わない）。生成の失敗は `OnDeviceAi.Result` に ML Kit のエラーコードと待ち時間を載せ、混雑（BUSY）は待って 3 回まで試し、理由をログ（「AI の生成に失敗: コード N」）と画面の文（`AiInput.failMessage`）に出す（3.727.155） |
 | `AiOrders` / `AiSequence` | UI-Logic | 日をまたぐ並びの決まりを文から読む層（3.727.168、AI は使わない）。`AiOrders`＝文で言った並び（次の日・前の日・並べた順）と同じシフトの続け方（何日まで・何日以上）。`AiSequence`＝入れたいのか入れないのか・強さを文の言い切りで決め、禁止の並び（`cons3n`）・回避の並び（`cons3mn`）・守るとよい並び（`cons3`）へ振り分ける。シフトの間隔（`consGap`）は `AiMeaning.gaps`。AI の行の種類・日数は「その話が出た」手がかりにだけ使う。 |
 | `AiMonths` | UI-Logic | 月の名前を付けた日・曜日（「1月の水曜」「1月の希望です。9日休み」）を、日付に開く前に分ける（3.727.168）。期間に無い月の日は開かずに期間の外として断り、どの月か決まらない日は聞く。 |
+| `AiAnswer` | UI-Logic | 聞き返しへの声の答えを、その問いの札・数へ当てる（3.727.189、AI は使わない）。余りの語があるか 1 つに決まらなければ選ばない |
 | `AiSentence` / `AiMeaning` | UI-Logic | 利用者の文を決まった手順で読む層（3.727.163、AI は使わない）。`AiSentence`＝数の種類（日付・回数・数える幅）と、2 人以上を言った文の「どこが誰の話か」。`AiMeaning`＝向き・強さ・打ち消しを AI の行と照らし、合わなければ行そのものを選ぶ札の問い（`AiInput.WHOLE`）か、行き先の案内（`案内|…`）にする。登録は `AiInput.applyRules`・`applyWishes`（純 Kotlin）が新しい状態と知らせを作り、ViewModel は 1 回で入れる（`applyRuleSet`）。 |
 | `AiImage` / `AiImageViews` | UI-Logic / UI | 勤務表の画像を端末内の AI で職員 1 名ずつ読む指示文と答えの照合（3.727.157）。通るのは今のシフト記号で日数が合う行だけ。取り込みは勤務表 CSV（重ね合わせ）と同じ `runCsvImport` へ渡し、希望も同じ確認・同じ元に戻すの段で入れる（`ImageImport`、3.727.163。新しい取込経路は作らない）。 |
 | `PhotoGrid` / `ai/PhotoText` | UI-Logic / Android | 勤務表の写真の色つきのセル（希望）を画素で判定する（3.727.180）。`PhotoGrid`（純 Kotlin）が罫線の四隅で台形を直し、横線・縦線から升目を出して、セルの地の色を近くの紙の色と比べる。氏名の位置は `PhotoText`（ML Kit の文字の読み取り・日本語、部品は Play 開発者サービスが入れる）で探す。見つからない職員は AI の * のまま（`AiImage.withPhotoColours`）。 |
@@ -126,6 +127,15 @@ MagiRoot（唯一の合成ルート）
 | `ShiftAppearance` | UI-Support | シフト記号→表示色 と 違反キー→重大度 の唯一の解決元（3.393.0 に `V6WebCompat` から切り出し） |
 | `ScheduleCsvBridge` | IO-CSV | 勤務表 / 希望 CSV ↔ `MagiState`（文字コード自動判定） |
 | `CsvPartialImport` | IO-CSV | 引用符が閉じていない勤務表CSVを、読めた部分だけ取り込むかの判断（読めた範囲・行番号・確認待ちの鮮度。純粋＝ホストでテストできる） |
+
+**言葉の入口の責任分担（3.727.189、希望・ルール・日を探すの 3 つに共通）**
+
+| 役 | 受け持つこと | しないこと | 場所 |
+|---|---|---|---|
+| 音声 | 話した言葉を文字にする | 意味を決める・登録する | 端末標準の音声認識（`rememberVoiceInput`） |
+| 生成 AI（端末内） | 最初の文を決まった形の行に直す | 日を数える・可否を決める・聞き返しの答えを解釈する・登録する | `OnDeviceAi` |
+| 調整役（普通のプログラム） | 足りない点を 1 問ずつ聞き、札か声の答えで行を埋めて読み直しへ回す | AI を呼び直す・勤務表の良し悪しを決める | 問いを作る＝`AiInput`、声の答え＝`AiAnswer`、問いの順番と確認＝`AiTextInputRow`・`AiAskRow` |
+| アプリ | 名簿との照合、違反の計算、確認画面、登録 | 言葉の意味を推測する | `AiInput`・`UnifiedViolationChecker`・`MagiViewModelAi` |
 
 ### 背景実行（work）
 | Entity | type | 役割 |
