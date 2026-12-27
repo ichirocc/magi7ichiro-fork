@@ -133,7 +133,8 @@ internal object RsiSearch {
             val focusedBefore = bestReport.breakdown[focus] ?: 0
             lastFocus = focus   // [レビュー#5] 次ラウンド頭の HF63 更新へ「このラウンドの投入先」を渡す
             val hypothesis = RsiHypothesisOperators.rsiGenerateHypothesis(state, best, bestReport, focus, rng, shouldStop, wideC3n = options.config.wideC3nBreakDays)
-            val phase = if (round % 2 == 0) runAlns(state, hypothesis, options.copy(restarts = 1), per, shouldStop, onProgress) else runV5(state, hypothesis, options, per, shouldStop, onProgress)
+            val watch = PhaseStall(options.config.phaseStallMs, shouldStop)
+            val phase = if (round % 2 == 0) runAlns(state, hypothesis, options.copy(restarts = 1), per, watch.stop, watch.watch(onProgress)) else runV5(state, hypothesis, options, per, watch.stop, watch.watch(onProgress))
             iters += phase.iterations
             var candSched = phase.schedule
             var candReport = phase.report
