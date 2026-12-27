@@ -11,12 +11,8 @@
 #include "host_parity_bench.cpp"
 #undef main
 #include "magi_cpsat.h"
+#include "priority_weights.h"
 #include <random>
-static void setPriority(MagiProblem& p) {
-    p.w.low = p.w.c1 = p.w.high = p.w.c3mn = 200;
-    p.w.c3 = p.w.c3m = p.w.c41 = p.w.c42 = p.w.c41s = p.w.c42s = 20;
-    p.w.covO = p.w.weekly = 1; p.w.fair = 50; p.w.apt = p.w.c2 = 20;
-}
 static magi_cpsat::HardW hw;
 struct Sc { long long hard, w; long long bd[kBreakdownCount]; };
 static Sc score(const MagiProblem& p, const std::vector<int>& b) {
