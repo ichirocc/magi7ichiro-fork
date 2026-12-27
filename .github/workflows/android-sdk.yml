@@ -10,17 +10,34 @@ on:
   push:
     branches: [ main ]
 
-# [3.568.0/外部レビュー] 既定は読み取りのみ（他 5 ワークフローと同じ）。このワークフローは
-#   トークンを一切使わないので、既定の付与を明示的に絞っても動作は変わらない。
+# [3.568.0/外部レビュー] 既定は読み取りのみ（他 5 ワークフローと同じ）。このワークフローで
+#   トークンを使うのは gate（読み取りだけ）。
 permissions:
   contents: read
+  actions: read        # gate が合格済みの実行を探す
 
 concurrency:
   group: android-sdk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # 同じ中身を検査済みなら飛ばす（条件は tools/ci/gate.py）。
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.gate.outputs.skip }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/gate.py android-sdk.yml --docs-only
+
   android-sdk:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
 

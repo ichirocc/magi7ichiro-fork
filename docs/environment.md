@@ -20,6 +20,8 @@
   assemble ＋ Android Lint が走る（約 9〜13 分）。ホストでは `ui/` の Compose ファイルをコンパイルできないため、
   UI を触る変更はこれが唯一の実コンパイル確認手段＝main へ出す前に回す（3.559.0 で確立）。
   ただし「公開宣言が internal 型を露出」だけは `tools/design_lint.py` の **P13** が数秒で止める（3.562.0）。
+- **検査済みなら飛ばす（`tools/ci/gate.py`、2026-12-27）**: V6 Engine Check・Native Parity は、①main と同じか後ろの作業ブランチ ②遅れていない `claude/**` からの PR ③合格済みの PR をそのままマージした main ④文書（`docs/`・`app/` の外の `*.md`）だけの変更で元の main が合格済み、のとき中身を飛ばす。Android SDK は ④だけ。
+  Design Lint は文書も読む（P8）ので毎回走る。手動の実行は飛ばさない。main の検査が取り消されると、次の文書だけの変更は飛ばさず全部走る＝正しい動き。
 - 監視: `api.github.com/repos/ichirocc/magi7ichiro-fork/actions/runs?head_sha=<sha>`（status / conclusion）。失敗 step は `/actions/runs/{id}/jobs`。
   CI ログ本体は results-receiver 上で取得不可＝コンパイルエラーは目視＋静的チェック（波括弧・フィールド名照合）で見つける。
 - ビルドは検査を含めて 10〜18 分（同じコミットの検査が済んでいれば約 2 分）→ debug-key APK 約 21.6MB。変更ごとに `versionCode++` と `versionName`（`app/build.gradle.kts`）。

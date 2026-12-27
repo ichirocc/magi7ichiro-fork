@@ -34,13 +34,31 @@ on:
 
 permissions:
   contents: read
+  actions: read        # gate が合格済みの実行を探す
+  pull-requests: read  # gate がマージした PR のコミットを引く
 
 concurrency:
   group: native-parity-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # 同じ中身を検査済みなら飛ばす（条件は tools/ci/gate.py）。
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      skip: ${{ steps.gate.outputs.skip }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci/gate.py native-parity.yml
+
   native-parity:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -122,6 +140,8 @@ jobs:
   # 混ぜない）。1つの flat フィクスチャで十分（この検査は「MagiProblem が読み取り専用で共有安全か」
   # という盤面データに依らない構造的性質を見るもの＝複数フィクスチャを回しても検出力は増えない）。
   shared-handle-tsan:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
