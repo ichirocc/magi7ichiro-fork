@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 /**
  * 「おまかせ」の長い作成: 短い作成を [RUNS] 回以上して一番良い表を選び、残りの時間でその表だけを解き直す（[CpsatResolve.polish]）。
  * 1 回の長い探索は出来が乱数で大きくばらつくので、選ぶ回数を持つほうが良い（測定は docs/history の 3.727.179）。
- * 1 回目は元の表から、2 回目からはそれまでの一番良い表を少し崩した所から始める。各回は探索の段ごとに停滞を見て早く次へ進み、空いた時間でもう 1 回つくる。
+ * 1 回目は元の表から、2 回目からはそれまでの一番良い表を少し崩した所から始め、探索の段ごとに停滞を見て早く次へ進む。空いた時間でもう 1 回つくる。
  */
 object MultiStart {
     const val RUNS = 3
@@ -23,6 +23,9 @@ object MultiStart {
     const val PHASE_STALL_MS = 4_000L
     /** 2 回目からは、それまでの一番良い表のこの割合のマスを崩した表から始める（毎回元の表から始めるより良い。測定は同じ所）。 */
     const val KICK_PERCENT = 15
+
+    /** 1 回目（[from] が null）は停滞で切り上げない。早く切り上げると、2 回目からの出発点になる表が悪くなる（測定は docs/history の 3.727.189）。 */
+    internal fun stallMs(from: Array<IntArray>?): Long = if (from == null) 0L else PHASE_STALL_MS
 
     /** 1 回あたりの探索の秒数。全体（制限時間＋後処理＋玉突き）の 8 割を [RUNS] 回で分け、2 割を最後の解き直しに残す。解き直しが使えないときは全部を回に使う。 */
     fun searchSec(seconds: Int, polish: Boolean): Int {
