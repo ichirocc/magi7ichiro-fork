@@ -1,5 +1,6 @@
 package com.magi.app.work
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
@@ -267,7 +268,7 @@ class OptimizationWorker(
                 // [3.388.0/実バグ] `commitGuard` が偽＝**直列化のあいだに置き換えられた**（残る TOCTOU の窓が
                 //   発火した）とき、旧実装は保存だけ諦めて**そのまま公開と片付けへ流れていた**。実害3つ:
                 //   ①古い結果を `publishResult` で UI へ流す（入力が同じなら `applyBgResult` の指紋照合も通る）
-                //   ②`runIdFile` を消す＝`owns(mine)` は `mine==0L || activeRunId()==mine` なので、
+                //   ②実行 ID のファイルを消す＝`owns(mine)` は `mine==0L || activeRunId()==mine` なので、
                 //     以後 `activeRunId()` が 0 になり **新しい所有者は二度と所有者になれない**（保存も公開も不能）
                 //   ③`inputFile`/`snapshotFile` も消えて新しい実行の kill 復旧手段まで失われる。
                 //   3.327.0 が防ごうとした被害そのもの。**所有権を失っていたら以降いっさい触らない**。
@@ -375,6 +376,7 @@ class OptimizationWorker(
         runCatching { BubbleSupport.postDone(ctx, msg) }
     }
 
+    @SuppressLint("MissingPermission")   // 許可が無ければ runCatching が受け、通知を出さないだけ
     private fun notify(title: String, text: String) {
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
@@ -415,8 +417,6 @@ class OptimizationWorker(
         //   無かった。区別できないと ①置き換えで打ち切られた旧実行が、新実行の入力ファイルを
         //   `clearFiles` で消す ②旧実行が完了間際なら別データの結果を `resultFile` へ書き、次回起動で
         //   それが現在のデータとして復元される、が起こりうる。
-        fun runIdFile(ctx: Context): File = files(ctx).runId
-
         /** [3.327.0] enqueue の直前に呼び、この実行を所有者として記録する。 */
         fun beginRun(ctx: Context, runId: Long): Boolean = files(ctx).beginRun(runId)
 

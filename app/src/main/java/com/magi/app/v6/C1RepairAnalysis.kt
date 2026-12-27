@@ -32,7 +32,6 @@ object C1RepairAnalysis {
     data class RepairOpportunity(
         val day: Int,
         val gain: Int,          // この日を shift にすると解消される窓不足の数（重複窓ボーナス込み）
-        val coverageRisk: Int,  // この日 shift を増やすと covO / 別シフト covU が悪化する量
         val patternRisk: Boolean, // この日 shift にすると c3n（禁止連続）を作る
         val wishConflict: Boolean, // 希望で他シフトに固定されている
     )
@@ -162,18 +161,7 @@ object C1RepairAnalysis {
                     if (z < c.day2) gain++
                 }
             }
-            val old = s[v.staff][d]
-            val cntNew = (0 until p.S).count { s[it][d] == v.shift }
-            // [3.278.0/監査で実証されたクラッシュの修正] old は -1（normalizeSchedule のセンチネル＝削除済み
-            //   シフト等の残存 index）になり得る。無検証で covUCell(-1,…)＝need1[-1][j] を読むと AIOOBE
-            //   （hasActionableC1 ゲート／applyC1IndexChainRepair の両経路で再現済み・3.270.0 と同型の取り残し）。
-            //   範囲外セルからの離脱は何も不足させないため除去項は 0。
-            val removalRisk = if (old in 0 until p.K) {
-                val cntOld = (0 until p.S).count { s[it][d] == old }
-                p.covUCell(old, d, cntOld - 1) - p.covUCell(old, d, cntOld)
-            } else 0
-            val covRisk = (p.covOCell(v.shift, d, cntNew + 1) - p.covOCell(v.shift, d, cntNew)) + removalRisk
-            out.add(RepairOpportunity(d, gain, covRisk, patternRisk, wishConflict))
+            out.add(RepairOpportunity(d, gain, patternRisk, wishConflict))
         }
         return out
     }

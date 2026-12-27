@@ -126,7 +126,6 @@ data class MagiState(
     val dayCount: Int get() = if (schedule.isNotEmpty()) schedule[0].size else 0
     val shiftCount: Int get() = shifts.size
     val groupCount: Int get() = groups.size
-    val skillGroupCount: Int get() = skillGroups.size
 }
 
 /** [#41] セル (i,j) の手動固定（無ければ null）。 */

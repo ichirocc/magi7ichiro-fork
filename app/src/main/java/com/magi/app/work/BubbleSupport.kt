@@ -1,6 +1,7 @@
 package com.magi.app.work
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -135,6 +136,7 @@ object BubbleSupport {
             .setSuppressNotification(suppressNotification)
             .build()
 
+    @SuppressLint("MissingPermission")   // 許可が無ければ runCatching が受け、通知を出さないだけ
     private fun post(
         ctx: Context,
         message: String,
