@@ -221,7 +221,7 @@ object PolishGate {
     @Volatile var cpsatCohortPolish: Boolean = true
 
     /** 必須違反が構造の下限に届いたら停滞閾値を短縮する（`effectiveStallMs` の basePlateau）。false＝下限に届いても通常閾値で粘る。
-     *  既定 **true**＝従来どおり（実機ログ 2026-10-15: 300 s 予算で 59 s に終わった件の測定用。採否は測ってから）。 */
+     *  既定 **true**。アプリもいつも使う（切り替えの画面は無い。false は試験用）。 */
     @Volatile var floorShortStall: Boolean = true
 
     /** 背景実行の再開（プロセス終了後に WorkManager が Worker だけ起こす）で設定画面の値が既定へ戻らないよう、
