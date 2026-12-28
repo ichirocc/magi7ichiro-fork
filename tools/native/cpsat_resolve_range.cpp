@@ -20,6 +20,7 @@ int main(int argc, char** argv) {
     const double secs = argc > 2 ? atof(argv[2]) : 20; const int threads = argc > 3 ? atoi(argv[3]) : 3;
     const int seeds = argc > 4 ? atoi(argv[4]) : 3;
     if (argc <= 5 || atoi(argv[5]) == 1) setPriority(p);
+    setDayCap(p);
     const int S = p.S, T = p.T, K = p.K;
     std::vector<char> sel((size_t)K, argc > 6 ? 0 : 1);
     if (argc > 6) { std::string x(argv[6]), t; for (char ch : x + ",") { if (ch == ',') { if (!t.empty()) { const int k = atoi(t.c_str()); if (k >= 0 && k < K) sel[k] = 1; } t.clear(); } else t += ch; } }

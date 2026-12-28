@@ -15,6 +15,7 @@ int main(int argc, char** argv) {
     if (argc < 2 || !loadFlat(argv[1], p, board)) return 2;
     double secs = argc > 2 ? atof(argv[2]) : 30; int workers = argc > 3 ? atoi(argv[3]) : 4;
     if (argc <= 4 || atoi(argv[4]) == 1) setPriority(p);
+    setDayCap(p);
     magi_cpsat::HardW hw;
     auto evalW = [&](const std::vector<int>& b, long long& hard, long long& wNoFair, long long& fairW) {
         long long out[2], bd[kBreakdownCount]; fullEvalParts(p, b.data(), out, bd);
