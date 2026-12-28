@@ -8,8 +8,8 @@
 教訓は `docs/lessons.md` を**更新**する（新しいメモを作らない）。応答は簡潔・結論先出し・日本語。コード識別子は英語のまま。
 
 ## 環境の注意点（見ても分からない罠）
-- Android のビルドはこのサンドボックスでは不可。ただし **UI を触ったら `android-sdk.yml` を `workflow_dispatch` で作業ブランチに走らせて実コンパイルを確認する**（約 9〜13 分。`docs/environment.md`）。エンジン層と JUnit は
-  `tools/host/hosttest.sh` でホスト JVM で回る（約 7 分＝コンパイル約 2 分＋JUnit をコア数の JVM へ振り分けて約 5 分。`MAGI_HOST_OUT` で出力先を分けるとベンチ中でも安全）。UI 層（Compose）は不可。
+- 画面（Compose）のコンパイルと Android Lint は `tools/host/android_check.sh` で手元でも回る（約 4 分、`dl.google.com` に届く環境だけ。2026-12-28）。APK の組み立ては CI だけなので、**UI を触ったら `android-sdk.yml` を `workflow_dispatch` で作業ブランチに走らせて実コンパイルを確認する**（約 9〜13 分。`docs/environment.md`）。エンジン層と JUnit は
+  `tools/host/hosttest.sh` でホスト JVM で回る（約 7 分＝コンパイル約 2 分＋JUnit をコア数の JVM へ振り分けて約 5 分。`MAGI_HOST_OUT` で出力先を分けるとベンチ中でも安全）。UI 層（Compose）は `android_check.sh`。
 - 規模の上限は職員 30 名・31 日（業務前提）。ビット化経路（`C3nBitScan`・C++ `SaChunk`）はこの範囲で常に有効＝スカラー経路は防御。
 - **Kotlin が正**。C++（`magi_native.cpp`）と C#（`ichirocc/-MAGI_PC`）は同値の移植。評価器を変えたら C++ を同じコミットで
   （`.claude/rules/weights.md`）、C# は同日に同期。パリティは CI（native-parity）が守る。

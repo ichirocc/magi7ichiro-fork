@@ -214,7 +214,7 @@ object UnifiedViolationChecker {
     ): ViolationReport {
         val t0 = System.nanoTime()
         val p = cachedProblem(state)
-        val scratch = checkScratch.get().fit(p)
+        val scratch = checkScratch.get()!!.fit(p)
         val s = scratch.normalize(schedule, p)
         // [3.395.0/高速化] 集計は添字加算の IntArray で行い、最後に `MirrorKeys.all` の順で Map へ起こす
         //   （返り値の中身と順序は従来と完全に同じ）。`inc` に渡すキーは全て `MirrorKeys.all` にある

@@ -8,6 +8,8 @@
   2026-09-22 から冒頭で `tools/design_lint.py` も走る（落ちたら即終了。別ツリーのバグ注入検証など不要なときは
   `MAGI_SKIP_LINT=1`）。また `LANG=C.utf8` を強制する（POSIX ロケールだと kotlinc が日本語リテラルを化かして
   焼き込み、実行時の文言比較・例外メッセージが壊れる）。`tools/loop/run_*.sh` も同じく強制する。
+- `tools/host/android_check.sh`（2026-12-28）: Android SDK と Gradle を `~/.cache/magi-android` へ入れ、`ui/` まで全部コンパイルして Android Lint を走らせる（約 4 分、初回は取得に数分。`compileDebugKotlin` を渡すとコンパイルだけ）。
+  `dl.google.com`・`services.gradle.org`・Maven に届く環境が条件。Maven が混んで 429 を返したら間を空けて続ける。CI の lint の報告は、保存先（Azure）に届かず手元へ落とせないので、指摘はこれで読む。
 - probe（研磨 1 本・後処理全体の最終盤面ハッシュ比較）は `tools/loop/run_bench.sh` と同じ要領でホストビルドに対して Kotlin ファイルを 1 本コンパイルして走らせる。
 - ループのベンチ: `tools/loop/README.md`。
 
@@ -17,8 +19,8 @@
 - ブランチで走るのは Design Lint / Native Parity Check / V6 Engine Check。Android SDK は main への push でも走る。Release Build は手で起動するか、`v*` のタグで走る（main への push では走らない）。
 - **UI（Compose）のコンパイル検証はブランチでも取れる**: `android-sdk.yml` は `workflow_dispatch` を持つので、
   `actions_run_trigger(run_workflow, workflow_id=android-sdk.yml, ref=<作業ブランチ>)` で debug/release の
-  assemble ＋ Android Lint が走る（約 9〜13 分）。ホストでは `ui/` の Compose ファイルをコンパイルできないため、
-  UI を触る変更はこれが唯一の実コンパイル確認手段＝main へ出す前に回す（3.559.0 で確立）。
+  assemble ＋ Android Lint が走る（約 9〜13 分）。APK の組み立てまで確かめるのは CI だけなので、
+  UI を触る変更は main へ出す前に回す（3.559.0 で確立）。
   ただし「公開宣言が internal 型を露出」だけは `tools/design_lint.py` の **P13** が数秒で止める（3.562.0）。
 - **検査済みなら飛ばす（`tools/ci/gate.py`、2026-12-27）**: V6 Engine Check・Native Parity は、①main と同じか後ろの作業ブランチ ②遅れていない `claude/**` からの PR ③合格済みの PR をそのままマージした main ④文書（`docs/`・`app/` の外の `*.md`）だけの変更で元の main が合格済み、のとき中身を飛ばす。Android SDK は ④だけ。
   Design Lint は文書も読む（P8）ので毎回走る。手動の実行は飛ばさない。main の検査が取り消されると、次の文書だけの変更は飛ばさず全部走る＝正しい動き。

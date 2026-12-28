@@ -219,7 +219,7 @@ object RosterCsvImport {
         val mo = Regex("(\\d{1,2})\\s*月").find(title)?.groupValues?.getOrNull(1)?.toIntOrNull()?.takeIf { it in 1..12 }
             ?: rows[0].drop(1).mapNotNull { it.trim().toIntOrNull() }.firstOrNull { it in 1..12 }
             ?: 1
-        val start = String.format("%04d-%02d-01", yr, mo)
+        val start = String.format(java.util.Locale.ROOT, "%04d-%02d-01", yr, mo)
         val end = runCatching { LocalDate.parse(start).plusDays((T - 1).toLong()).toString() }.getOrDefault(start)
 
         // 必要人数はCSVに無い（凡例の日別数値は集計＝需要ではない）。共通構築は buildImportedState 参照。
@@ -334,7 +334,7 @@ object FlatRosterCsvImport {
                 if (d.dayOfWeek.value == dow && d.lengthOfMonth() >= T) { mo = m; break }
             }
         }
-        val start = String.format("%04d-%02d-01", yr, mo)
+        val start = String.format(java.util.Locale.ROOT, "%04d-%02d-01", yr, mo)
         val end = runCatching { LocalDate.parse(start).plusDays((T - 1).toLong()).toString() }.getOrDefault(start)
 
         return buildImportedState(start, end, shiftsOut, groupsOut, staffOut, grid, wishes)

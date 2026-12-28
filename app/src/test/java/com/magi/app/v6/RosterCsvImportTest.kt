@@ -36,6 +36,15 @@ class RosterCsvImportTest {
         assertTrue(!RosterCsvImport.detect("name,1,2,3\nA,休,休,休"))
     }
 
+    /** 端末の言語がアラビア語などだと、地域を指定しない `%d` はその国の数字で書く。 */
+    @Test fun startDateDoesNotDependOnTheDeviceLanguage() {
+        val before = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("ar-EG"))
+            assertEquals("2026-07-01", RosterCsvImport.parse(sample)?.startDate)
+        } finally { java.util.Locale.setDefault(before) }
+    }
+
     @Test fun parsesUnitsStaffShiftsAndGrid() {
         val st = RosterCsvImport.parse(sample)
         assertNotNull(st)

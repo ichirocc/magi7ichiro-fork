@@ -19,7 +19,7 @@ enum class ConductorAction { NOOP, REHEAT, STRONG_PERTURB, SCALE_TEMP }
 class MagiConductor(var stagThreshold: Int = 3000) {
     private val nA = ConductorAction.entries.size
     private val counts = IntArray(nA) { 1 }
-    private val values = DoubleArray(nA) { 0.0 }
+    private val values = DoubleArray(nA)
     private var total = 0
     var itersSinceImprove = 0
         private set

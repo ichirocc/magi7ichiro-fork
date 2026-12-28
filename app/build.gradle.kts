@@ -99,6 +99,8 @@ android {
         abortOnError = false
         htmlReport = true
         xmlReport = true
+        // TextConcatSpace＝英語の空白抜けの検査で、日本語の文には当たらない。ChromeOsAbiSupport＝arm64 のスマホだけが対象（上の abiFilters）。
+        disable += setOf("TextConcatSpace", "ChromeOsAbiSupport")
     }
 }
 
