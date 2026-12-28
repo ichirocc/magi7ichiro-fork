@@ -11,6 +11,7 @@ int main(int argc, char** argv) {
     MagiProblem p; std::vector<int> cur;
     if (argc < 2 || !loadFlat(argv[1], p, cur)) return 2;
     setPriority(p);
+    setDayCap(p);
     const int K = argc > 2 ? atoi(argv[2]) : 3;
     const char* outPath = argc > 6 && strcmp(argv[6], "-") != 0 ? argv[6] : nullptr;
     magi_cpsat::ImproveOptions o;

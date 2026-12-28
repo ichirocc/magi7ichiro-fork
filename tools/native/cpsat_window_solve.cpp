@@ -10,6 +10,7 @@ int main(int argc, char** argv) {
     MagiProblem p; std::vector<int> base;
     if (argc < 4 || !loadFlat(argv[1], p, base)) return 2;
     setPriority(p);
+    setDayCap(p);
     const MagiProblem p0 = p;   // 採点は製品の（優先順位の）重みのまま
     if (const char* g = getenv("GAPW")) p.w.gap = atoi(g);
     const double secs = atof(argv[2]);

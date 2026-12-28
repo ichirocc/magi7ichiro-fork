@@ -18,6 +18,7 @@ int main(int argc, char** argv) {
     if (!loadFlat(argv[1], p, input)) return 2;
     double total = atof(argv[2]); int mode = atoi(argv[3]); int seed = argc > 4 ? atoi(argv[4]) : 1;
     setPriority(p);
+    setDayCap(p);
     long long ih, ifw; long long iw = checkW(p, input, ih, ifw);
     Options opt; opt.workers = 2; opt.randomSeed = seed; opt.maxSeconds = total; opt.subsolvers = {"max_lp", "core"};
     if (const char* w = getenv("W")) opt.workers = atoi(w);
