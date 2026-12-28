@@ -5,12 +5,7 @@
 #include "host_parity_bench.cpp"
 #undef main
 #include "magi_cpsat.h"
-
-static void setPriority(MagiProblem& p) {
-    p.w.low = p.w.c1 = p.w.high = p.w.c3mn = 200;
-    p.w.c3 = p.w.c3m = p.w.c41 = p.w.c42 = p.w.c41s = p.w.c42s = p.w.gap = 20;
-    p.w.weekly = 1; p.w.covO = p.w.fair = 50; p.w.apt = p.w.c2 = 20;
-}
+#include "priority_weights.h"
 
 int main(int argc, char** argv) {
     MagiProblem p; std::vector<int> cur;

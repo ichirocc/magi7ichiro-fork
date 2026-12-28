@@ -3046,7 +3046,8 @@ object AiInput {
     /** 職員の札。まったく同じ名前の人は、札を押しても決められないので出さない（[sameNamed]）。 */
     private fun staffOptions(st: MagiState, raw: String) = rankedStaff(st, raw).filter { i -> st.staff.count { it.name.trim() == st.staff[i].name.trim() } == 1 }.map { Option(st.staff[it].name, st.staff[it].name) }
 
-    private fun shiftOptions(st: MagiState) = st.shifts.map { Option(if (it.name.isNotBlank() && it.name != it.kigou) "${it.kigou}（${it.name}）" else it.kigou, it.kigou) }
+    internal fun shiftLabel(s: com.magi.app.model.Shift) = if (s.name.isNotBlank() && s.name != s.kigou) "${s.kigou}（${s.name}）" else s.kigou
+    private fun shiftOptions(st: MagiState) = st.shifts.map { Option(shiftLabel(it), it.kigou) }
     private fun shiftAsk(st: MagiState, slot: Int, q: String) = Ask(slot, q, AskType.CHOICE, shiftOptions(st))
     private fun shiftsAsk(st: MagiState, slot: Int, q: String) = Ask(slot, q, AskType.MULTI, shiftOptions(st))
 

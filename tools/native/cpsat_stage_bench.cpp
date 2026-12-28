@@ -4,13 +4,9 @@
 #include "host_parity_bench.cpp"
 #undef main
 #include "magi_cpsat.h"
+#include "priority_weights.h"
 #include <chrono>
 using namespace magi_cpsat;
-static void setPriority(MagiProblem& p) {
-    p.w.low = p.w.c1 = p.w.high = p.w.c3mn = 200;
-    p.w.c3 = p.w.c3m = p.w.c41 = p.w.c42 = p.w.c41s = p.w.c42s = 20;
-    p.w.covO = p.w.weekly = 1; p.w.fair = 50; p.w.c2 = 20; p.w.apt = 20;
-}
 static HardW hw;
 static long long checkW(const MagiProblem& p, const std::vector<int>& b, long long& hard, long long& fairW) {
     long long out[2], bd[kBreakdownCount]; fullEvalParts(p, b.data(), out, bd); hard = out[0];

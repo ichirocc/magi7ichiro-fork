@@ -10,6 +10,7 @@
 #include "host_parity_bench.cpp"
 #undef main
 #include "magi_cpsat.h"
+#include "priority_weights.h"
 #include <random>
 static magi_cpsat::HardW hw;
 struct Sc { long long hard, w; long long bd[kBreakdownCount]; };
@@ -68,11 +69,6 @@ static std::vector<int> subComplete(const MagiProblem& p, const std::vector<int>
     if (status) *status = (int)r.status();
     if (r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE) return m.boardFrom(r);
     return {};
-}
-static void setPriority(MagiProblem& p) {
-    p.w.low = p.w.c1 = p.w.high = p.w.c3mn = 200;
-    p.w.c3 = p.w.c3m = p.w.c41 = p.w.c42 = p.w.c41s = p.w.c42s = p.w.gap = 20;
-    p.w.weekly = 1; p.w.covO = p.w.fair = 50; p.w.apt = p.w.c2 = 20;
 }
 static std::vector<int> loadRows(const char* path, int S, int T) {
     std::ifstream f(path); std::string line; std::vector<int> b; int rows = 0;
