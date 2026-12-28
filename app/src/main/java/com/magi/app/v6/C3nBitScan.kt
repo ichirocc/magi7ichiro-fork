@@ -142,18 +142,6 @@ internal object C3nBitScan {
         return days
     }
 
-    /** いまの [mask] の禁止連続のうち、窓が日 [j] を含むものの数（`HardDelta.c3nFiresCovering` と同値）。 */
-    fun firesCovering(p: Problem, mask: LongArray, j: Int): Int {
-        var n = 0
-        for (c in p.cons3n) {
-            val d = c.seq.size
-            if (d == 0 || d > p.T) continue
-            val cover = rangeMask((j - d + 1).coerceAtLeast(0), minOf(j, p.T - d))
-            if (cover != 0L) n += java.lang.Long.bitCount(matchMask(p, mask, c) and cover)
-        }
-        return n
-    }
-
     /** 日 [j] が [oldK]→[newK]（[mask] はすでに newK）で、j を含む窓の禁止連続の数の増減。[mask] は呼び出し前後で不変。 */
     fun firesCoveringDelta(p: Problem, mask: LongArray, j: Int, oldK: Int, newK: Int): Int {
         if (oldK == newK || j !in 0 until p.T) return 0

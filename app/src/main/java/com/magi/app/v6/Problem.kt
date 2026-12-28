@@ -177,7 +177,6 @@ class Problem(val state: MagiState) {
     val cons41: List<C41>
     val cons42: List<C42>
     // [スキルグループ新設] スキル群の C41/C42 相当（ssk = staff のスキル群index。既存 sgrp とは独立）。
-    val skillG = state.skillGroupCount
     val ssk = IntArray(S) { state.staff[it].skillIdx }
     val cons41s: List<C41>
     val cons42s: List<C42>

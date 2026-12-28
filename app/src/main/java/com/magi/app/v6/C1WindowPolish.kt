@@ -85,12 +85,6 @@ internal object C1WindowPolish {
             for (d in days) for (i in 0 until p.S) sb.append(work[i][d]).append(',')
             return sb.toString()
         }
-        // [C1 重複窓の連結成分化/試験用] components() 経路用（単一 shift を持たないため comp.start/end で束ねる）。
-        fun compSpanKey(staff: Int, start: Int, end: Int, days: List<Int>): String {
-            val sb = StringBuilder().append(staff).append('|').append(start).append('|').append(end).append('|')
-            for (d in days) for (i in 0 until p.S) sb.append(work[i][d]).append(',')
-            return sb.toString()
-        }
         // 焦点ごとに1回だけ厳密探索する。
         // [3.314.0] キーを (職員, シフト) → **(職員, シフト, スパン開始)** へ。旧実装は同一職員・同一
         //   シフトなら最初の1窓しか探索せず、コメントの「多数窓は1スパンに束ねられる」はスパン幅

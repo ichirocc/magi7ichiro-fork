@@ -41,10 +41,7 @@ data class V6PortReport(
     val equPenalty: Double,
     val sanityWarnings: List<String>,
     val sanityNotes: List<String>,
-) {
-    /** Days that still have a coverage shortage (referenced by the V6 RISK gauge). */
-    val highRiskDays: Int get() = dayRisks.count { it.shortage > 0 }
-}
+)
 
 /** 充足不可(infeasible)＝担当可能な職員数が必要数に届かない / 充足可能(fixable)＝枠は足りるが最適化が未到達。 */
 enum class CoverageVerdict { INFEASIBLE, FIXABLE }

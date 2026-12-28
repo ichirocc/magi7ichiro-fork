@@ -9,7 +9,7 @@
 >   （最後の 3 つは関数名やコメントに名前が残るだけでフラグではない）。
 > - **この表のうち今も残るフラグ（12 個）**: wideC3nBreakDays・wishConflictFloorMode・c1EjectionChain・allFamilyEjectionChain・ejectionPipelineFocus・ejectionPipelineHardLeg・
 >   ejectionChainMaxMillis・normalStallFraction・combineExhaustPairs・aptFairSoftTolerance・countChainPolish・floorShortStall。
->   表より後に足した cycleSwapPolish・membraneCellLns・seesawRelink・cpsatCoRun・cpsatCohortPolish も `PolishGate` にある。
+>   表より後に足した membraneCellLns・seesawRelink・cpsatCoRun・cpsatCohortPolish も `PolishGate` にある（cycleSwapPolish は 2026-12-28 に撤去）。
 >   `c3nWallDeepCheck`・`cpsatResolve`（と `mafs2Enabled`）・`rogsController` は 3.727.172 で外し、既存の機能に組み込んだ（`docs/history/3.4xx.md`）。
 > - **C#（-MAGI_PC）**: 上の 26 個のうち 13 個が `PolishGate.cs` にまだある。出力が変わらず写す費用が大きいので**見送りの決定**（`windows/README.md` 2026-10-28「写さないもの・理由」）。外すのは C# 側の判断で、Android からは求めない。
 
