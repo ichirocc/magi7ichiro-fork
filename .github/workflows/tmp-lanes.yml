@@ -1,8 +1,8 @@
-name: tmp-kick
+name: tmp-lanes
 on:
   push:
     branches: [claude/project-thread-vjbsjk]
-    paths: [.github/workflows/tmp-kick.yml]
+    paths: [.github/workflows/tmp-lanes.yml]
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
       max-parallel: 10
       matrix:
         fx: [golden_state, sept2026_state, blocked_covu_state, oct2026_grid_state, sample_state_v6]
-        seed: [321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344]
+        seed: [401, 402, 403, 404, 405, 406, 407, 408]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +36,6 @@ jobs:
           done
       - name: Measure
         run: |
-          D=tools/loop/results/kick-shape-2026-12-28; O=$(ls -d /tmp/ort/or-tools*)
+          D=tools/loop/results/parallel-lanes-2026-12-28; O=$(ls -d /tmp/ort/or-tools*)
           MAGI_BUILD=1 bash $D/creation.sh "$O"
-          bash $D/creation.sh "$O" ${{ matrix.fx }} ${{ matrix.seed }} 300 main/rows
+          bash $D/creation.sh "$O" ${{ matrix.fx }} ${{ matrix.seed }} 300 main/par2/par4
