@@ -1,5 +1,6 @@
 # 作業記録の索引（見出し一覧）
 
+- **Android の自動点検（lint）の注意を片づける（2026-12-28、Issue #584、版なし）**: 注意 17 件（ヒント 1 件を含む）のうち 8 件を片づけた。残りは部品の版 8 件と、機種変更時の引き継ぎ 1 件。画面のコンパイルと lint が手元で回る `tools/host/android_check.sh`。  → `docs/history/3.4xx.md`
 - **測定だけ（2026-12-28、利用者「負けの原因を詳細に調べてください。共通点とそれ以外を2つ分けて」、アプリは不変）**: 「おまかせ」300 秒の表どうしの点の差は、golden・sept2026・blocked・oct2026 で 9 割以上が「期間の制約」（休みの間隔）。sample だけは並び（c3）。Colab のノートは本体で動いた（2 コア・1 組 約 11 分）。  → `docs/history/3.4xx.md`、`tools/loop/results/multi-start-losses-2026-12-28/`
 - **3.727.189（2026-12-28、利用者「音声とアプリの責任分担を明確に…話し合いする」）**: 聞き返しに［声で答える］。答えの照合は AI でなく `AiAnswer`。責任分担の表は `docs/architecture.md`。  → `docs/history/3.4xx.md`
 - **測定を Colab で動かすノート（2026-12-28、利用者「colabに移行する」、アプリは不変）**: `tools/colab/measure.ipynb`。結果は Google ドライブ、切れても続きから。  → `docs/environment.md`「測定を Colab で動かす」

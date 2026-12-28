@@ -8,7 +8,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 // [3.360.2] `LocusIdCompat` は androidx.core.app ではなく **androidx.core.content**。
 //   607966b はこの import で main の compileDebugKotlin を落としており、V6 Engine Check と
 //   Android SDK の2ワークフローが赤＝APK が一切ビルドできない状態だった。
@@ -56,11 +55,8 @@ object BubbleSupport {
             .setBot(true)
             .build()
 
-    fun canPostNotifications(ctx: Context): Boolean {
-        if (Build.VERSION.SDK_INT < 33) return true
-        return ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-    }
+    fun canPostNotifications(ctx: Context): Boolean =
+        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
     /** システムがこのアプリのバブルを許可しているか（ユーザー設定）。 */
     fun areBubblesAllowed(ctx: Context): Boolean {
