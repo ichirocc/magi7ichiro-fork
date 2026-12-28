@@ -1,0 +1,54 @@
+--- a/app/src/main/cpp/magi_cpsat.h
++++ b/app/src/main/cpp/magi_cpsat.h
+@@ -1170,6 +1170,39 @@
+     return force;
+ }
+ 
++// 試作: 期間の制約（c1）の重い職員 1 人＋その不足の窓の中で同じシフトに就く人から n 人（2〜4）。days=0 は全日、>0 は不足のまとまりの前後 days 日。
++template <class Rng> inline std::vector<int> pickC1Region(const MagiProblem& p, const std::vector<int>& b, Rng& rng, int nMin, int nMax, int pad) {
++    const int S = p.S, T = p.T;
++    std::vector<int> force(b);
++    struct Site { int i, si, a, e; };
++    std::vector<Site> sites; std::vector<long long> w;
++    for (int i = 0; i < S; i++) for (const auto& c : p.cons1) {
++        if (!p.c1On(i, c.si) || c.d1 > T) continue;
++        long long acc = 0; int a = -1;
++        auto flush = [&](int last) { if (acc > 0) { sites.push_back({i, c.si, a, last + c.d1 - 1}); w.push_back(acc * acc); } acc = 0; a = -1; };
++        for (int j = 0; j + c.d1 <= T; j++) {
++            int n = 0; for (int d = 0; d < c.d1; d++) if (b[(size_t)i * T + j + d] == c.si) n++;
++            if (n < c.d2) { if (a < 0) a = j; acc += c.d2 - n; } else flush(j - 1);
++        }
++        flush(T - c.d1);
++    }
++    const int x = pickWeighted(w, rng);
++    if (x < 0) return pickRegion(p, b, 1, rng, true);
++    const Site s = sites[(size_t)x];
++    std::vector<long long> mw((size_t)S, 0);
++    for (int q = 0; q < S; q++) if (q != s.i) {
++        mw[(size_t)q] = 1;
++        for (int j = s.a; j <= s.e; j++) if (b[(size_t)q * T + j] == s.si && !wishLockedN(p, q, j)) mw[(size_t)q] += 2;
++        if (p.sgrp[q] == p.sgrp[s.i]) mw[(size_t)q] *= 3;
++    }
++    std::vector<int> staff{s.i};
++    const int n = nMin + (int)(rng() % (unsigned long long)(nMax - nMin + 1));
++    for (int q = 0; q < n && (int)staff.size() < S; q++) { const int m = pickWeighted(mw, rng); if (m < 0) break; staff.push_back(m); mw[(size_t)m] = 0; }
++    const int a = pad > 0 ? std::max(0, s.a - pad) : 0, e = pad > 0 ? std::min(T - 1, s.e + pad) : T - 1;
++    for (int i : staff) for (int j = a; j <= e; j++) force[(size_t)i * T + j] = -1;
++    return force;
++}
++
+ }  // namespace improve_detail
+ 
+ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start, const ImproveOptions& io, const HardW& hw = HardW()) {
+@@ -1293,7 +1326,10 @@
+         o.workers = std::max(1, io.threads); o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = window;
+         unsigned long long key = 0;
+         if (window) {
+-            o.force = pickRegion(p, best, kind, rng, io.wideCohort);
++            static const int F = getenv("FOCUS") ? atoi(getenv("FOCUS")) : 0;
++            if (F == 1 && (kind == 1 || kind == 3)) o.force = pickC1Region(p, best, rng, 3, 4, 0);
++            else if (F == 2) o.force = kind % 2 ? pickC1Region(p, best, rng, 5, 9, 4) : pickC1Region(p, best, rng, 3, 4, 0);
++            else o.force = pickRegion(p, best, kind, rng, io.wideCohort);
+             kind = (kind + 1) % 5;
+             key = regionKey(o.force);
+             if (provenWindow.count(key)) { res.skipped++; skipRun++; continue; }

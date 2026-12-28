@@ -8,3 +8,17 @@ static void setPriority(MagiProblem& p) {
     p.w.c2 = p.w.apt = 20;
     p.w.weekly = 1;
 }
+
+// 日の上限 0 で置かないセル（Kotlin Problem.dayCapBanned と同じ式）を p.capBan に作る。flat ファイルには入っていないので、呼ばないと
+//   アプリが選べない手（上限 0 の日の休など）まで解いてしまう。
+static void setDayCap(MagiProblem& p) {
+    p.capBan.assign((size_t)p.S * p.T * p.K, 0);
+    for (int i = 0; i < p.S; i++) for (int j = 0; j < p.T; j++) {
+        const size_t c = (size_t)i * p.T + j;
+        bool escape = false;
+        for (int k : p.allowed[i]) if (p.covOCell(k, j, 1) <= 0 && !p.extWishBanned(i, j, k)) escape = true;
+        if (!escape) continue;
+        for (int k = 0; k < p.K; k++)
+            if (p.covOCell(k, j, 1) > 0 && p.wish[c] != k && (p.pin.empty() || p.pin[c] != k)) p.capBan[c * p.K + k] = 1;
+    }
+}

@@ -85,6 +85,7 @@ int main(int argc, char** argv) {
     MagiProblem p; std::vector<int> board;
     if (argc < 5 || !loadFlat(argv[1], p, board)) return 2;
     setPriority(p);
+    setDayCap(p);
     const std::string mode = argv[2]; const double secs = atof(argv[3]); const int workers = atoi(argv[4]);
     const int S = p.S, T = p.T;
     auto t0 = std::chrono::steady_clock::now();

@@ -15,6 +15,7 @@ int main(int argc, char** argv) {
     const int K = argc > 2 ? atoi(argv[2]) : 3;
     const double secs = argc > 3 ? atof(argv[3]) : 20.0;
     if (argc <= 4 || atoi(argv[4]) == 1) setPriority(p);
+    setDayCap(p);
     const int workers = argc > 5 ? atoi(argv[5]) : 4;
     const char* outPath = argc > 6 ? argv[6] : nullptr;
     const int S = p.S, T = p.T;
