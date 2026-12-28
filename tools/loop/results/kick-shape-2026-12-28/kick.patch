@@ -1,0 +1,56 @@
+--- a/MultiStart.kt
++++ b/MultiStart.kt
+@@ -31,6 +31,39 @@
+         return (if (polish) all * 4 / 5 else all) / RUNS - reserve
+     }
+ 
++    /** 2 回目からの始め方: main＝全体の 15% のマス、rows＝職員 2 割の行、days＝続く 2 割の日、cross＝前半の日と後半の日を別の回の表から取る。 */
++    @JvmField var shape = "main"
++    @JvmField var onRun: ((Int, ViolationReport) -> Unit)? = null
++
++    private fun kick(state: MagiState, kept: V6FinalPort.ActionResult, results: List<V6FinalPort.ActionResult>, rng: java.util.Random): Array<IntArray> {
++        val p = cachedProblem(state)
++        fun redraw(cells: List<Pair<Int, Int>>): Array<IntArray> = kept.schedule.copy2D().also { out ->
++            for ((i, j) in cells) {
++                val k = p.allowedShiftsForStaff(i).takeIf { it.isNotEmpty() }?.let { it[rng.nextInt(it.size)] } ?: continue
++                if (!p.wishLocked(i, j) && !p.extBanned(i, j, k)) out[i][j] = k
++            }
++        }
++        if (shape == "rows") {
++            // 期間の制約の不足が重い職員 1 人（重さに比例して選ぶ）と、残りから無作為に。
++            val load = IntArray(p.S) { i -> 1 + p.cons1.sumOf { c -> if (p.c1Applies(i, c.shiftIdx)) C1Cost.rowCost(kept.schedule[i], c.shiftIdx, c.day1, c.day2).toInt() else 0 } }
++            var r = rng.nextInt(load.sum()); val first = (0 until p.S).first { r -= load[it]; r < 0 }
++            val rest = (0 until p.S).filter { it != first }.shuffled(rng).take(maxOf(1, (p.S + 4) / 5 - 1))
++            return redraw((rest + first).flatMap { i -> (0 until p.T).map { i to it } })
++        }
++        if (shape == "days") {
++            val len = (p.T + 4) / 5; val at = rng.nextInt(p.T - len + 1)
++            return redraw((0 until p.S).flatMap { i -> (at until at + len).map { i to it } })
++        }
++        if (shape == "cross") {
++            val other = results.filter { it !== kept && !it.schedule.contentDeepEquals(kept.schedule) }
++            if (other.isNotEmpty()) {
++                val o = other[rng.nextInt(other.size)].schedule; val cut = 7 + rng.nextInt(maxOf(1, p.T - 13)); val head = rng.nextBoolean()
++                return Array(p.S) { i -> IntArray(p.T) { j -> if ((j < cut) == head) kept.schedule[i][j] else o[i][j] } }
++            }
++        }
++        return DestroyRepairOperators.perturb(state, kept.schedule, rng, KICK_PERCENT / 100.0)
++    }
++
+     /** [once]（秒・種・始める表（null＝元の表）・進みの知らせ）を [RUNS] 回以上。知らせる採点はそれまでの最良より悪くしない。 */
+     internal suspend fun run(
+         state: MagiState, seconds: Int, seed: Long?, config: EngineConfig, label: V6FinalPort.AlgorithmLabel,
+@@ -51,11 +84,11 @@
+             if (n >= RUNS && (config.phaseStallMs <= 0L || sec < MIN_EXTRA_SEC)) break
+             val kept = best
+             val from = if (kept == null || KICK_PERCENT <= 0) null else
+-                DestroyRepairOperators.perturb(state, kept.schedule, java.util.Random((seed ?: startMs) + 1000L * n), KICK_PERCENT / 100.0)
++                kick(state, kept, results, java.util.Random((seed ?: startMs) + 1000L * n))
+             val r = once(sec, seed?.let { it + 1000L * n }, from) { phase, rep, iters, ms ->
+                 onProgress(phase, if (rep != null && kept != null && !betterReport(rep, kept.report)) kept.report else rep, iters, ms)
+             }
+-            results += r
++            results += r; onRun?.invoke(n, r.report)
+             if (kept == null || betterReport(r.report, kept.report)) { best = r; OptimizerRuntime.keepBest(r) }
+             // 違反が無い、または証明された下限に届いた表は、もう一度つくっても良くならない。
+             if (r.report.total == 0 || r.bound?.stoppedByGap == true) break
