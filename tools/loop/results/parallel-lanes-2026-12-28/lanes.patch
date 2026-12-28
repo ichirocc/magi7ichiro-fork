@@ -1,6 +1,6 @@
 diff -ru a/v6/MultiStart.kt b/v6/MultiStart.kt
 --- a/v6/MultiStart.kt	2026-12-28 09:58:47.490933927 +0000
-+++ b/v6/MultiStart.kt	2026-12-28 10:00:11.765514167 +0000
++++ b/v6/MultiStart.kt	2026-12-28 10:44:08.607564339 +0000
 @@ -1,6 +1,8 @@
  package com.magi.app.v6
  
@@ -10,18 +10,32 @@ diff -ru a/v6/MultiStart.kt b/v6/MultiStart.kt
  import kotlinx.coroutines.Dispatchers
  import kotlinx.coroutines.currentCoroutineContext
  import kotlinx.coroutines.ensureActive
-@@ -31,6 +33,10 @@
+@@ -31,6 +33,24 @@
          return (if (polish) all * 4 / 5 else all) / RUNS - reserve
      }
  
 +    /** 同時に進める作成の本数（測定用）。1 本ずつの作業者は 4÷本数。 */
 +    @JvmField var lanes = 1
++    /** 遺伝的な形: 2 回目からは、良い表 8 枚から勝ち抜きで選んだ親 2 枚を掛け合わせ、マスの 3% を変えた表から始める（測定用）。 */
++    @JvmField var genetic = false
++
++    private fun child(state: MagiState, results: List<V6FinalPort.ActionResult>, rng: java.util.Random): Array<IntArray> {
++        val pop = results.sortedWith { a, b -> reportComparator.compare(a.report, b.report) }.distinctBy { BoardKey(it.schedule) }.take(8)
++        fun pick() = minOf(rng.nextInt(pop.size), rng.nextInt(pop.size))
++        val a = pick(); var b = pick(); if (a == b) b = (a + 1) % pop.size
++        val x = pop[a].schedule; val y = pop[b].schedule
++        // 半々で、職員の行ごとに混ぜる（休みの並びが残る）か、日で切ってつなぐ（日の人数が残る）。
++        val mixed = if (rng.nextBoolean()) Array(x.size) { i -> (if (rng.nextBoolean()) x else y)[i].copyOf() }
++        else { val cut = 7 + rng.nextInt(maxOf(1, x[0].size - 13)); Array(x.size) { i -> IntArray(x[i].size) { j -> if (j < cut) x[i][j] else y[i][j] } } }
++        return DestroyRepairOperators.perturb(state, mixed, rng, 0.03)
++    }
++
 +    @JvmField var onRun: ((Int, ViolationReport) -> Unit)? = null
 +
      /** [once]（秒・種・始める表（null＝元の表）・進みの知らせ）を [RUNS] 回以上。知らせる採点はそれまでの最良より悪くしない。 */
      internal suspend fun run(
          state: MagiState, seconds: Int, seed: Long?, config: EngineConfig, label: V6FinalPort.AlgorithmLabel,
-@@ -44,22 +50,27 @@
+@@ -44,22 +64,29 @@
          var best: V6FinalPort.ActionResult? = null
          val each = searchSec(seconds, canPolish)
          val runsEndMs = startMs + (each + POST_RESERVE_SEC + CHAIN_RESERVE_SEC) * 1000L * RUNS
@@ -43,7 +57,9 @@ diff -ru a/v6/MultiStart.kt b/v6/MultiStart.kt
 +                    val sec = if (n < RUNS) each else minOf(each.toLong(), (runsEndMs - EngineClock.nowMs()) / 1000 - POST_RESERVE_SEC - CHAIN_RESERVE_SEC).toInt()
 +                    if (n >= RUNS && (config.phaseStallMs <= 0L || sec < MIN_EXTRA_SEC)) break
 +                    val kept = synchronized(lock) { best }
-+                    val from = if (n == 0 || kept == null || KICK_PERCENT <= 0) null else
++                    val from = if (n == 0 || kept == null || KICK_PERCENT <= 0) null
++                    else if (genetic) child(state, synchronized(lock) { results.toList() }, java.util.Random((seed ?: startMs) + 1000L * n + 20_000L * lane))
++                    else
 +                        DestroyRepairOperators.perturb(state, kept.schedule, java.util.Random((seed ?: startMs) + 1000L * n + 20_000L * lane), KICK_PERCENT / 100.0)
 +                    // 同時に走らせる CP-SAT は 1 本目だけ（秒を負にして伝える）。
 +                    val r = once(if (lane > 0) -sec else sec, seed?.let { it + 1000L * n + 20_000L * lane }, from) { _, _, _, _ -> }
