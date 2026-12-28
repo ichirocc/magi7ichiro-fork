@@ -1,0 +1,23 @@
+--- a/app/src/main/cpp/magi_cpsat.h
++++ b/app/src/main/cpp/magi_cpsat.h
+@@ -1312,10 +1312,19 @@
+         if (left <= 0.05) break;
+         completeHint(proto, o, std::min(1.0, left));
+         sat::Model env;
+-        env.Add(sat::NewSatParameters(params(o, std::min(io.subSeconds, std::max(0.05, io.maxSeconds - elapsed())))));
++        auto prm = params(o, std::min(io.subSeconds, std::max(0.05, io.maxSeconds - elapsed())));
++        if (getenv("LIGHT")) { prm.set_cp_model_probing_level(0); prm.set_max_presolve_iterations(1); }
++        env.Add(sat::NewSatParameters(prm));
+         std::atomic<bool> phaseStop{false};
+         const auto relay = linkStop(env, phaseStop, o);
++        static const double stallS = getenv("STALLMS") ? atoi(getenv("STALLMS")) / 1000.0 : 0;
++        std::atomic<double> lastGain{elapsed()};
++        if (stallS > 0) env.Add(sat::NewFeasibleSolutionObserver([&](const sat::CpSolverResponse&) { lastGain.store(elapsed()); }));
++        std::atomic<bool> subDone{false};
++        std::thread watch;
++        if (stallS > 0) watch = std::thread([&] { while (!subDone.load()) { if (elapsed() - lastGain.load() > stallS) { phaseStop.store(true); return; } std::this_thread::sleep_for(std::chrono::milliseconds(20)); } });
+         const auto r = sat::SolveCpModel(proto, &env);
++        subDone.store(true); if (watch.joinable()) watch.join();
+         spent[window] += elapsed() - begin;
+         res.iters++;
+         const bool optimal = r.status() == sat::OPTIMAL;
