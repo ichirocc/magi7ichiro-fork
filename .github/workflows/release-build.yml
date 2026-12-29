@@ -14,6 +14,10 @@ on:
         description: "Upload built release APK as an artifact (may hit storage quota)"
         type: boolean
         default: true
+      publish_release:
+        description: "GitHub Release を作る（main のコミットに v<versionName> のタグを打ち、APK を添付。アプリの更新がこれを見つける）"
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -73,6 +77,8 @@ jobs:
     runs-on: ubuntu-latest
     # [CP-SAT] OR-Tools のキャッシュが無い初回は Android 向けの組み立てに 23〜38 分かかる。
     timeout-minutes: 120
+    outputs:
+      version: ${{ steps.publishable.outputs.version }}
 
     steps:
       - name: Checkout
@@ -135,6 +141,26 @@ jobs:
             echo "::warning::MAGI_KEYSTORE_B64 が未設定のためデバッグ鍵で署名します（上書きインストール不可）"
             echo "## 署名: デバッグ鍵（上書きインストール不可。Secrets を設定してください）" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # 公開する版は、アプリの更新（ui/AppUpdate.kt）が上書きで入れる＝固定鍵が要る。時間のかかる組み立ての前に止める。
+      - name: Check that this build can be published
+        id: publishable
+        if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.publish_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(sed -nE 's/^ *versionName = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' app/build.gradle.kts)
+          [ -n "$v" ] || { echo "::error::versionName が X.Y.Z の形ではありません"; exit 1; }
+          [ -n "${MAGI_KEYSTORE_FILE:-}" ] || { echo "::error::MAGI_KEYSTORE_B64 が未設定です。固定鍵の無い APK は公開しません（入れた人が次の版へ更新できなくなる）"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            [ "$GITHUB_REF_NAME" = "v$v" ] || { echo "::error::タグ $GITHUB_REF_NAME と versionName $v が違います"; exit 1; }
+          elif [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::公開は main からだけです"; exit 1
+          fi
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::v$v は公開済みです。versionName を上げてください（公開した APK は差し替えない）"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
 
       # [CP-SAT] OR-Tools（CP-SAT）を Android 向けに組んで APK の magi_native へ静的リンクする（docs/cpsat_formal.md）。
       #   初回は 23〜38 分かかるのでキャッシュする（OR-Tools の版とビルド手順のハッシュで鍵）。無ければ CP-SAT なしで組む（安全側）。
@@ -201,7 +227,7 @@ jobs:
         continue-on-error: true
         # [速度] gate と並列になったため、ここは常に一時受け渡し用（1 日）。gate が緑のときだけ
         #   publish-release / publish-artifact が配布物へ移す（gate 赤の APK は配布されない）。
-        if: ${{ always() && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.upload_apk == 'true') && hashFiles('**/build/outputs/apk/release/**/*.apk') != '' }}
+        if: ${{ always() && (startsWith(github.ref, 'refs/tags/v') || github.event.inputs.upload_apk == 'true' || github.event.inputs.publish_release == 'true') && hashFiles('**/build/outputs/apk/release/**/*.apk') != '' }}
         with:
           name: release-apk-handoff-${{ github.sha }}
           path: "**/build/outputs/apk/release/**/*.apk"
@@ -221,7 +247,7 @@ jobs:
   #   （3.567.0で確立した「ビルドjobは読み取り専用」方針をそのまま踏襲）。
   publish-release:
     needs: [gate, release]
-    if: ${{ always() && needs.gate.result == 'success' && needs.release.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ always() && needs.gate.result == 'success' && needs.release.result == 'success' && needs.release.outputs.version != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -236,16 +262,15 @@ jobs:
       - name: Create GitHub Release and attach APK
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.release.outputs.version }}
         run: |
-          tag="${GITHUB_REF#refs/tags/}"
           apk=$(find release-apk -name '*.apk' | head -1)
           [ -n "$apk" ] || { echo "APKが見つかりません"; exit 1; }
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$tag" "$apk" --repo "$GITHUB_REPOSITORY" --title "$tag" \
-              --notes "自動ビルド（動作確認用）。署名鍵は該当 run の Summary を参照。"
-          fi
+          # アプリの更新はこの名前の添付だけを見る（ui/AppUpdateLogic.kt の updateApkName）。
+          out="MagiShiftOptimizer-$VERSION.apk"
+          cp "$apk" "$out"
+          gh release create "v$VERSION" "$out" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Android $VERSION" --latest \
+            --notes "Android 版 $VERSION。SHA-256: $(sha256sum "$out" | cut -d' ' -f1)"
 
   # 手動実行の APK を、gate も緑のときだけ従来の名前 `app-release-*`（14 日保護）で残す。
   publish-artifact:

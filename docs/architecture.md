@@ -112,6 +112,7 @@ MagiRoot（唯一の合成ルート）
 | `V6SearchOperators` / `V6LateOperators` / `V6SwapSuggester` | Engine-Operators | 近傍・交換・修復などの探索手 |
 | `SmartInitialScheduler` / `GreedyMirrorScheduler` | Engine-Seed | 初期解の生成（後者はテスト専用の旧生成器） |
 | `AiInput` / `OnDeviceAi` / `MagiViewModelAi` | UI-Logic / Platform | 端末内の生成 AI（AICore の Gemini Nano）で言葉から希望・ルールを読み取る／今月タブの思考誘導（次の一手の候補から選ぶ、3.727.150）。AI が書いた値は利用者の文（`AiInput.Heard`）と照らし、文に無ければ聞き返す（3.727.151）。AI の出力は `AiInput` が照合・検査し、確認画面で選んだ行だけを既存の経路で入れる（3.727.141、最適化の計算には使わない）。生成の失敗は `OnDeviceAi.Result` に ML Kit のエラーコードと待ち時間を載せ、混雑（BUSY）は待って 3 回まで試し、理由をログ（「AI の生成に失敗: コード N」）と画面の文（`AiInput.failMessage`）に出す（3.727.155） |
+| `AppUpdateLogic` / `AppUpdate` | UI-Logic / Android | アプリの更新（3.727.190）。`AppUpdateLogic`（純 Kotlin）が公開済みの版を読んで比べ、`AppUpdate` が APK を落として照合し、端末の確認画面で入れ替える |
 | `AiOrders` / `AiSequence` | UI-Logic | 日をまたぐ並びの決まりを文から読む層（3.727.168、AI は使わない）。`AiOrders`＝文で言った並び（次の日・前の日・並べた順）と同じシフトの続け方（何日まで・何日以上）。`AiSequence`＝入れたいのか入れないのか・強さを文の言い切りで決め、禁止の並び（`cons3n`）・回避の並び（`cons3mn`）・守るとよい並び（`cons3`）へ振り分ける。シフトの間隔（`consGap`）は `AiMeaning.gaps`。AI の行の種類・日数は「その話が出た」手がかりにだけ使う。 |
 | `AiMonths` | UI-Logic | 月の名前を付けた日・曜日（「1月の水曜」「1月の希望です。9日休み」）を、日付に開く前に分ける（3.727.168）。期間に無い月の日は開かずに期間の外として断り、どの月か決まらない日は聞く。 |
 | `AiAnswer` | UI-Logic | 聞き返しへの声の答えを、その問いの札・数へ当てる（3.727.189、AI は使わない）。余りの語があるか 1 つに決まらなければ選ばない |

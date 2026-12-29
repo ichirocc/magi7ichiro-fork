@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
+    <!-- アプリの更新: GitHub Releases の最新版を調べ、APK を落として端末の確認画面で入れ替える（勤務表のデータは送らない） -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- 最適化完了通知（Android 13+ は実行時許可が必要） -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- バックグラウンド最適化を前景サービスとして実行（5分のCPUジョブをOSに止められない） -->
