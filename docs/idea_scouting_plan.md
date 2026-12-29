@@ -41,3 +41,7 @@
   - [CP-WSP（arXiv 2607.05177）](https://www.alphaxiv.org/overview/2607.05177): CP-SAT で設定だけから勤務表を作る枠組み。性能の数字は概要に無い。
   - [arXiv 2602.08619](https://arxiv.org/pdf/2602.08619v1): 学習した GNN を改善の手に使う。100 人×7 日で学習していて、別の大きさへの一般化は著者が限界に挙げている。
   - [arXiv 2608.30419](https://arxiv.org/abs/2608.30419) は今回も取得の上限で読めなかった。
+- 2026-12-30（利用者「検索する」、INRC-II などの解法）: 候補 1 件を出し、利用者が「試作しない」を選んだ。再提案しない。
+  - [Ceschia・Schaerf（PATAT 2018）](https://www.patatconference.org/patat2018/files/proceedings/paper46.pdf): 焼きなましの手の 45% を、2 人の続いた 1〜20 日分の入れ替えに使う。MAGI は探索の途中に 2 人の数日分の入れ替えを持たず、後処理（`AdaptiveBlockSwapPolish` など）だけにある。効果は測っていない。
+  - [INRC-II の結果](https://core.ac.uk/download/341784256.pdf): 1 位と 2 位は整数計画。1 週間ずつ解く形式が有利に働いたと主催者は見ている。
+  - [Römer 2024](https://link.springer.com/article/10.1007/s10951-023-00789-3): 状態を展開したネットワークで勤務を表す。1 日の中の作業割りが対象で、月の勤務表には当てはめにくい。
