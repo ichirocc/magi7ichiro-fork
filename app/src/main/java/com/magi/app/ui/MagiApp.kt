@@ -210,6 +210,16 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     LaunchedEffect(runAwake) { vm.aiImage.collect { rootView.keepScreenOn = runAwake || it?.progress != null } }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
+    val updateVm: AppUpdateViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val update by updateVm.state.collectAsStateWithLifecycle()
+    // 入れ替えるとアプリが終わる。ダウンロードのあとで、作成中でないことと保存できたことを確かめてから進む。
+    val startUpdate: () -> Unit = {
+        updateVm.update {
+            val now = vm.ui.value
+            if (now.running || now.fixSearching || now.agentRunning) "準備ができました。作成が終わってから、もう一度押してください"
+            else { vm.saveNow(); if (vm.ui.value.saveState == SaveState.Failed) "今の勤務表を保存できないので、更新を止めました。端末の空き容量を確かめてください" else null }
+        }
+    }
     val magiHaptic = rememberMagiHaptics()
     var editingCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var tourActive by remember { mutableStateOf(false) }   // 「必須違反を順に見る」の巡回中
@@ -747,6 +757,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                 EmptyStateCard(onOpen = openJson, onSample = loadSample, onNew = { vm.initBlankState(); tab = 2; editScope = 2; deepLinkEditSection = "yr_ws1" }, loading = ui.running)
             } else when (tab) {
                 0 -> {
+                    AppUpdateBanner(update, busy, onUpdate = startUpdate, onDismiss = { updateVm.dismiss() })
                     InterruptedBanner(ui, onRerun = { vm.resumeInterruptedRun() }, onDismiss = { vm.dismissInterrupted() })
                     if (showImportGuidance) {
                         ImportGuidanceBanner(
@@ -1107,6 +1118,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     CollapsibleSection("直す優先順位", "settings_weighttable") { WeightTableCard(ui.objectiveMethod) }
                     // [冗長性] 旧 OperatorLogView（見出し「操作ログ」だが中身は診断ログ＝誤ラベルで、
                     //   詳細設定の LogsCard と重複）を撤去。ログは詳細設定>ログ(操作+診断)に一本化。
+                    AppUpdateCard(update, busy, onCheck = { updateVm.check() }, onUpdate = startUpdate, onAuto = { updateVm.setAutoCheck(it) })
                     AdvancedSettingsSection(
                         ui = ui,
                         onEvent = onEvent,

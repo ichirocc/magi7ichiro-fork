@@ -39,6 +39,8 @@
   JSON を書き出してからアンインストール→インストールが要る。gate と release は並列、配布（Release 添付／`app-release-*`）は両方が緑の後だけ。
   gate は同じコミットで V6 Engine Check のテストジョブ（`v6-engine-check`）が成功済みなら JUnit を回し直さない（2026-11-09。旧: 9〜17 分の二重実行＝全体 10〜18 分。
   見つからないときは従来どおり `hosttest.sh`。成功済みの判定は job の conclusion＝作業ブランチの「main と同一」で飛ばした run は数えない）。
+- **Android 版の公開（3.727.190）**: Release Build を main で `publish_release` を付けて動かすと、`v<versionName>` の Release に `MagiShiftOptimizer-<版>.apk` を添付する。アプリの更新はこれを見つける。
+  固定鍵（上の 4 つの Secrets）が無い・main でない・その版が公開済み、のどれかなら止まる。鍵を失うと、入れた人は次の版へ上書きできない＝鍵は別の場所にも控える。
 - **成果物の保持方針（3.570.0、ユーザー決定）**: 通常の CI 成果物（lint 結果・失敗ログ・debug/native-parity 等の
   ビルド成果物）は `cleanup-artifacts.yml` が毎日 03:00 UTC に無条件で全削除する（`workflow_dispatch` でも即時実行可）。
   **`release-build.yml` のリリース APK（成果物名 `app-release-*`）だけは対象外**にし、`retention-days: 14` を
