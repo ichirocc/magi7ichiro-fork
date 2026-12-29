@@ -28,7 +28,7 @@ internal fun parseLatestRelease(json: String): AppRelease? = try {
 
 /** [latest] が [current] より新しいか（数の組で比べる。読めない版は新しいと見ない）。 */
 internal fun isNewerVersion(latest: String, current: String): Boolean {
-    fun parts(v: String) = v.split('.').map { it.toIntOrNull() ?: return null }
+    fun parts(v: String) = v.split('.').map { it.toIntOrNull() }.takeIf { null !in it }?.filterNotNull()
     val a = parts(latest) ?: return false
     val b = parts(current) ?: return false
     for (i in 0 until maxOf(a.size, b.size)) {
