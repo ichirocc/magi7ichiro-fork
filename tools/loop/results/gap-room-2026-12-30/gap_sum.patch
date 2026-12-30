@@ -1,0 +1,23 @@
+--- a/app/src/main/cpp/magi_cpsat.h
++++ b/app/src/main/cpp/magi_cpsat.h
+@@ -82,6 +82,7 @@
+ //   希望・手動固定のセルは固定値 1 つ）。目的の各項は fullEvalParts と同じ順に足す。
+ class Model {
+ public:
++    sat::LinearExpr gapSum;
+     Model(const MagiProblem& p, const HardW& hw) : p_(p), hw_(hw), S(p.S), T(p.T), K(p.K) {}
+ 
+     void build(const std::vector<int>& hint, const Options& opt) {
+@@ -281,10 +282,10 @@
+                 for (int t = e + 1; t < s; t++) r -= X(i, t, c.si);
+                 const long long w = (long long)(c.days - (s - e)) * p_.w.gap;
+                 long long cr;
+-                if (isConst(r, cr)) { if (cr > 0) addSoft(sat::LinearExpr(1), w); continue; }
++                if (isConst(r, cr)) { if (cr > 0) { addSoft(sat::LinearExpr(1), w); gapSum += (long long)(c.days - (s - e)); } continue; }
+                 auto v = cp_.NewBoolVar();
+                 cp_.AddGreaterOrEqual(v, r);
+-                addSoft(v, w);
++                addSoft(v, w); gapSum += v * (long long)(c.days - (s - e));
+             }
+         }
+     }
