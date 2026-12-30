@@ -59,6 +59,8 @@ class AllHandsTrialTest {
         val r = AllHandsTrial.Row(g, f)
         assertEquals("9/1〜9/6：9/4(金)・9/5(土) にそろう", allHandsRowHead(r, "2026-09-01", listOf("グループ0"), named = false))
         assertEquals("要調整の重みが約2.5%増える（+1,736）\n増える：期間の制約 +7、下限割れ +2 ほか\n変わるマス 25", allHandsRowDetail(f))
+        val oneDay = AllHandsTrial.Row(g.copy(from = 4, to = 4, short = 1), AllHandsTrial.Fix(board, listOf(4), 0, 1.0, 1.0, emptyMap(), 1))
+        assertEquals("グループ0 9/5(土) にそろう", allHandsRowHead(oneDay, "2026-09-01", listOf("グループ0"), named = true))
         val partial = AllHandsTrial.Fix(board, listOf(3), 1, 100.0, 90.0, mapOf("allHands" to 0), 3)
         assertEquals("要調整の重みが約10.0%減る（−10）\nほかの期間で、そろう日が減ります\nこの期間は、まだ 1日足りません\n変わるマス 3", allHandsRowDetail(partial))
         assertTrue(allHandsIntro(listOf(g, g.copy(win = 1)), listOf("グループ0")).startsWith("グループ0 がそろわない期間が 2つあります。"))

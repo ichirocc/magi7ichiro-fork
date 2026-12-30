@@ -82,7 +82,9 @@ def tap(pat, i=0, wait=1.5, scroll=0, must=True):
 
 
 W, H = 1080, 2400
-def swipe(frac=0.45, y0=0.75): sh(f"input swipe {W//2} {int(H*y0)} {W//2} {int(H*(y0-frac))} 400"); time.sleep(1.2)
+Y0 = 0.75
+def swipe(frac=0.45, y0=None):
+    y0 = y0 or Y0; sh(f"input swipe {W//2} {int(H*y0)} {W//2} {int(H*(y0-frac))} 400"); time.sleep(1.2)
 def top():
     for _ in range(8): sh(f"input swipe {W//2} {int(H*.35)} {W//2} {int(H*.85)} 300")
     time.sleep(1)
@@ -467,7 +469,7 @@ def ah_a(): _allhands("sept2026_state", "G0")
 def ah_b(): _allhands("blocked_covu_state", "べ")
 def ah_a_big():
     """幅 360dp・文字 200%。"""
-    sh("wm size 1080x2340"); sh("wm density 480"); sh("settings put system font_scale 2.0"); globals().update(H=2340); _allhands("sept2026_state", "G0")
+    sh("wm size 1080x2340"); sh("wm density 480"); sh("settings put system font_scale 2.0"); globals().update(H=2340, Y0=0.6); _allhands("sept2026_state", "G0")
 
 
 SC = {k: v for k, v in globals().items() if callable(v) and v.__module__ == "__main__"}

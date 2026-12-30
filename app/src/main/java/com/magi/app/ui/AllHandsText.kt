@@ -26,9 +26,9 @@ private fun num(x: Double): String = String.format(Locale.US, "%,d", x.roundToLo
 
 internal fun allHandsRange(g: AllHandsTrial.Gap, startDate: String): String = DayText.range(startDate, g.from, g.to)
 
-/** 行の見出し。グループが 2 つ以上あるときだけ名前を付ける。 */
+/** 行の見出し。グループが 2 つ以上あるときだけ名前を付け、1 日だけの期間は日を繰り返さない。 */
 internal fun allHandsRowHead(r: AllHandsTrial.Row, startDate: String, groups: List<String>, named: Boolean): String =
-    (if (named) groups.getOrElse(r.gap.group) { "?" } + " " else "") + allHandsRange(r.gap, startDate) + "：" +
+    (if (named) groups.getOrElse(r.gap.group) { "?" } + " " else "") + (if (r.gap.from == r.gap.to) "" else allHandsRange(r.gap, startDate) + "：") +
         r.fix!!.days.joinToString("・") { DayText.full(startDate, it) } + " にそろう"
 
 internal fun allHandsCost(f: AllHandsTrial.Fix): String {
