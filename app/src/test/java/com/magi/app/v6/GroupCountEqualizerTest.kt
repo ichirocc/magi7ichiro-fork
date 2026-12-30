@@ -89,18 +89,29 @@ class GroupCountEqualizerTest {
         assertTrue(!stuck.noTarget)
     }
 
-    /** 固定する回数が 1 件も無ければ組み直さず開始の盤面を返す（CP-SAT を呼ばない＝CP-SAT の無いホストでも null にならない）。 */
-    @Test fun resolveWithNothingToFixReturnsTheStartBoard() {
+    /** そろえる対象なしは CP-SAT を呼ばずに開始の盤面を返す（CP-SAT の無いホストでも null にならない）。 */
+    @Test fun evenWithNothingToEvenReturnsTheStartBoard() {
         val sched = listOf(List(14) { 1 }, List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 2 })
         val st = state(sched)
         val b = sched.map { it.toIntArray() }.toTypedArray()
-        assertTrue(GroupCountEqualizer.fixedCounts(Problem(st), b, emptySet()).all { it < 0 })
-        val r = GroupCountEqualizer.resolveKeepingCounts(st, b, emptySet(), 1.0, 1) { false }
-        assertTrue(r != null)
-        assertEquals(b.map { it.toList() }, r!!.board.map { it.toList() })
+        val r = GroupCountEqualizer.evenWithCpsat(st, b, emptySet(), 1.0, 1) { false }!!
+        assertTrue(r.noTarget)
+        assertEquals(b.map { it.toList() }, r.board.map { it.toList() })
         assertEquals(0L, r.accepted)
-        assertEquals(r.before.total, r.after.total)
-        assertTrue("走らせていない印", !r.ran)
+    }
+
+    /** 採否の番兵: 必須・偏り・範囲の外れのどれか 1 つでも増えたら採らない（必須が減るなら偏りは増えてよい）。要調整は増えてよい。 */
+    @Test fun evenAdoptableRejectsWorseHardSpreadOrRange() {
+        val sched = listOf(List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 0 }, List(14) { 2 })
+        val st = state(sched, mapOf("0,0" to Range("7", "7")))
+        val p = Problem(st)
+        val b = sched.map { it.toIntArray() }.toTypedArray()
+        val rep = UnifiedViolationChecker.check(st, b).copy(hard = 3)
+        fun ok(cand: Array<IntArray> = b, after: ViolationReport = rep, spread: Long = 4) = GroupCountEqualizer.evenAdoptable(p, b, rep, 5, cand, after, spread)
+        assertTrue(ok()); assertTrue(ok(after = rep.copy(weightedScore = rep.weightedScore + 5_000)))
+        assertTrue(!ok(after = rep.copy(hard = rep.hard + 1)))
+        assertTrue(!ok(spread = 6)); assertTrue(ok(spread = 6, after = rep.copy(hard = 2)))
+        assertTrue(!ok(cand = b.map { it.copyOf() }.toTypedArray().also { it[0][1] = 2 }))   // 休が 7 を割る
     }
 
     /** 組み直しの採否の番兵: 個人の下限・上限からの外れ量が開始の盤面より増えた (職員,シフト) を数える（判定は採点の low/high と同じ）。 */
@@ -128,21 +139,6 @@ class GroupCountEqualizerTest {
         assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 1))))
         assertEquals(0, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 2))))
         assertEquals(2, GroupCountEqualizer.rangeOutGrown(p, e, from(Triple(0, 0, 1), Triple(0, 1, 1))))
-    }
-
-    /** 空きマス（-1）のある人の回数は固定しない（CP-SAT はマスを必ず埋める＝固定すると解なし）。全員にあれば固定が 1 件も無い＝対象はあるが組み直さない。 */
-    @Test fun staffWithBlankCellsAreNotFixed() {
-        val full = listOf(List(14) { 1 }, List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 2 })
-        fun blank(vararg who: Int) = full.mapIndexed { i, r -> if (i in who) r.take(13) + listOf(-1) else r }
-        val st = state(blank(0, 1, 2))
-        val eq = GroupCountEqualizer.apply(st, st.schedule.map { it.toIntArray() }.toTypedArray())
-        assertTrue(!eq.noTarget); assertTrue(eq.swaps > 0)
-        val r = GroupCountEqualizer.resolveKeepingCounts(st, eq.schedule, null, 1.0, 1) { false }!!
-        assertTrue("走らせていない印", !r.ran)
-        assertEquals(eq.schedule.map { it.toList() }, r.board.map { it.toList() })
-        val one = state(blank(1))
-        val fix = GroupCountEqualizer.fixedCounts(Problem(one), one.schedule.map { it.toIntArray() }.toTypedArray(), null)
-        for (x in 0 until k) { assertEquals(-1, fix[k + x]); assertTrue(fix[x] >= 0 && fix[2 * k + x] >= 0) }
     }
 
     /** ずれがすでに 0（全員同じ回数）なら探さない＝盤面は変わらない（ブーストでも）。 */
@@ -329,36 +325,6 @@ class GroupCountEqualizerTest {
         }
     }
 
-    @Test fun resolveFixesOnlyMultiMemberGroups() {
-        // G0＝s0〜s2（3 人）、G1＝s3（1 人）。固定するのは G0 の人の D・A・休 だけ、s3 は固定しない。D だけ選べば D だけ。
-        val sched = listOf(List(14) { 1 }, List(14) { 0 }, List(14) { 2 }, List(14) { 1 })
-        val st = state(sched)
-        val p = Problem(st)
-        val b = sched.map { it.toIntArray() }.toTypedArray()
-        val all = GroupCountEqualizer.fixedCounts(p, b, null)
-        assertEquals(14, all[0 * k + 1]); assertEquals(0, all[1 * k + 1]); assertEquals(14, all[2 * k + 2])
-        for (kk in 0 until k) assertEquals(-1, all[3 * k + kk])
-        val onlyD = GroupCountEqualizer.fixedCounts(p, b, setOf(1))
-        assertEquals(14, onlyD[0 * k + 1]); assertEquals(-1, onlyD[0 * k + 0]); assertEquals(-1, onlyD[0 * k + 2])
-    }
-
-    @Test fun staffWithAnEmptyCellAreCountedAsUnfixed() {
-        // G0＝s0〜s2（3 人）、G1＝s3（1 人）。s1 と s3 に空きマス。数えるのは固定の対象（2 人以上のグループ）の s1 だけ。
-        val sched = listOf(List(14) { 1 }, List(14) { if (it == 3) -1 else 0 }, List(14) { 2 }, List(14) { if (it == 0) -1 else 1 })
-        val p = Problem(state(sched))
-        val b = sched.map { it.toIntArray() }.toTypedArray()
-        assertEquals(1, GroupCountEqualizer.unfixedForEmpty(p, b, null))
-        assertEquals(1, GroupCountEqualizer.unfixedForEmpty(p, b, setOf(1)))
-        assertEquals(0, GroupCountEqualizer.unfixedForEmpty(p, b, emptySet()))
-        // fixedCounts と同じ人: 数えた人は全シフト -1、数えない G0 の人は固定あり。
-        val fix = GroupCountEqualizer.fixedCounts(p, b, null)
-        for (kk in 0 until k) assertEquals(-1, fix[1 * k + kk])
-        assertTrue(fix[0 * k + 1] >= 0 && fix[2 * k + 2] >= 0)
-        // 空きマスが無ければ 0。
-        val full = listOf(List(14) { 1 }, List(14) { 0 }, List(14) { 2 }, List(14) { 1 }).map { it.toIntArray() }.toTypedArray()
-        assertEquals(0, GroupCountEqualizer.unfixedForEmpty(p, full, null))
-    }
-
     @Test fun countsStaffHoldingAShiftTheyCannotTakeNewly() {
         // fair の母集団は「置ける人、またはいま入っている人」。s0 は D の上限 0 なのに 6 回入っていて、置けるのは s1 だけ
         // （s2 も D の上限 0・0 回）。旧: 置ける人だけを数えて 1 人＝この組を外し、D を s1 へ回さなかった。
@@ -377,7 +343,7 @@ class GroupCountEqualizerTest {
     }
 
     @Test fun stopsWhenAsked() {
-        // 停止の合図で、1 組ずつの段も焼きなましも走らずに戻る（［そろえて組み直す］の停止が効く）
+        // 停止の合図で、1 組ずつの段も焼きなましも走らずに戻る（［グループ内の回数をそろえる］の停止が効く）
         val sched = listOf(List(14) { 1 }, List(14) { if (it % 2 == 0) 1 else 0 }, List(14) { 0 }, List(14) { 2 })
         val st = state(sched)
         val b = sched.map { it.toIntArray() }.toTypedArray()

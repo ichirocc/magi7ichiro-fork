@@ -989,7 +989,7 @@ internal fun OperatorNextActionCard(
 private fun RunProgressRow(ui: UiState, elapsedMs: () -> Long, color: Color) {
     val now = ui.copy(elapsedMs = elapsedMs())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［そろえて組み直す］の実行中は組み直しの枠・見出しも別（[runProgressFraction]・[progressLine]）。
+        // 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［グループ内の回数をそろえる］の実行中は組み直しの枠・見出しも別（[runProgressFraction]・[progressLine]）。
         CircularProgressIndicator(progress = { runProgressFraction(now) }, modifier = Modifier.size(40.dp), color = color)
         Text(progressLine(now), color = color, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
     }
