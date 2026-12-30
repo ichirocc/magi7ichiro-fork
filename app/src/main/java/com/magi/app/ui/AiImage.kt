@@ -9,7 +9,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 internal const val AI_IMAGE_BUTTON = "画像から勤務表を取り込む（端末内 AI）"
-internal const val AI_IMAGE_NOTE = "端末内の AI（Gemini Nano）が勤務表の写真を職員 1 名ずつ読み取ります。今のデータにある職員とシフト記号だけを取り込み、黄色系・グレー系のセルは希望として入れられます。読み違いがあり得るので、取り込む前と後に必ず確かめてください"
+internal const val AI_IMAGE_NOTE = "勤務表の写真をマスごとに読み、読めない所は端末内の AI（Gemini Nano）が補います。罫線のある表を、真上から明るく撮ると正しく読めます。今のデータにある職員とシフト記号だけを取り込み、黄色系・グレー系のセルは希望として入れられます。読み違いがあり得るので、取り込む前と後に必ず確かめてください"
 internal const val AI_IMAGE_WISH = "黄色系・グレー系のセルを希望として入れる"
 internal const val AI_IMAGE_NEXT = "勤務表の確認へ進む"
 internal const val AI_IMAGE_NOTHING = "画像から職員の行を読み取れませんでした。氏名の列と日付の行が写った写真を選び直してください"
@@ -39,7 +39,7 @@ internal fun aiImageTargetSize(width: Int, height: Int, shortEdge: Int = AI_IMAG
 }
 
 /**
- * 勤務表の画像を端末内の AI で読んだ答えの照合（3.727.157）。AI の出力は信用しない＝通るのは今のデータにあるシフト記号で、
+ * 勤務表の画像を端末内の AI で読んだ答えの照合（3.727.157）と、写真のマスから読んだ行（[fromPhoto]）。AI の出力は信用しない＝通るのは今のデータにあるシフト記号で、
  * 日数がちょうど合い、1 日目が記号か空の行だけ。取り込みは勤務表 CSV（重ね合わせ）と同じ経路・同じ確認へ渡す（[csv]）。
  */
 object AiImage {
@@ -56,19 +56,21 @@ object AiImage {
         data object Absent : RowRead
         data class Bad(val reason: String) : RowRead
     }
-    /** [bad]＝行はあったが取り込めない職員と理由、[absent]＝画像に行が無い職員、[month]・[written]＝[MonthRead]、[colourRows]＝色を画素で判定した行の数（[withPhotoColours]）。 */
-    data class Read(val rows: List<Row>, val bad: List<Pair<Int, String>>, val absent: List<Int>, val month: YearMonth? = null, val written: YearMonth? = null, val colourRows: Int = 0)
+    /** [bad]＝行はあったが取り込めない職員と理由、[absent]＝画像に行が無い職員、[month]・[written]＝[MonthRead]、[photoRows]＝写真のマスから読んだ行の数（[fromPhoto]）。 */
+    data class Read(val rows: List<Row>, val bad: List<Pair<Int, String>>, val absent: List<Int>, val month: YearMonth? = null, val written: YearMonth? = null, val photoRows: Int = 0)
     /** 年月の答え: [month]＝1 日の曜日と日数が合う月、[written]＝画像に書かれていた年月（曜日・日数と合わなくても持つ）。 */
     data class MonthRead(val month: YearMonth?, val written: YearMonth?)
     /** 確認の札の中身: [main]＝読めた量と注意、[wishes]＝希望にするセル（職員ごとに 1 行）、[notTaken]＝取り込まない職員と理由。 */
     class Summary(val main: List<String>, val wishes: List<String>, val notTaken: List<String>)
 
     /** 読み取りの段（[progressText] の done）: 職員を読む前は負の値。 */
+    const val CELLS = -3
     const val PREPARING = -2
     const val READING_MONTH = -1
 
     fun progressText(done: Int, total: Int): String = when {
-        done <= PREPARING -> "AI を準備しています"
+        done <= CELLS -> "写真のマスを読んでいます"
+        done == PREPARING -> "AI を準備しています"
         done == READING_MONTH -> "年月を読んでいます"
         else -> "${done + 1}/${total}名"
     }
@@ -111,7 +113,7 @@ object AiImage {
     fun askDays(st: MagiState, month: YearMonth?): Int = minOf(month?.lengthOfMonth() ?: st.dayCount, st.dayCount)
 
     private const val ABSENT = "なし"
-    /** AI が「読めない」と答えたセルの書き方（[Cell.unread] にもこの字で持つ）。 */
+    /** 「読めない」セルの書き方（[Cell.unread] にもこの字で持つ）。 */
     private const val UNSURE = "?"
     private const val BARS = "|｜"
     /** 見出しの行（曜日・日付）を読んだ答えと見なす、順に並んだ語の数（1 週間ぶん）。 */
@@ -204,21 +206,25 @@ object AiImage {
         return RowRead.Ok(Row(staff, cells, blocked, headBlank = tokens.first().isEmpty(), tailBlank = tokens.last().isEmpty()))
     }
 
+    /** AI の答えのセルで写真の「読めない」を埋めてよいと見る、写真で読めたセルとの一致の割合（日がずれた答え・別の人の行を入れない）。 */
+    private const val AGREE = 0.8
+
     /**
-     * 色つきのセルを、AI の * でなく写真の画素で決めた色（[PhotoGrid.wishes] の 1 行、true＝黄色系・グレー系）に置き換える。
-     * 読めたシフトのセルだけが希望になり、拡張希望の指定日は今までどおり希望にしない。
+     * 写真のマスから読んだ職員の行（[PhotoRead]）。決められなかったマスだけを、AI の答え [ai] で埋める（写真で読めたセルと十分に合うときだけ。
+     * 合わなければ「読めない」のまま）。読めたシフトのセルだけが希望になり、拡張希望の指定日は希望にしない。
      */
-    fun withPhotoColours(st: MagiState, row: Row, colours: BooleanArray): Row {
+    fun fromPhoto(st: MagiState, staff: Int, photo: PhotoRead.Row, ai: Row?): Row {
+        val known = photo.shifts.indices.filter { photo.shifts[it] >= 0 }
+        val fits = ai != null && known.isNotEmpty() && known.count { ai.cells.getOrNull(it)?.shift == photo.shifts[it] } >= AGREE * known.size
         var blocked = 0
-        val cells = row.cells.mapIndexed { j, c ->
-            val coloured = colours.getOrElse(j) { false } && c.shift >= 0
-            when {
-                !coloured -> c.copy(wish = false)
-                ExtWishRules.wishBlockedBy(st, row.staff, j) != null -> { blocked++; c.copy(wish = false) }
-                else -> c.copy(wish = true)
-            }
+        val cells = photo.shifts.mapIndexed { j, s ->
+            val shift = if (s == PhotoRead.UNKNOWN && fits) ai!!.cells.getOrNull(j)?.shift ?: -1 else s
+            val coloured = photo.colours[j] && shift >= 0
+            val wish = coloured && ExtWishRules.wishBlockedBy(st, staff, j) == null
+            if (coloured && !wish) blocked++
+            Cell(maxOf(shift, -1), wish, if (s == PhotoRead.UNKNOWN && shift < 0) UNSURE else "")
         }
-        return row.copy(cells = cells, blockedWishes = blocked)
+        return Row(staff, cells, blocked)
     }
 
     /** 勤務表 CSV（重ね合わせ）の形: 「氏名, 1 日目, 2 日目, …」。読めないセルは空欄＝今の値を残す。 */
@@ -246,12 +252,11 @@ object AiImage {
         return if (listOfNotNull(month, written).any { it != now }) "⚠ $text。今のデータは ${ym(now)}です（日の位置で取り込みます）" else text
     }
 
-    /** 色つきのセルをどこから決めたか（行がないときは出さない）。 */
-    private fun colourLine(read: Read): String? = when {
-        read.rows.isEmpty() -> null
-        read.colourRows >= read.rows.size -> "色つきのセルは写真の色から判定しました"
-        read.colourRows > 0 -> "色つきのセルは ${read.colourRows}名ぶんを写真の色から、残りを AI の答えから判定しました"
-        else -> null
+    /** 行をどこから読んだか（行がないときは出さない）。 */
+    private fun sourceLine(read: Read): String? = when {
+        read.rows.isEmpty() || read.photoRows == 0 -> null
+        read.photoRows >= read.rows.size -> "記号と色は、写真のマスごとに読みました"
+        else -> "${read.photoRows}名は写真のマスごとに、残りは AI が行ごとに読みました"
     }
 
     /** 画像の月と今のデータで日数が違うときの、取り込まない日。 */
@@ -297,10 +302,10 @@ object AiImage {
         val main = listOfNotNull(
             "${read.rows.size}/${st.staff.size}名の行を読み取りました（${read.rows.sumOf { r -> r.cells.count { it.shift >= 0 } }}セル）",
             monthLine(st, read),
-            colourLine(read),
+            sourceLine(read),
             dayCountLine(st, read.month),
             if (unread.isNotEmpty()) "読めない記号 ${unread.size}個（$unreadTop）は取り込みません（今の値のまま）" else null,
-            if (unsure > 0) "AI が読めなかったセル ${unsure}個は取り込みません（今の値のまま）" else null,
+            if (unsure > 0) "読めなかったセル ${unsure}個は取り込みません（今の値のまま）" else null,
             if (blank > 0) "空のセル ${blank}個は今の値のままにします" else null,
             shifted("最後の日", read.rows.filter { it.tailBlank }.map { it.staff }),
             shifted(" 1 日目", read.rows.filter { it.headBlank }.map { it.staff }),

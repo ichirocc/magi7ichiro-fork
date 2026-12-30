@@ -233,7 +233,7 @@ class AiImageTest {
         assertEquals(listOf(-1, 1, -1, -1, 0), row.cells.map { it.shift })
         assertTrue(row.cells.none { it.wish })
         val lines = AiImage.summary(st, AiImage.Read(listOf(row), emptyList(), emptyList()))
-        assertTrue(lines.toString(), "AI が読めなかったセル 2個は取り込みません（今の値のまま）" in lines && "読めない記号 1個（B9）は取り込みません（今の値のまま）" in lines)
+        assertTrue(lines.toString(), "読めなかったセル 2個は取り込みません（今の値のまま）" in lines && "読めない記号 1個（B9）は取り込みません（今の値のまま）" in lines)
         // 印の前のバックスラッシュ（Markdown の書き方）と、バッククォートで囲んだ年月の答え
         assertEquals(listOf(true, false, false, false, false), ok(0, "休\\*,Dﾃ,Aｱ,休,休").cells.map { it.wish })
         assertEquals(java.time.YearMonth.of(2026, 12), AiImage.parseMonth(st, "`火|31`"))
@@ -323,15 +323,28 @@ class AiImageTest {
         assertTrue(run.indexOf("pushUndo(word)") in 0 until commit)
     }
 
-    @Test fun photoColoursReplaceTheAiMarksButNotOnExtendedWishDays() {
-        // AI は 1 日目に * を付けたが、写真の色は 2・3 日目。3 日目は読めないセル＝希望にしない
-        val row = ok(0, "休*,Dﾃ,B9,Aｱ,休")
+    @Test fun aRowReadFromThePhotoKeepsItsCellsAndTakesOnlyTheGapsFromTheAi() {
+        val shifts = st.shifts.map { it.kigou }
+        fun at(vararg k: String) = IntArray(k.size) { when (k[it]) { "" -> PhotoRead.EMPTY; "?" -> PhotoRead.UNKNOWN; else -> shifts.indexOf(k[it]) } }
+        val colours = booleanArrayOf(false, true, true, true, false)
+        val photo = PhotoRead.Row(at("休", "Dﾃ", "?", "Aｱ", ""), colours)
+        // AI の答えが写真で読めたマスと合えば、読めなかったマスだけを埋める。AI の * は使わない
+        val filled = AiImage.fromPhoto(st, 0, photo, ok(0, "休*,Dﾃ,休,Aｱ,休"))
+        assertEquals(at("休", "Dﾃ", "休", "Aｱ", "").toList(), filled.cells.map { it.shift })
+        assertEquals(listOf(false, true, true, true, false), filled.cells.map { it.wish })
+        // 1 日ずれた答え・答えなしは使わない＝「読めない」のまま、希望にもしない
+        for (ai in listOf(ok(0, "Dﾃ,休,Aｱ,休,休"), null)) {
+            val kept = AiImage.fromPhoto(st, 0, photo, ai)
+            assertEquals(AiImage.Cell(-1, false, "?"), kept.cells[2])
+            assertEquals(at("休", "Dﾃ").toList(), kept.cells.take(2).map { it.shift })
+        }
+        // 拡張希望の指定日の色は希望にしない
         val ext = st.copy(extWishes = listOf(ExtWish(0, listOf("2026-12-04"), listOf("Dﾃ"))))
-        val got = AiImage.withPhotoColours(ext, row, booleanArrayOf(false, true, true, true, false))
+        val got = AiImage.fromPhoto(ext, 0, photo, null)
         assertEquals(listOf(false, true, false, false, false), got.cells.map { it.wish })
         assertEquals(1, got.blockedWishes)
-        assertEquals(row.cells.map { it.shift }, got.cells.map { it.shift })
-        val read = AiImage.Read(listOf(got), emptyList(), emptyList(), colourRows = 1)
-        assertTrue(AiImage.summary(st, read).contains("色つきのセルは写真の色から判定しました"))
+        val read = AiImage.Read(listOf(got), emptyList(), emptyList(), photoRows = 1)
+        assertTrue(AiImage.summary(st, read).contains("記号と色は、写真のマスごとに読みました"))
+        assertEquals("写真のマスを読んでいます", AiImage.progressText(AiImage.CELLS, 11))
     }
 }
