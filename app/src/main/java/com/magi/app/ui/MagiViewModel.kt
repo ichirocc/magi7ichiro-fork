@@ -155,7 +155,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         dropCsvImport()    // 確認待ちの取込は、盤面を動かすジョブが始まった時点で古い
         cancelWishTrial()   // [S5 §8] 盤面を差し替えるジョブの前に試算の CPU を返す
         cancelRelaxTrial()  // [S6 §8] 同じ
-        cancelRestCapTrial()
+        cancelDayTrials()
         cancelFixSearch()   // 直し方の探索も同じ（走らせたままだと差し替え前の盤面の提案が完了後に残る）
         agentJob?.cancel()  // 代行も同じ（結果は盤面が変わって捨てるだけ＝作成と CPU を取り合っていた。2026-10-25 実機ログ #7）
         _ui.update { it.copy(agentRecord = null) }   // 当てた手の記録は差し替え前の盤面のもの（「代行の分を元に戻す」も意味を失う）
@@ -687,7 +687,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         if (!ensureValidForRun(st0, sched0, "閉じている間の最適化")) return
         cancelWishTrial()   // [S5 §8] 背景実行は beginBoardJob を通らない
         cancelRelaxTrial()
-        cancelRestCapTrial()
+        cancelDayTrials()
         cancelFixSearch()
         pushUndo("閉じている間の最適化")
         OptimizationRepository.clear()
@@ -2389,6 +2389,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var restCapSeq = 0L
     internal var restCapCtx: TrialCtx? = null
     internal var restCapResult: RestCapView? = null
+    // 必要人数の試算（本体は MagiViewModelNeedTrial.kt）。
+    internal var needTrialJob: Job? = null
+    internal var needTrialSeq = 0L
+    internal var needTrialCtx: TrialCtx? = null
+    internal var needTrialResult: NeedTrialView? = null
     // [3.643.0] 直し方を当てた結果の文脈。盤面か設定が変わったら出さない（S5 の結果行と同じ鮮度の規則）。
     internal var fixOutcomeCtx: TrialCtx? = null
     /** [3.644.0/仕様 5.4] 勤務表 CSV の保存済みの印（純粋な部分は `CsvSavedMark`）。 */
@@ -2498,7 +2503,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             return RelaxApproval.Verdict.Blocked
         }
         cancelRelaxTrial()
-        cancelRestCapTrial()
+        cancelDayTrials()
         val before = b.copy2D()
         val rb = RelaxRollback(_ui.value, undoStack.toList(), redoStack.toList(), resultSchedule, AltsBackup(alternativeScheds, altBoardKey, altStateKey))
         val doneBefore = relaxDone
@@ -2670,7 +2675,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel(); checkJob?.cancel(); fixJob?.cancel(); agentJob?.cancel()
         cancelWishTrial()
         cancelRelaxTrial()
-        cancelRestCapTrial()
+        cancelDayTrials()
         // [監査A2] バックグラウンド実行(WorkManager)も停止する。従来は前景jobのみで、bg中は
         //   停止ボタンが実質無効・runningが結果到着まで固着していた。
         // 投入の直後・再起動後の再開待ち（Worker が running を立てる前）も背景の停止（bgStopApplies の KDoc）。
