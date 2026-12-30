@@ -5,9 +5,11 @@ import com.magi.app.v6.EngineClock
 import com.magi.app.v6.ForbiddenRunDiagnosis
 import com.magi.app.v6.UnifiedViolationChecker
 import com.magi.app.v6.ViolationReport
+import com.magi.app.v6.cachedProblem
 import com.magi.app.v6.copy2D
 import com.magi.app.v6.V6PortAnalyzer
 import com.magi.app.v6.V6SanityPort
+import com.magi.app.v6.withPinsAndWishes
 import com.magi.app.model.MagiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -103,14 +105,15 @@ internal suspend fun MagiViewModel.analyzeParallel(
  * @param nonCancellable 停止(keep-best)経路から呼ぶ場合 true＝スコープキャンセル後も解析を完了させる。
  */
 
-/** 上限 0 のセル（個人上限 0・目安 0・日の上限 0。希望固定を除く）を外した盤面の採点＝エンジンの最終番兵と同じ基準。
+/** まだ反映されていない希望を入れ、上限 0 のセル（個人上限 0・目安 0・日の上限 0。希望固定を除く）を外した盤面の採点＝エンジンの最終番兵と同じ基準。
  *  日の上限 0 のセルを残すほうが必須が少なければそちら（[com.magi.app.v6.HardRepairCore.dayCapKeptBaseline]）。
- *  外すセルが無ければ null（呼出側は生の盤面の採点を使う）。 */
+ *  変えるセルが無ければ null（呼出側は生の盤面の採点を使う）。 */
 internal fun MagiViewModel.capZeroClearedReport(st: MagiState, sched: Array<IntArray>): ViolationReport? {
-    val (cleared, n) = com.magi.app.v6.HardRepairCore.clearCappedCells(st, sched)
-    if (n == 0) return null
+    val start = cachedProblem(st).withPinsAndWishes(sched)
+    val (cleared, n) = com.magi.app.v6.HardRepairCore.clearCappedCells(st, start)
+    if (n == 0 && start === sched) return null
     val full = UnifiedViolationChecker.check(st, cleared)
-    return com.magi.app.v6.HardRepairCore.dayCapKeptBaseline(st, sched, full)?.second ?: full
+    return com.magi.app.v6.HardRepairCore.dayCapKeptBaseline(st, start, full)?.second ?: full
 }
 internal suspend fun MagiViewModel.pushReport(
     st: MagiState,
