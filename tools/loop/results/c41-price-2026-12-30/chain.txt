@@ -1,0 +1,65 @@
+== m_blocked_covu_state.flat.chainG.txt
+BASE hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+  10s G0+0 55959->55913
+solved 7 opt 5 of 14 kinds
+chainG sec=100 gain=46 END hard=4 w=55913 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:15 weekly:203
+== m_golden_state.flat.chainG.txt
+BASE hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+solved 7 opt 6 of 7 kinds
+chainG sec=74 gain=0 END hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+== m_oct2026_grid_state.flat.chainG.txt
+BASE hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+  25s G0+8 101752->101748
+solved 10 opt 8 of 29 kinds
+chainG sec=100 gain=4 END hard=9 w=101748 c1:39 c3n:4 c41:30 c42:5 c41s:25 c42s:23 covU:4 covO:3 low:2 high:17 apt:37 fair:47 weekly:248 c3w:1
+== m_sample_state_v6.flat.chainG.txt
+BASE hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+  14s G0+0 12540->12495
+solved 8 opt 8 of 7 kinds
+chainG sec=34 gain=45 END hard=1 w=12495 c1:1 c3:55 c3n:1 c3m:27 c41:12 c42:8 low:4 high:1 fair:2 weekly:155
+== m_sept2026_state.flat.chainG.txt
+BASE hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+  30s G0+6 60980->60864
+  78s G0+0 60864->60861
+solved 17 opt 16 of 14 kinds
+chainG sec=100 gain=119 END hard=0 w=60861 c1:245 c3m:58 c3mn:1 c41:20 c42:2 covO:19 low:14 high:26 apt:6 fair:16 weekly:191
+== m_blocked_covu_state.flat.chainW.txt
+BASE hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+  25s W1 55959->55886
+  50s W5 55886->55759
+  100s W13 55759->55758
+solved 4 opt 0 of 5 kinds
+chainW sec=100 gain=201 END hard=4 w=55758 c1:48 c3m:14 c3mn:4 c41:23 c42:3 covU:4 covO:2 low:10 high:7 fair:17 weekly:208
+== m_golden_state.flat.chainW.txt
+BASE hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+solved 5 opt 3 of 5 kinds
+chainW sec=96 gain=0 END hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+== m_oct2026_grid_state.flat.chainW.txt
+BASE hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+  45s W5 101752->101748
+  100s W17 101748->101733
+solved 5 opt 2 of 5 kinds
+chainW sec=100 gain=19 END hard=9 w=101733 c1:38 c3n:4 c41:31 c42:4 c41s:26 c42s:21 covU:4 covO:3 low:2 high:17 apt:32 fair:53 weekly:253 c3w:1
+== m_sample_state_v6.flat.chainW.txt
+BASE hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+solved 5 opt 5 of 5 kinds
+chainW sec=45 gain=0 END hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+== m_sept2026_state.flat.chainW.txt
+BASE hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+solved 5 opt 3 of 5 kinds
+chainW sec=94 gain=0 END hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+== m_blocked_covu_state.flat.chainP.txt
+BASE hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+chainP sec=100 gain=0 END hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+== m_golden_state.flat.chainP.txt
+BASE hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+chainP sec=100 gain=0 END hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+== m_oct2026_grid_state.flat.chainP.txt
+BASE hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+chainP sec=100 gain=0 END hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+== m_sample_state_v6.flat.chainP.txt
+BASE hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+chainP sec=100 gain=0 END hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+== m_sept2026_state.flat.chainP.txt
+BASE hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+chainP sec=100 gain=0 END hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190

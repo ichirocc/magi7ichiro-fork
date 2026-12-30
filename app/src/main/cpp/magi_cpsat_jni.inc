@@ -81,7 +81,7 @@ static constexpr int kPolishWindowPct = 50;
 // 一部だけ解き直す（magi_cpsat::improve）。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。
 //   最良の盤面は poll で読む（hard・weighted はエンジンの採点＝必須の重み込み・fair 込み）。止めるのは nativeCpsatStop。
 static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdouble maxSeconds, jint threads, jlong seed,
-                                   jintArray fixArr, int cohortK = 0) {
+                                   int cohortK, jlong evenPoints = 0, jintArray evenArr = nullptr, int dayLo = -1, int dayHi = -1) {
     jlongArray out = env->NewLongArray(7);
     if (h == 0 || out == nullptr) return out;
     auto* job = reinterpret_cast<CpsatJob*>(h);
@@ -91,19 +91,20 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
     env->GetIntArrayRegion(startArr, 0, (jsize)start.size(), start.data());
     magi_cpsat::ImproveOptions io;
     io.maxSeconds = maxSeconds; io.threads = threads; io.randomSeed = seed; io.stop = &job->stop;
-    io.wideCohort = fixArr == nullptr;   // 解き直しだけ（［そろえて組み直す］は回数の固定つきで今の区間のまま）
-    if (fixArr != nullptr) {
-        if (env->GetArrayLength(fixArr) != (jsize)((size_t)p.S * p.K)) return out;
-        io.fixCounts.assign((size_t)p.S * p.K, -1);
-        env->GetIntArrayRegion(fixArr, 0, (jsize)io.fixCounts.size(), io.fixCounts.data());
-        io.keepRangeOut = true;   // 固定していない (職員, シフト) も、個人の下限・上限からの外れ量を開始の盤面より増やさない
-    }
+    if (cohortK <= 0) {
+        if (evenPoints <= 0 || evenArr == nullptr || env->GetArrayLength(evenArr) != (jsize)p.K) return out;
+        io.evenPoints = evenPoints;
+        io.evenShifts.assign((size_t)p.K, 0);
+        env->GetIntArrayRegion(evenArr, 0, (jsize)p.K, io.evenShifts.data());
+        io.keepRangeOut = true;   // 個人の下限・上限からの外れ量を、開始の盤面より増やさない
+        io.skipProven = true;
+    } else io.wideCohort = true;
     io.onBest = [job](const std::vector<int>& b, long long hard, long long weighted) {
         std::lock_guard<std::mutex> g(job->mu);
         job->best = b; job->hard = hard; job->weighted = weighted; job->version++;
     };
     if (cohortK > 0) io.subSeconds = 3.0;
-    const auto r = cohortK > 0 ? magi_cpsat::polishBoard(p, start, io, cohortK, kPolishWindowPct) : magi_cpsat::improve(p, start, io);
+    const auto r = dayLo >= 0 ? magi_cpsat::solveDays(p, start, io, dayLo, dayHi) : cohortK > 0 ? magi_cpsat::polishBoard(p, start, io, cohortK, kPolishWindowPct) : magi_cpsat::improve(p, start, io);
     {
         std::lock_guard<std::mutex> g(job->mu);
         if (!r.board.empty()) { job->best = r.board; job->hard = r.hard; job->weighted = r.weighted; job->version++; }
@@ -117,15 +118,21 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatCohort(JNIEnv* env, jclass, jlong h, jintArray startArr,
                                                   jdouble maxSeconds, jint threads, jlong seed, jint k) {
-    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, nullptr, k > 0 ? (int)k : 3);
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, k > 0 ? (int)k : 3);
 }
 
-// 回数を固定して解き直す（［そろえて組み直す］）。fixCounts は S*K（-1 は固定しない）。戻り値は cpsatImproveImpl。
-//   固定していない (職員, シフト) も、個人の下限・上限からの外れ量を開始の盤面より増やさない（ImproveOptions::keepRangeOut）。
+// グループ内の回数をそろえる（ImproveOptions::evenPoints）。evenShifts は K 個（0 以外がそろえるシフト）。戻り値は cpsatImproveImpl（重みは evenPoints で見た点）。
 extern "C" JNIEXPORT jlongArray JNICALL
-Java_com_magi_app_v6_CpsatBridge_nativeCpsatImproveFixedCounts(JNIEnv* env, jclass, jlong h, jintArray startArr,
-                                                              jdouble maxSeconds, jint threads, jlong seed, jintArray fixArr) {
-    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, fixArr);
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatEven(JNIEnv* env, jclass, jlong h, jintArray startArr,
+                                                jdouble maxSeconds, jint threads, jlong seed, jlong evenPoints, jintArray evenShifts) {
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, 0, evenPoints, evenShifts);
+}
+
+// lo〜hi 日×全員だけを 1 回解く（magi_cpsat::solveDays）。戻り値は cpsatImproveImpl。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatDays(JNIEnv* env, jclass, jlong h, jintArray startArr,
+                                                jdouble maxSeconds, jint threads, jlong seed, jint lo, jint hi) {
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, 3, 0, nullptr, std::max(0, (int)lo), (int)hi);
 }
 
 // 読む。戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が変わっていて out の長さが S*T なら盤面も写す。
@@ -186,6 +193,69 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatExplain(JNIEnv* env, jclass, jlong p
         for (const auto& c : cores) {
             flat.push_back(c.minimal ? 1 : 0); flat.push_back((jint)c.causes.size());
             for (const auto& x : c.causes) { flat.push_back(x.kind); flat.push_back(x.i); flat.push_back(x.j); flat.push_back(x.k); flat.push_back(x.rule); }
+        }
+    }
+    jintArray out = env->NewIntArray((jsize)flat.size());
+    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    return out;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatWishLadder(JNIEnv* env, jclass, jlong problemHandle, jintArray inputArr, jint workers, jdouble seconds) {
+    std::vector<jint> flat{0};
+    if (problemHandle != 0) {
+        const MagiProblem& p = *reinterpret_cast<MagiProblem*>(problemHandle);
+        std::vector<int> input((size_t)p.S * p.T, -1);
+        if (inputArr != nullptr && env->GetArrayLength(inputArr) == (jsize)input.size())
+            env->GetIntArrayRegion(inputArr, 0, (jsize)input.size(), input.data());
+        const auto w = magi_cpsat::HardExplainer(p, input, true).wishLadder(seconds, workers);
+        flat[0] = w.proven ? 1 : 0;
+        for (const auto& r : w.rungs) {
+            flat.push_back((jint)r.hard); flat.push_back(r.capDays); flat.push_back((jint)r.wishes.size());
+            for (const auto& x : r.wishes) { flat.push_back(x.i); flat.push_back(x.j); flat.push_back(x.k); }
+        }
+    }
+    jintArray out = env->NewIntArray((jsize)flat.size());
+    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    return out;
+}
+
+// 戻り値 [下限, 見つけた最少（-1＝無し）, 必須の件数の上限]。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatFreeDayFloor(JNIEnv* env, jclass, jlong h, jintArray boardArr, jlong hardCap, jboolean fixedCounts, jdouble seconds, jint workers) {
+    jlong v[3] = {0, -1, -1};
+    if (h != 0 && boardArr != nullptr) {
+        auto* job = reinterpret_cast<CpsatJob*>(h);
+        const MagiProblem& p = *job->p;
+        std::vector<int> board((size_t)p.S * p.T, -1);
+        if (env->GetArrayLength(boardArr) == (jsize)board.size()) {
+            env->GetIntArrayRegion(boardArr, 0, (jsize)board.size(), board.data());
+            magi_cpsat::Options o; o.maxSeconds = seconds; o.workers = workers; o.stop = &job->stop;
+            const auto r = magi_cpsat::freeDayFloor(p, board, hardCap, fixedCounts == JNI_TRUE, o);
+            v[0] = r.lo; v[1] = r.hi; v[2] = r.hard;
+        }
+    }
+    jlongArray out = env->NewLongArray(3);
+    if (out != nullptr) env->SetLongArrayRegion(out, 0, 3, v);
+    return out;
+}
+
+// 全員がそろう日の 1 つの窓をそろえる（magi_cpsat::allHandsWeek）。戻り値 [状態, 盤面 S*T]、見つからなければ長さ 1（状態 3＝この範囲には無い）。
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatAllHandsWeek(JNIEnv* env, jclass, jlong h, jintArray startArr, jint rule, jint win,
+                                                        jdouble maxSeconds, jint workers, jlong seed) {
+    std::vector<jint> flat{0};
+    if (h != 0 && startArr != nullptr) {
+        auto* job = reinterpret_cast<CpsatJob*>(h);
+        const MagiProblem& p = *job->p;
+        std::vector<int> start((size_t)p.S * p.T, -1);
+        if (env->GetArrayLength(startArr) == (jsize)start.size()) {
+            env->GetIntArrayRegion(startArr, 0, (jsize)start.size(), start.data());
+            magi_cpsat::Options o;
+            o.maxSeconds = maxSeconds; o.workers = workers; o.randomSeed = seed; o.stop = &job->stop;
+            const auto r = magi_cpsat::allHandsWeek(p, start, rule, win, o);
+            flat[0] = r.status;
+            flat.insert(flat.end(), r.board.begin(), r.board.end());
         }
     }
     jintArray out = env->NewIntArray((jsize)flat.size());

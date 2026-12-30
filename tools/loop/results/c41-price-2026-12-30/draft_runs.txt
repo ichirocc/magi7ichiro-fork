@@ -1,0 +1,180 @@
+== blocked_covu_state_11_D.log
+RUN,blocked_covu_state,11,main,5,4,58137,95008,8
+FAM,blocked_covu_state,11,main,end,c1:59;c3m:11;c3mn:7;c41:22;c42:3;covU:4;covO:2;low:9;high:6;fair:18;weekly:217
+LINE main 総94.908s (予算75s＋後処理10s＋玉突き10s): 探索48.145s + 連鎖20.51s + 統合0.304s + 後処理6.892s + 他の案からの仕上げ0.029s + 組の解き直し18.834s + 追加精製0.0s + 上限0の日の救済0.157s / workers設定4 実効仮説4
+== blocked_covu_state_11_draft.log
+RUN,blocked_covu_state,11,main,1,4,59330,79949,12
+FAM,blocked_covu_state,11,main,end,c1:62;c3m:13;c3mn:7;c41:23;c42:3;covU:4;covO:2;low:9;high:8;fair:21;weekly:200
+LINE main 総79.852s (予算60s＋後処理10s＋玉突き10s): 探索39.183s + 連鎖20.015s + 統合0.216s + 後処理6.169s + 他の案からの仕上げ0.043s + 組の解き直し14.038s + 追加精製0.0s + 上限0の日の救済0.16s / workers設定4 実効仮説4
+== blocked_covu_state_11_draft0.log
+RUN,blocked_covu_state,11,main,1,4,59731,80015,10
+FAM,blocked_covu_state,11,main,end,c1:62;c3m:10;c3mn:9;c41:28;c42:3;covU:4;covO:2;low:10;high:6;fair:24;weekly:211
+LINE main 総79.916s (予算60s＋後処理10s＋玉突き10s): 探索23.709s + 連鎖2.009s + 統合0.252s + 後処理5.88s + 他の案からの仕上げ0.023s + 組の解き直し47.828s + 追加精製0.0s + 上限0の日の救済0.177s / workers設定4 実効仮説4
+== blocked_covu_state_12_D.log
+RUN,blocked_covu_state,12,main,5,4,60189,94966,14
+FAM,blocked_covu_state,12,main,end,c1:63;c3m:15;c3mn:8;c41:26;c42:3;covU:4;covO:2;low:11;high:8;fair:20;weekly:209
+LINE main 総94.872s (予算75s＋後処理10s＋玉突き10s): 探索48.169s + 連鎖6.715s + 統合0.174s + 後処理6.098s + 他の案からの仕上げ0.019s + 組の解き直し33.521s + 追加精製0.0s + 上限0の日の救済0.149s / workers設定4 実効仮説4
+== blocked_covu_state_12_draft.log
+RUN,blocked_covu_state,12,main,1,4,59020,79991,13
+FAM,blocked_covu_state,12,main,end,c1:67;c3n:1;c3m:13;c3mn:7;c41:21;c42:3;covU:3;covO:2;low:8;high:8;fair:19;weekly:230
+LINE main 総79.901s (予算60s＋後処理10s＋玉突き10s): 探索39.159s + 連鎖20.018s + 統合0.244s + 後処理5.931s + 他の案からの仕上げ0.027s + 組の解き直し14.339s + 追加精製0.0s + 上限0の日の救済0.152s / workers設定4 実効仮説4
+== blocked_covu_state_12_draft0.log
+RUN,blocked_covu_state,12,main,1,4,59390,79982,12
+FAM,blocked_covu_state,12,main,end,c1:65;c3m:10;c3mn:6;c41:24;c42:3;covU:4;covO:2;low:8;high:8;fair:19;weekly:200
+LINE main 総79.881s (予算60s＋後処理10s＋玉突き10s): 探索39.132s + 連鎖20.018s + 統合0.252s + 後処理6.739s + 他の案からの仕上げ0.035s + 組の解き直し13.521s + 追加精製0.0s + 上限0の日の救済0.156s / workers設定4 実効仮説4
+== blocked_covu_state_13_D.log
+RUN,blocked_covu_state,13,main,5,4,59682,94992,13
+FAM,blocked_covu_state,13,main,end,c1:68;c3m:10;c3mn:5;c41:20;c42:3;covU:4;covO:2;low:9;high:7;fair:18;weekly:222
+LINE main 総94.89s (予算75s＋後処理10s＋玉突き10s): 探索48.137s + 連鎖24.014s + 統合0.239s + 後処理6.396s + 他の案からの仕上げ0.049s + 組の解き直し15.876s + 追加精製0.0s + 上限0の日の救済0.149s / workers設定4 実効仮説4
+== blocked_covu_state_13_draft.log
+RUN,blocked_covu_state,13,main,1,4,59537,80089,10
+FAM,blocked_covu_state,13,main,end,c1:67;c3m:8;c3mn:7;c41:22;c42:4;covU:4;covO:2;low:8;high:6;fair:19;weekly:207
+LINE main 総79.995s (予算60s＋後処理10s＋玉突き10s): 探索39.174s + 連鎖15.877s + 統合0.213s + 後処理7.268s + 他の案からの仕上げ0.039s + 組の解き直し17.164s + 追加精製0.0s + 上限0の日の救済0.222s / workers設定4 実効仮説4
+== blocked_covu_state_13_draft0.log
+RUN,blocked_covu_state,13,main,1,4,59288,80060,10
+FAM,blocked_covu_state,13,main,end,c1:70;c3m:13;c3mn:5;c41:26;c42:3;covU:4;covO:2;low:6;high:6;fair:15;weekly:198
+LINE main 総79.945s (予算60s＋後処理10s＋玉突き10s): 探索39.18s + 連鎖20.016s + 統合0.258s + 後処理7.498s + 他の案からの仕上げ0.037s + 組の解き直し12.72s + 追加精製0.0s + 上限0の日の救済0.197s / workers設定4 実効仮説4
+== golden_state_11_D.log
+RUN,golden_state,11,main,5,0,42427,94836,17
+FAM,golden_state,11,main,end,c1:176;c2:3;c3:46;c3m:51;c3mn:4;c41:13;c42:6;covO:2;low:11;high:7;fair:4;weekly:147
+LINE main 総94.738s (予算75s＋後処理10s＋玉突き10s): 探索48.173s + 連鎖24.01s + 統合0.14s + 後処理3.18s + 他の案からの仕上げ0.071s + 組の解き直し19.139s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== golden_state_11_draft.log
+RUN,golden_state,11,main,1,0,42571,79820,18
+FAM,golden_state,11,main,end,c1:173;c2:4;c3:49;c3m:48;c3mn:4;c41:13;c42:7;covO:2;low:12;high:9;fair:6;weekly:151
+LINE main 総79.738s (予算60s＋後処理10s＋玉突き10s): 探索39.154s + 連鎖20.009s + 統合0.204s + 後処理3.865s + 他の案からの仕上げ0.02s + 組の解き直し16.459s + 追加精製0.0s + 上限0の日の救済0.001s / workers設定4 実効仮説4
+== golden_state_11_draft0.log
+RUN,golden_state,11,main,1,0,42922,79838,19
+FAM,golden_state,11,main,end,c1:175;c2:4;c3:46;c3m:44;c3mn:6;c41:13;c42:9;covO:2;low:11;high:9;fair:3;weekly:152
+LINE main 総79.746s (予算60s＋後処理10s＋玉突き10s): 探索39.15s + 連鎖20.007s + 統合0.177s + 後処理4.05s + 他の案からの仕上げ0.026s + 組の解き直し16.303s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== golden_state_12_D.log
+RUN,golden_state,12,main,5,0,44574,94836,17
+FAM,golden_state,12,main,end,c1:183;c2:4;c3:51;c3m:46;c3mn:4;c41:12;c42:8;covO:4;low:12;high:9;fair:4;weekly:154
+LINE main 総94.735s (予算75s＋後処理10s＋玉突き10s): 探索48.162s + 連鎖14.885s + 統合0.178s + 後処理4.981s + 他の案からの仕上げ0.028s + 組の解き直し26.47s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== golden_state_12_draft.log
+RUN,golden_state,12,main,1,0,40528,79830,19
+FAM,golden_state,12,main,end,c1:165;c2:4;c3:55;c3m:44;c3mn:3;c41:15;c42:6;covO:2;low:11;high:9;fair:4;weekly:148
+LINE main 総79.736s (予算60s＋後処理10s＋玉突き10s): 探索39.145s + 連鎖20.016s + 統合0.16s + 後処理4.904s + 他の案からの仕上げ0.026s + 組の解き直し15.454s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== golden_state_12_draft0.log
+RUN,golden_state,12,main,1,0,43704,79829,20
+FAM,golden_state,12,main,end,c1:176;c2:4;c3:52;c3m:54;c3mn:6;c41:13;c42:7;covO:1;low:11;high:11;fair:2;weekly:154
+LINE main 総79.736s (予算60s＋後処理10s＋玉突き10s): 探索39.143s + 連鎖20.009s + 統合0.161s + 後処理4.15s + 他の案からの仕上げ0.034s + 組の解き直し16.209s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== golden_state_13_D.log
+RUN,golden_state,13,main,5,0,49133,94848,20
+FAM,golden_state,13,main,end,c1:203;c2:5;c3:51;c3m:43;c3mn:5;c41:12;c42:10;covO:3;low:12;high:11;fair:4;weekly:163
+LINE main 総94.736s (予算75s＋後処理10s＋玉突き10s): 探索48.162s + 連鎖24.012s + 統合0.163s + 後処理5.007s + 他の案からの仕上げ0.028s + 組の解き直し17.331s + 追加精製0.0s + 上限0の日の救済0.001s / workers設定4 実効仮説4
+== golden_state_13_draft.log
+RUN,golden_state,13,main,1,0,42425,79838,20
+FAM,golden_state,13,main,end,c1:172;c2:4;c3:56;c3m:45;c3mn:4;c41:13;c42:8;covO:1;low:11;high:11;fair:2;weekly:155
+LINE main 総79.734s (予算60s＋後処理10s＋玉突き10s): 探索39.209s + 連鎖20.012s + 統合0.204s + 後処理4.241s + 他の案からの仕上げ0.019s + 組の解き直し16.014s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== golden_state_13_draft0.log
+RUN,golden_state,13,main,1,0,43162,79852,19
+FAM,golden_state,13,main,end,c1:178;c2:5;c3:46;c3m:40;c3mn:3;c41:14;c42:7;covO:2;low:11;high:10;fair:5;weekly:172
+LINE main 総79.75s (予算60s＋後処理10s＋玉突き10s): 探索39.195s + 連鎖20.015s + 統合0.14s + 後処理4.98s + 他の案からの仕上げ0.02s + 組の解き直し15.36s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== oct2026_grid_state_11_D.log
+RUN,oct2026_grid_state,11,main,5,9,102826,95039,14
+FAM,oct2026_grid_state,11,main,end,c1:41;c3n:4;c41:36;c42:3;c41s:25;c42s:24;covU:4;covO:3;low:2;high:18;apt:38;fair:54;weekly:256;c3w:1
+LINE main 総94.927s (予算75s＋後処理10s＋玉突き10s): 探索46.688s + 連鎖24.017s + 統合0.273s + 後処理4.575s + 他の案からの仕上げ0.056s + 組の解き直し19.083s + 追加精製0.0s + 上限0の日の救済0.201s / workers設定4 実効仮説4
+== oct2026_grid_state_11_draft.log
+RUN,oct2026_grid_state,11,main,1,9,101364,80152,14
+FAM,oct2026_grid_state,11,main,end,c1:34;c3n:4;c41:28;c42:4;c41s:23;c42s:27;covU:4;covO:3;low:2;high:17;apt:36;fair:60;weekly:254;c3w:1
+LINE main 総80.048s (予算60s＋後処理10s＋玉突き10s): 探索34.054s + 連鎖0.0s + 統合0.348s + 後処理4.667s + 他の案からの仕上げ0.039s + 組の解き直し40.608s + 追加精製0.0s + 上限0の日の救済0.294s / workers設定4 実効仮説4
+== oct2026_grid_state_11_draft0.log
+RUN,oct2026_grid_state,11,main,1,9,101142,80122,14
+FAM,oct2026_grid_state,11,main,end,c1:35;c3n:4;c41:33;c42:4;c41s:24;c42s:23;covU:4;covO:3;low:2;high:16;apt:36;fair:55;weekly:242;c3w:1
+LINE main 総80.003s (予算60s＋後処理10s＋玉突き10s): 探索39.175s + 連鎖20.011s + 統合0.3s + 後処理3.716s + 他の案からの仕上げ0.03s + 組の解き直し16.467s + 追加精製0.0s + 上限0の日の救済0.264s / workers設定4 実効仮説4
+== oct2026_grid_state_12_D.log
+RUN,oct2026_grid_state,12,main,5,9,104308,95069,13
+FAM,oct2026_grid_state,12,main,end,c1:55;c3n:4;c41:25;c42:3;c41s:26;c42s:24;covU:4;covO:3;low:1;high:16;apt:28;fair:48;weekly:238;c3w:1
+LINE main 総94.967s (予算75s＋後処理10s＋玉突き10s): 探索48.159s + 連鎖24.011s + 統合0.276s + 後処理4.523s + 他の案からの仕上げ0.035s + 組の解き直し17.706s + 追加精製0.0s + 上限0の日の救済0.223s / workers設定4 実効仮説4
+== oct2026_grid_state_12_draft.log
+RUN,oct2026_grid_state,12,main,1,9,100994,80025,14
+FAM,oct2026_grid_state,12,main,end,c1:33;c3n:4;c41:28;c42:4;c41s:23;c42s:27;covU:4;covO:3;low:2;high:18;apt:40;fair:51;weekly:254;c3w:1
+LINE main 総79.92s (予算60s＋後処理10s＋玉突き10s): 探索35.069s + 連鎖2.012s + 統合0.248s + 後処理4.873s + 他の案からの仕上げ0.027s + 組の解き直し37.442s + 追加精製0.0s + 上限0の日の救済0.217s / workers設定4 実効仮説4
+== oct2026_grid_state_12_draft0.log
+RUN,oct2026_grid_state,12,main,1,9,101080,80083,14
+FAM,oct2026_grid_state,12,main,end,c1:35;c3n:4;c41:34;c42:4;c41s:23;c42s:24;covU:4;covO:3;low:2;high:16;apt:37;fair:53;weekly:240;c3w:1
+LINE main 総79.977s (予算60s＋後処理10s＋玉突き10s): 探索39.177s + 連鎖4.86s + 統合0.255s + 後処理4.401s + 他の案からの仕上げ0.045s + 組の解き直し30.961s + 追加精製0.0s + 上限0の日の救済0.243s / workers設定4 実効仮説4
+== oct2026_grid_state_13_D.log
+RUN,oct2026_grid_state,13,main,5,9,102979,95066,14
+FAM,oct2026_grid_state,13,main,end,c1:43;c3n:4;c41:29;c42:3;c41s:24;c42s:28;covU:4;covO:3;low:3;high:17;apt:33;fair:53;weekly:239;c3w:1
+LINE main 総94.939s (予算75s＋後処理10s＋玉突き10s): 探索47.096s + 連鎖24.018s + 統合0.314s + 後処理5.596s + 他の案からの仕上げ0.061s + 組の解き直し17.616s + 追加精製0.0s + 上限0の日の救済0.2s / workers設定4 実効仮説4
+== oct2026_grid_state_13_draft.log
+RUN,oct2026_grid_state,13,main,1,9,100990,80085,14
+FAM,oct2026_grid_state,13,main,end,c1:33;c3n:4;c41:28;c42:4;c41s:24;c42s:27;covU:4;covO:3;low:2;high:18;apt:39;fair:51;weekly:250;c3w:1
+LINE main 総79.961s (予算60s＋後処理10s＋玉突き10s): 探索39.208s + 連鎖4.848s + 統合0.286s + 後処理3.664s + 他の案からの仕上げ0.059s + 組の解き直し31.636s + 追加精製0.0s + 上限0の日の救済0.22s / workers設定4 実効仮説4
+== oct2026_grid_state_13_draft0.log
+RUN,oct2026_grid_state,13,main,1,9,101046,80155,14
+FAM,oct2026_grid_state,13,main,end,c1:34;c3n:4;c41:30;c42:4;c41s:24;c42s:25;covU:4;covO:3;low:2;high:16;apt:37;fair:57;weekly:246;c3w:1
+LINE main 総80.027s (予算60s＋後処理10s＋玉突き10s): 探索39.172s + 連鎖13.483s + 統合0.368s + 後処理5.934s + 他の案からの仕上げ0.052s + 組の解き直し20.683s + 追加精製0.0s + 上限0の日の救済0.293s / workers設定4 実効仮説4
+== sample_state_v6_11_D.log
+RUN,sample_state_v6,11,main,5,1,12617,94843,5
+FAM,sample_state_v6,11,main,end,c1:2;c3:63;c3n:1;c3m:23;c41:13;c42:4;low:4;high:1;weekly:157
+LINE main 総94.738s (予算75s＋後処理10s＋玉突き10s): 探索48.122s + 連鎖15.743s + 統合0.173s + 後処理3.293s + 他の案からの仕上げ0.028s + 組の解き直し27.349s + 追加精製0.0s + 上限0の日の救済0.001s / workers設定4 実効仮説4
+== sample_state_v6_11_draft.log
+RUN,sample_state_v6,11,main,1,1,12679,79854,5
+FAM,sample_state_v6,11,main,end,c1:1;c3:70;c3n:1;c3m:23;c41:11;c42:7;low:4;high:1;fair:2;weekly:159
+LINE main 総79.747s (予算60s＋後処理10s＋玉突き10s): 探索39.127s + 連鎖20.012s + 統合0.166s + 後処理3.274s + 他の案からの仕上げ0.02s + 組の解き直し17.122s + 追加精製0.0s + 上限0の日の救済0.001s / workers設定4 実効仮説4
+== sample_state_v6_11_draft0.log
+RUN,sample_state_v6,11,main,1,1,12643,79814,5
+FAM,sample_state_v6,11,main,end,c1:1;c3:66;c3n:1;c3m:24;c41:11;c42:8;low:4;high:1;fair:2;weekly:163
+LINE main 総79.713s (予算60s＋後処理10s＋玉突き10s): 探索39.128s + 連鎖12.019s + 統合0.182s + 後処理3.188s + 他の案からの仕上げ0.028s + 組の解き直し25.138s + 追加精製0.0s + 上限0の日の救済0.001s / workers設定4 実効仮説4
+== sample_state_v6_12_D.log
+RUN,sample_state_v6,12,main,5,1,12861,94853,5
+FAM,sample_state_v6,12,main,end,c1:2;c3:64;c3n:1;c3m:26;c41:12;c42:8;low:4;high:1;fair:2;weekly:161
+LINE main 総94.737s (予算75s＋後処理10s＋玉突き10s): 探索48.128s + 連鎖24.018s + 統合0.144s + 後処理3.612s + 他の案からの仕上げ0.03s + 組の解き直し18.773s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== sample_state_v6_12_draft.log
+RUN,sample_state_v6,12,main,1,1,12651,79881,5
+FAM,sample_state_v6,12,main,end,c1:1;c3:69;c3n:1;c3m:22;c41:11;c42:7;low:4;high:1;fair:2;weekly:171
+LINE main 総79.761s (予算60s＋後処理10s＋玉突き10s): 探索39.145s + 連鎖20.017s + 統合0.196s + 後処理1.972s + 他の案からの仕上げ0.034s + 組の解き直し18.359s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== sample_state_v6_12_draft0.log
+RUN,sample_state_v6,12,main,1,1,12743,79857,5
+FAM,sample_state_v6,12,main,end,c1:1;c2:1;c3:63;c3n:1;c3m:25;c41:14;c42:6;low:4;high:1;fair:4;weekly:163
+LINE main 総79.738s (予算60s＋後処理10s＋玉突き10s): 探索39.155s + 連鎖5.883s + 統合0.181s + 後処理3.494s + 他の案からの仕上げ0.051s + 組の解き直し30.941s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== sample_state_v6_13_D.log
+RUN,sample_state_v6,13,main,5,1,12701,94853,5
+FAM,sample_state_v6,13,main,end,c1:2;c3:62;c3n:1;c3m:25;c41:11;c42:5;low:4;high:1;fair:2;weekly:141
+LINE main 総94.731s (予算75s＋後処理10s＋玉突き10s): 探索48.14s + 連鎖2.008s + 統合0.258s + 後処理3.299s + 他の案からの仕上げ0.03s + 組の解き直し40.961s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== sample_state_v6_13_draft.log
+RUN,sample_state_v6,13,main,1,1,12651,79829,7
+FAM,sample_state_v6,13,main,end,c3:63;c3n:1;c3m:22;c41:12;c42:8;low:5;high:2;weekly:151
+LINE main 総79.711s (予算60s＋後処理10s＋玉突き10s): 探索39.126s + 連鎖13.897s + 統合0.173s + 後処理1.991s + 他の案からの仕上げ0.024s + 組の解き直し24.468s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== sample_state_v6_13_draft0.log
+RUN,sample_state_v6,13,main,1,1,12688,79863,5
+FAM,sample_state_v6,13,main,end,c1:1;c3:64;c3n:1;c3m:24;c41:12;c42:6;low:4;high:1;fair:4;weekly:168
+LINE main 総79.754s (予算60s＋後処理10s＋玉突き10s): 探索39.131s + 連鎖3.906s + 統合0.188s + 後処理3.647s + 他の案からの仕上げ0.03s + 組の解き直し32.817s + 追加精製0.0s + 上限0の日の救済0.002s / workers設定4 実効仮説4
+== sept2026_state_11_D.log
+RUN,sept2026_state,11,main,5,0,60517,114839,19
+FAM,sept2026_state,11,main,end,c1:244;c3m:65;c3mn:1;c41:20;c42:3;covO:19;low:13;high:24;apt:5;fair:22;weekly:207
+LINE main 総114.753s (予算75s＋後処理10s＋玉突き10s): 探索43.948s + 連鎖24.014s + 統合0.362s + 後処理7.105s + 他の案からの仕上げ0.04s + 組の解き直し0.33s + 追加精製0.0s + 上限0の日の救済38.924s / workers設定4 実効仮説4
+== sept2026_state_11_draft.log
+RUN,sept2026_state,11,main,1,0,87374,99843,13
+FAM,sept2026_state,11,main,end,c1:388;c3m:56;c41:18;c42:3;covO:21;low:10;high:19;apt:6;fair:21;weekly:214
+LINE main 総99.757s (予算60s＋後処理10s＋玉突き10s): 探索21.402s + 連鎖0.0s + 統合0.312s + 後処理7.079s + 他の案からの仕上げ0.057s + 組の解き直し0.293s + 追加精製0.0s + 上限0の日の救済70.58s / workers設定4 実効仮説4
+== sept2026_state_11_draft0.log
+RUN,sept2026_state,11,main,1,0,65889,99823,18
+FAM,sept2026_state,11,main,end,c1:274;c3m:65;c3mn:1;c41:20;c42:4;covO:18;low:11;high:24;apt:5;fair:18;weekly:209
+LINE main 総99.741s (予算60s＋後処理10s＋玉突き10s): 探索39.16s + 連鎖20.02s + 統合0.158s + 後処理5.467s + 他の案からの仕上げ0.026s + 組の解き直し0.313s + 追加精製0.0s + 上限0の日の救済34.571s / workers設定4 実効仮説4
+== sept2026_state_12_D.log
+RUN,sept2026_state,12,main,5,0,68548,114862,18
+FAM,sept2026_state,12,main,end,c1:289;c3m:56;c41:17;c42:4;covO:18;low:12;high:23;apt:5;fair:20;weekly:208
+LINE main 総114.76s (予算75s＋後処理10s＋玉突き10s): 探索31.941s + 連鎖2.008s + 統合0.208s + 後処理4.372s + 他の案からの仕上げ0.076s + 組の解き直し0.371s + 追加精製0.0s + 上限0の日の救済75.749s / workers設定4 実効仮説4
+== sept2026_state_12_draft.log
+RUN,sept2026_state,12,main,1,0,77978,99880,13
+FAM,sept2026_state,12,main,end,c1:343;c3m:61;c3mn:1;c41:15;c42:4;covO:18;low:9;high:19;apt:6;fair:15;weekly:208
+LINE main 総99.757s (予算60s＋後処理10s＋玉突き10s): 探索30.17s + 連鎖0.0s + 統合0.301s + 後処理5.904s + 他の案からの仕上げ0.057s + 組の解き直し0.34s + 追加精製0.0s + 上限0の日の救済62.949s / workers設定4 実効仮説4
+== sept2026_state_12_draft0.log
+RUN,sept2026_state,12,main,1,0,69933,99842,17
+FAM,sept2026_state,12,main,end,c1:299;c3m:61;c41:21;c42:4;covO:18;low:10;high:22;apt:5;fair:16;weekly:213
+LINE main 総99.744s (予算60s＋後処理10s＋玉突き10s): 探索25.911s + 連鎖2.009s + 統合0.265s + 後処理5.078s + 他の案からの仕上げ0.041s + 組の解き直し0.29s + 追加精製0.0s + 上限0の日の救済66.121s / workers設定4 実効仮説4
+== sept2026_state_13_D.log
+RUN,sept2026_state,13,main,5,0,64773,114851,19
+FAM,sept2026_state,13,main,end,c1:266;c3m:71;c3mn:2;c41:21;c42:5;covO:18;low:13;high:23;apt:4;fair:17;weekly:203
+LINE main 総114.755s (予算75s＋後処理10s＋玉突き10s): 探索46.333s + 連鎖24.014s + 統合0.248s + 後処理5.173s + 他の案からの仕上げ0.057s + 組の解き直し0.378s + 追加精製0.0s + 上限0の日の救済38.518s / workers設定4 実効仮説4
+== sept2026_state_13_draft.log
+RUN,sept2026_state,13,main,1,0,67539,99852,18
+FAM,sept2026_state,13,main,end,c1:282;c3m:69;c41:19;c42:3;covO:18;low:12;high:23;apt:4;fair:23;weekly:189
+LINE main 総99.75s (予算60s＋後処理10s＋玉突き10s): 探索34.751s + 連鎖18.289s + 統合0.226s + 後処理4.31s + 他の案からの仕上げ0.064s + 組の解き直し0.425s + 追加精製0.0s + 上限0の日の救済41.649s / workers設定4 実効仮説4
+== sept2026_state_13_draft0.log
+RUN,sept2026_state,13,main,1,0,64049,99846,20
+FAM,sept2026_state,13,main,end,c1:266;c3m:73;c41:20;c42:3;covO:18;low:13;high:22;apt:4;fair:15;weekly:199
+LINE main 総99.742s (予算60s＋後処理10s＋玉突き10s): 探索29.389s + 連鎖0.0s + 統合0.302s + 後処理4.695s + 他の案からの仕上げ0.061s + 組の解き直し0.446s + 追加精製0.0s + 上限0の日の救済64.818s / workers設定4 実効仮説4

@@ -884,6 +884,10 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                             )
                             fixCard()
                             RestCapCard(ui, vm) { rest, d -> openEditLandingFrom(EditLanding(0, null, needShift = rest, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = REST_CAP_TITLE)) }
+                            NeedTrialCard(ui, vm) { k, d -> openEditLandingFrom(EditLanding(0, null, needShift = k, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = NEED_TRIAL_TITLE)) }
+                            WishConsultCard(ui, vm) { i, d -> openEditLandingFrom(EditLanding(0, null, wishStaff = i, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = WISH_CONSULT_TITLE)) }
+                            FreeDayFloorCard(ui, vm) { l -> openEditLandingFrom(l, EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = FREE_FLOOR_TITLE)) }
+                            AllHandsCard(ui, vm)
                         }
                         settingIssues()
                         // 数の内訳と、直らない理由の説明はここに畳む（同じ数を画面の上で繰り返さない）。
@@ -948,13 +952,12 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         val oos = vm.wishOutOfScopeCount()
                         if (oos > 0) wishConfirm = oos else vm.applyWishes(false)
                     }, onBulk = { bulkOpen = true }, onEqualize = { equalizeOpen = true })
-                    // 1 つのボタン＝そろえたあと回数を固定して日を組み直す。CP-SAT が使えないビルドはそろえるだけ。
+                    // 1 つのボタン＝CP-SAT で、ほかの違反と一緒にそろえる。CP-SAT が使えないビルドは入れ替えだけでそろえる。
                     val canResolve = com.magi.app.v6.CpsatBridge.available
                     if (equalizeOpen) GroupEqualizeDialog(ui, onConfirm = { sel ->
                         equalizeOpen = false
                         val picked = sel.takeIf { it.size < ui.shiftSymbols.size }
-                        // [3.727.164] ブーストは常時オン（チェックを撤去）＝あとの組み直しが約 1 分なので数秒の差は目立たない。
-                        if (canResolve) vm.equalizeAndResolve(picked, boost = true) else vm.equalizeGroupCounts(picked, boost = true)
+                        if (canResolve) vm.equalizeAndResolve(picked) else vm.equalizeGroupCounts(picked, boost = true)
                     }, onDismiss = { equalizeOpen = false }, resolves = canResolve)
                     // [3.193.0 シンプル化] 「職員別カレンダー」（StaffCalendarCard）を撤去。既存コメントが
                     //   自認していたとおり全職員グリッドと同じ盤面の二重表示＝密度/冗長の主因だった。撤去。

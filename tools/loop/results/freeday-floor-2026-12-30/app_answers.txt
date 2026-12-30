@@ -1,0 +1,13 @@
+blocked_covu_state-day3-s1.json いま20 必須4/4 最少10〜10 0.3秒 / NEED [8-8] / WISH [0-0] / FORBIDDEN [9-9] / FIXED_COUNT [10-10] 計1.1秒 → 
+blocked_covu_state-weekend-s1.json いま15 必須4/4 最少12〜12 11.2秒 / NEED [0-0] / WISH [0-6] / FORBIDDEN [2-11] / FIXED_COUNT [10-12] 計26.3秒 → 
+blocked_covu_state-work5-s1.json いま40 必須4/4 最少30〜30 0.3秒 / NEED [30-30] / WISH [6-6] / FORBIDDEN [30-30] / FIXED_COUNT [21-21] 計1.2秒 → 
+golden_state-day3-s1.json いま23 必須0/0 最少8〜8 0.1秒 / NEED [5-5] / WISH [3-3] / FORBIDDEN [8-8] / FIXED_COUNT [8-8] 計0.5秒 → 
+golden_state-work5-s1.json いま38 必須0/0 最少23〜23 0.1秒 / NEED [23-23] / WISH [18-18] / FORBIDDEN [23-23] / FIXED_COUNT [9-9] 計0.6秒 → 
+oct2026_grid_state-day3-s1.json いま14 必須9/9 最少6〜6 2.8秒 / NEED [3-3] / WISH [1-1] / FORBIDDEN [3-3] / FIXED_COUNT [6-6] 計5.5秒 → 
+oct2026_grid_state-weekend-s1.json いま17 必須9/9 最少15〜15 9.0秒 / NEED [2-2] / WISH [0-5] / FORBIDDEN [5-10] / FIXED_COUNT [12-15] 計24.2秒 → 
+oct2026_grid_state-work5-s1.json いま43 必須9/9 最少38〜38 1.1秒 / NEED [38-38] / WISH [25-25] / FORBIDDEN [38-38] / FIXED_COUNT [21-21] 計2.4秒 → 
+sample_state_v6-day3-s1.json いま11 必須1/1 最少8〜10 30.0秒 / NEED [5-5] / WISH [3-3] / FORBIDDEN [7-8] / FIXED_COUNT [8-8] 計35.8秒 → 
+sample_state_v6-weekend-s1.json いま10 必須1/1 最少10〜10 0.1秒 / NEED [2-2] / WISH [7-7] / FORBIDDEN [9-9] / FIXED_COUNT [10-10] 計0.8秒 → 
+sample_state_v6-work5-s1.json いま27 必須1/1 最少24〜24 0.1秒 / NEED [24-24] / WISH [21-21] / FORBIDDEN [24-24] / FIXED_COUNT [9-9] 計0.6秒 → 
+sept2026_state-day3-s1.json いま25 必須0/0 最少15〜15 0.1秒 / NEED [10-10] / WISH [4-4] / FORBIDDEN [12-12] / FIXED_COUNT [15-15] 計0.5秒 → 
+sept2026_state-work5-s1.json いま56 必須0/0 最少37〜37 0.1秒 / NEED [36-36] / WISH [6-6] / FORBIDDEN [36-36] / FIXED_COUNT [27-27] 計0.5秒 → 
