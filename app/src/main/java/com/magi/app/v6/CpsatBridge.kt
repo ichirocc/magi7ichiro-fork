@@ -23,6 +23,8 @@ object CpsatBridge {
     /** (職員, シフト) の回数を固定して（S*K、-1 は固定しない）一部ずつ解き直す（`magi_cpsat::improve`、戻り値は上と同じ）。［そろえて組み直す］用。
      *  固定していない (職員, シフト) も、個人の下限・上限からの外れ量を [start] より増やさない（`magi_cpsat::ImproveOptions::keepRangeOut`）。 */
     @JvmStatic external fun nativeCpsatImproveFixedCounts(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, fixCounts: IntArray): LongArray
+    /** [lo]〜[hi] 日（0 始まり、両端を含む）×全員だけを 1 回解く（`magi_cpsat::solveDays`、戻り値は上と同じ）。 */
+    @JvmStatic external fun nativeCpsatDays(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, lo: Int, hi: Int): LongArray
     /** 戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が [knownVersion] と違えば [out] に最良の盤面。 */
     @JvmStatic external fun nativeCpsatPoll(handle: Long, knownVersion: Long, out: IntArray): LongArray
     /** 上限 0 の日の救済（`magi_cpsat::dayCapRelief`）。戻り値 [hard, 上限 0 の日に置いた数, 証明（1＝必須が最少・2＝置いた数が最少、の和）, wallMillis, 盤面 S*T]。必須が減らなければ長さ 4（証明の 1 は、もう減らないと分かった印）。終わるまで戻らない。 */
@@ -244,7 +246,7 @@ object CpsatResolve {
 
     /** [shouldStop] が真になるか [maxSeconds] が過ぎるまで解き直す。使えないビルド・作れない問題では null。 */
     fun run(problem: Problem, start: Array<IntArray>, maxSeconds: Double, threads: Int, seed: Long, onWait: () -> Unit = {},
-            fixCounts: IntArray? = null, cohortK: Int = 3, shouldStop: () -> Boolean): Outcome? {
+            fixCounts: IntArray? = null, cohortK: Int = 3, days: IntRange? = null, shouldStop: () -> Boolean): Outcome? {
         if (!CpsatBridge.available || maxSeconds <= 0.0) return null
         val problemHandle = runCatching { NativeEval.createHandle(problem) }.getOrDefault(0L)
         if (problemHandle == 0L) return null
@@ -254,6 +256,7 @@ object CpsatResolve {
         var stats: LongArray? = null
         val thread = Thread({ stats = runCatching {
             if (fixCounts != null) CpsatBridge.nativeCpsatImproveFixedCounts(job, flat, maxSeconds, threads, seed, fixCounts)
+            else if (days != null) CpsatBridge.nativeCpsatDays(job, flat, maxSeconds, threads, seed, days.first, days.last)
             else CpsatBridge.nativeCpsatCohort(job, flat, maxSeconds, threads, seed, cohortK)
         }.getOrNull() }, "magi-cpsat-resolve")
             .also { it.isDaemon = true; it.start() }

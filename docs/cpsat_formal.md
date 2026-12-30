@@ -283,6 +283,8 @@ JNI `nativeCpsatImproveFixedCounts`、Kotlin `CpsatResolve.run(fixCounts=)`。
   （核をすべて守る盤面は無い、どの 1 件を外しても守れる盤面がある）。
 - 相談する希望（3.727.193、`HardExplainer::wishLadder`・JNI `nativeCpsatWishLadder`・`HardCauses.wishLadder`）: 同じ模型で、必要人数の不足・禁止の並び・希望の前日の禁止を件数で数え、
   外す希望を n 件以下に限った必須の最少を n=0 から順に求める。担当外・手動固定は守り、上限 0 の日は最終段の救済と同じく置いてよい（置く数は少ないほうを選ぶ）。どの段も最適と証明した件数だけを返す。
+- 相談すると良くなる希望（3.727.195、`magi_cpsat::solveDays`・JNI `nativeCpsatDays`・`WishConsult`）: 必須 0 の勤務表で、希望を 1 件ずつ外し、その日の前後 3 日×全員を 1 本・4 秒までで解き直す。
+  比べる元は、何も外さずに同じ日を解き直した結果。必須を増やさず、回数の固定（下限＝上限）を目標から遠ざけない。採否と点は Kotlin のチェッカーで決める（`CpsatResolve.adoptable`）。
 - 照合で見つかった食い違い: 評価器は拡張希望の禁止を希望の日にも数える（実データの表は作るときに希望の日を除いている）。
   説明器も評価器と同じく表どおりに数えるよう直した。
 

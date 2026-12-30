@@ -2394,6 +2394,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var needTrialSeq = 0L
     internal var needTrialCtx: TrialCtx? = null
     internal var needTrialResult: NeedTrialView? = null
+    // 相談する希望の試算（本体は MagiViewModelWishConsult.kt）。[wishConsultSeq] は計算のスレッドからも読む。
+    internal var wishConsultJob: Job? = null
+    @Volatile internal var wishConsultSeq = 0L
+    internal var wishConsultCtx: TrialCtx? = null
+    internal var wishConsultResult: WishConsultView? = null
     // [3.643.0] 直し方を当てた結果の文脈。盤面か設定が変わったら出さない（S5 の結果行と同じ鮮度の規則）。
     internal var fixOutcomeCtx: TrialCtx? = null
     /** [3.644.0/仕様 5.4] 勤務表 CSV の保存済みの印（純粋な部分は `CsvSavedMark`）。 */

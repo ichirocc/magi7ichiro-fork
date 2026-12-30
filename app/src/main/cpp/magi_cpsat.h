@@ -1337,6 +1337,40 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
     return res;
 }
 
+// lo〜hi 日（0 始まり、両端を含む）×全員だけを自由にして 1 回解く（希望を 1 件外したときの見込みの試算）。必須は start より増やさず、
+//   下限＝上限で固定した回数は目標から遠ざけない。採点で良くなったときだけ盤面を差し替える。
+inline ImproveResult solveDays(const MagiProblem& p, const std::vector<int>& start, const ImproveOptions& io, int lo, int hi, const HardW& hw = HardW()) {
+    using namespace improve_detail;
+    ImproveResult res;
+    if (start.size() != (size_t)p.S * p.T) return res;
+    const auto t0 = std::chrono::steady_clock::now();
+    const Score s0 = scoreOf(p, hw, start);
+    res.board = start; res.hard = s0.hard; res.weighted = res.startWeighted = s0.w;
+    Options o;
+    o.workers = std::max(1, io.threads); o.randomSeed = io.randomSeed; o.stop = io.stop; o.fairFixedRef = true; o.force = start;
+    for (int i = 0; i < p.S; i++) for (int j = std::max(0, lo); j <= std::min(p.T - 1, hi); j++) o.force[(size_t)i * p.T + j] = -1;
+    pinWindow(p, start, o.countMin, o.countMax);
+    Model m(p, hw);
+    m.build(start, o);
+    m.cp().AddLessOrEqual(m.hardCount(), s0.hard);
+    m.cp().Minimize(m.objective());
+    auto proto = m.cp().Build();
+    completeHint(proto, o, std::min(1.0, io.maxSeconds));
+    sat::Model env;
+    env.Add(sat::NewSatParameters(params(o, io.maxSeconds)));
+    std::atomic<bool> phaseStop{false};
+    const auto relay = linkStop(env, phaseStop, o);
+    const auto r = sat::SolveCpModel(proto, &env);
+    res.iters = 1; res.optimal = r.status() == sat::OPTIMAL ? 1 : 0;
+    if (r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE) {
+        auto nb = m.boardFrom(r);
+        const Score ns = scoreOf(p, hw, nb);
+        if (better(ns, s0) && pinsKept(p, start, nb)) { res.board = std::move(nb); res.hard = ns.hard; res.weighted = ns.w; res.accepted = 1; }
+    }
+    res.wallSeconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    return res;
+}
+
 // 必須違反の原因（S4、docs/cpsat_formal.md）。希望・手動固定・必要人数・禁止の並びの規則を 1 件ずつ「守る」仮定にして、
 //   必須 0 が成り立たない最小の組（矛盾の核）を CP-SAT の仮定の核で求め、削って最小化し、外して繰り返す（互いに素な核）。
 //   どの核も「この中の 1 件を緩めないと必須違反は消えない」の証明。核の数は必須件数の下限にもなる。

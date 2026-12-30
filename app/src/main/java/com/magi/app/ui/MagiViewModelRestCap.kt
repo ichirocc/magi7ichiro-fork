@@ -26,7 +26,7 @@ internal fun MagiViewModel.startRestCapTrial() {
     if (optimizeInFlight()) return
     val days = restCapDays().ifEmpty { return }
     cancelWishTrial()
-    cancelNeedTrial()
+    cancelDayTrials()
     restCapJob?.cancel()
     val seq = ++restCapSeq
     val board = b.copy2D()
