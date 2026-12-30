@@ -33,6 +33,10 @@ int main(int argc, char** argv) {
         printf("%s %s bound=%.0f obj=%.0f gain=%lld ", tag, r.status() == sat::OPTIMAL ? "OPT" : "FEAS", r.best_objective_bound(), r.objective_value(), w0 - w); show("", bd, h, w); fflush(stdout);
         return w0 - w; };
     show("BASE", bd0, h0, w0);
+    if (mode=="draft"||mode=="draft0") { MagiProblem q=p; auto& w=q.w; w.c2=w.c3=w.c3m=w.c3mn=w.c42=w.c42s=w.gap=w.covO=w.fair=w.apt=w.weekly=w.freeDay=w.allHands=0; if(mode=="draft0") w.c41=w.c41s=0;
+        magi_cpsat::Options o; o.workers=4; o.maxSeconds=secs; magi_cpsat::Model m(q,hw); m.build(base,o); m.cp().AddLessOrEqual(m.hardCount(),h0); m.cp().Minimize(m.objective()); auto pr=m.cp().Build(); magi_cpsat::completeHint(pr,o,1.0); sat::Model env; env.Add(sat::NewSatParameters(magi_cpsat::params(o,secs))); auto r=sat::SolveCpModel(pr,&env);
+        if(r.status()!=sat::OPTIMAL&&r.status()!=sat::FEASIBLE){puts("none");return 1;} auto nb=m.boardFrom(r); long long h,w1,bd[kBreakdownCount]; score(nb,h,w1,bd); printf("%s bound=%.0f obj=%.0f ",r.status()==sat::OPTIMAL?"OPT":"FEAS",r.best_objective_bound(),r.objective_value()); show("END",bd,h,w1);
+        printf("BOARD,x,x,x,"); for(int i=0;i<p.S;i++){ if(i)putchar('/'); for(int j=0;j<p.T;j++) printf(j?".%d":"%d",nb[(size_t)i*p.T+j]); } puts(""); return 0; }
     if (mode.rfind("chain",0)==0) {
         using clk=std::chrono::steady_clock; auto t0=clk::now(); auto el=[&]{return std::chrono::duration<double>(clk::now()-t0).count();};
         const B start=base; B cur=base; long long H=h0,W0=w0; const int S=p.S,T=p.T; const double total=secs, sub=r0; std::vector<std::vector<int>> fr; std::vector<std::string> nm;

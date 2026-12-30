@@ -1,0 +1,18 @@
+blocked_covu_state 11 D:(4, 58137, 22) draft:(4, 59330, 23) draft0:(4, 59731, 28)
+blocked_covu_state 12 D:(4, 60189, 26) draft:(4, 59020, 21) draft0:(4, 59390, 24)
+blocked_covu_state 13 D:(4, 59682, 20) draft:(4, 59537, 22) draft0:(4, 59288, 26)
+golden_state 11 D:(0, 42427, 13) draft:(0, 42571, 13) draft0:(0, 42922, 13)
+golden_state 12 D:(0, 44574, 12) draft:(0, 40528, 15) draft0:(0, 43704, 13)
+golden_state 13 D:(0, 49133, 12) draft:(0, 42425, 13) draft0:(0, 43162, 14)
+oct2026_grid_state 11 D:(9, 102826, 61) draft:(9, 101364, 51) draft0:(9, 101142, 57)
+oct2026_grid_state 12 D:(9, 104308, 51) draft:(9, 100994, 51) draft0:(9, 101080, 57)
+oct2026_grid_state 13 D:(9, 102979, 53) draft:(9, 100990, 52) draft0:(9, 101046, 54)
+sample_state_v6 11 D:(1, 12617, 13) draft:(1, 12679, 11) draft0:(1, 12643, 11)
+sample_state_v6 12 D:(1, 12861, 12) draft:(1, 12651, 11) draft0:(1, 12743, 14)
+sample_state_v6 13 D:(1, 12701, 11) draft:(1, 12651, 12) draft0:(1, 12688, 12)
+sept2026_state 11 D:(0, 60517, 20) draft:(0, 87374, 18) draft0:(0, 65889, 20)
+sept2026_state 12 D:(0, 68548, 17) draft:(0, 77978, 15) draft0:(0, 69933, 21)
+sept2026_state 13 D:(0, 64773, 21) draft:(0, 67539, 19) draft0:(0, 64049, 20)
+draft vs D n 15 score mean% 2.12 win 9 lose 6 p 0.697 | c41 mean -1.13 less 8 more 5 p 0.230 hard diff 0
+draft0 vs D n 15 score mean% -0.66 win 10 lose 5 p 0.566 | c41 mean 1.33 less 4 more 9 p 0.138 hard diff 0
+draft vs draft0 n 15 score mean% 2.55 win 9 lose 6 p 0.374 | c41 mean -2.47 less 11 more 1 p 0.003 hard diff 0

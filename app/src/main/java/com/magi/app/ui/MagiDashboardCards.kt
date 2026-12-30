@@ -1196,6 +1196,25 @@ private fun HardCauseBlocks(ui: UiState, onOpen: (com.magi.app.v6.HardCauses.Cau
             }
         }
         if (shown.size < ui.hardCauses.size) SettingIssuesShowAll(ui.hardCauses.size - shown.size) { all = true }
+        ui.wishAdvice?.let { a ->
+            Text(com.magi.app.v6.WISH_ADVICE_TITLE, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+            Text(a.lead, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            // 段が多いときは、いちばん少ない相談と、いちばん減る相談だけを先に出す。
+            val steps = if (all || a.steps.size <= 2) a.steps else listOf(a.steps.first(), a.steps.last())
+            for (s in steps) {
+                Text(s.text, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (x in s.items) {
+                        val to = landingForHardCause(x.cause, extWishDay = null)
+                        MagiTextButton(onClick = { onOpen(x.cause, to, com.magi.app.v6.WISH_ADVICE_TITLE) },
+                            modifier = Modifier.heightIn(min = 48.dp).semantics { onClick(label = hardCauseActionLabel(to), action = null) }) {
+                            DisclosureText(x.text, open = null)
+                        }
+                    }
+                }
+            }
+            if (steps.size < a.steps.size) SettingIssuesShowAll(a.steps.size - steps.size) { all = true }
+        }
     }
 }
 
