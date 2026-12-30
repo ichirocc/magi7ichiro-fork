@@ -33,6 +33,21 @@ int main(int argc, char** argv) {
         printf("%s %s bound=%.0f obj=%.0f gain=%lld ", tag, r.status() == sat::OPTIMAL ? "OPT" : "FEAS", r.best_objective_bound(), r.objective_value(), w0 - w); show("", bd, h, w); fflush(stdout);
         return w0 - w; };
     show("BASE", bd0, h0, w0);
+    if (mode.rfind("chain",0)==0) {
+        using clk=std::chrono::steady_clock; auto t0=clk::now(); auto el=[&]{return std::chrono::duration<double>(clk::now()-t0).count();};
+        const B start=base; B cur=base; long long H=h0,W0=w0; const int S=p.S,T=p.T; const double total=secs, sub=r0; std::vector<std::vector<int>> fr; std::vector<std::string> nm;
+        auto add=[&](const std::vector<char>& f,std::string n){ std::vector<int> v; for(size_t c=0;c<f.size();c++) if(f[c]) v.push_back((int)c); fr.push_back(v); nm.push_back(n); };
+        if (mode=="chainW"||mode=="chainM") for(int a=0;a+15<=T+3;a+=4){ std::vector<char> f(S*T,0); for(int i=0;i<S;i++) for(int j=a;j<std::min(T,a+15);j++) f[i*T+j]=1; add(f,"W"+std::to_string(a+1)); }
+        if (mode=="chainG") { std::set<std::vector<int>> seen; auto g=[&](const auto& rows,const std::vector<int>& grp){ for(auto&c:rows){ std::vector<int> m; for(int i=0;i<S;i++) if(grp[i]==c.g) m.push_back(i); if(!seen.insert(m).second) continue;
+              for(int x=0;x<S;x++){ if(std::count(m.begin(),m.end(),x)) continue; std::vector<char> f(S*T,0); for(int i:m) for(int j=0;j<T;j++) f[i*T+j]=1; for(int j=0;j<T;j++) f[x*T+j]=1; add(f,"G"+std::to_string(c.g)+"+"+std::to_string(x)); } } }; g(p.cons41,p.sgrp); g(p.cons41s,p.ssk); }
+        int workers=getenv("W")?atoi(getenv("W")):4;
+        if (mode=="chainP") { magi_cpsat::ImproveOptions io; io.maxSeconds=total; io.threads=workers; io.randomSeed=5; io.subSeconds=3.0; auto r=magi_cpsat::polishBoard(p,start,io,3,50,hw); cur=r.board; }
+        else { if(mode=="chainM"){ magi_cpsat::ImproveOptions io; io.maxSeconds=total/2; io.threads=workers; io.randomSeed=5; io.subSeconds=3.0; auto r=magi_cpsat::polishBoard(p,start,io,3,50,hw); cur=r.board; long long bd[kBreakdownCount]; score(cur,H,W0,bd); printf("half %lld at %.0fs\n",W0,el()); }
+            size_t k=0, since=0; int n=0,opt=0; while(since<fr.size() && el()<total){ magi_cpsat::Options o; o.workers=workers; o.force=cur; for(int c:fr[k]) o.force[c]=-1; o.maxSeconds=std::min(sub,total-el()); if(o.maxSeconds<0.2) break;
+              magi_cpsat::improve_detail::pinWindow(p,cur,o.countMin,o.countMax); magi_cpsat::Model m(p,hw); m.build(cur,o); m.cp().AddLessOrEqual(m.hardCount(),H); m.cp().Minimize(m.objective()); auto pr=m.cp().Build(); magi_cpsat::completeHint(pr,o,std::min(1.0,o.maxSeconds)); sat::Model env; env.Add(sat::NewSatParameters(magi_cpsat::params(o,o.maxSeconds))); auto r=sat::SolveCpModel(pr,&env); n++; opt+=r.status()==sat::OPTIMAL; since++;
+              if(r.status()==sat::OPTIMAL||r.status()==sat::FEASIBLE){ auto nb=m.boardFrom(r); long long h,w,bd[kBreakdownCount]; score(nb,h,w,bd); if((h<H||(h==H&&w<W0))&&magi_cpsat::improve_detail::pinsKept(p,start,nb)){ printf("  %.0fs %s %lld->%lld\n",el(),nm[k].c_str(),W0,w); cur=nb;H=h;W0=w;since=0; } }
+              k=(k+1)%fr.size(); } printf("solved %d opt %d of %d kinds\n",n,opt,(int)fr.size()); }
+        long long h,w,bd[kBreakdownCount]; score(cur,h,w,bd); printf("%s sec=%.0f gain=%lld ",mode.c_str(),el(),w0-w); show("END",bd,h,w); return 0; }
     if (mode == "full") run(p, {}, secs, "FULL");
     else if (mode == "minc41") { MagiProblem q = p; q.w.c41 = q.w.c41s = atoi(argv[4]); run(q, {}, secs, "MINC41"); }
     else {
