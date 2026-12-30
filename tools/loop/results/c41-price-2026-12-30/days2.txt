@@ -1,0 +1,214 @@
+== m_blocked_covu_state.flat.days2.txt
+BASE hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+V c41 g0 k0 [0,1] day5 z=2 wish=1
+V c41 g0 k0 [0,1] day10 z=2 wish=0
+V c41 g0 k0 [0,1] day11 z=2 wish=0
+V c41 g0 k0 [0,1] day22 z=2 wish=2
+V c41 g0 k0 [0,1] day30 z=2 wish=0
+V c41 g1 k0 [0,1] day1 z=2 wish=2
+V c41 g1 k0 [0,1] day2 z=2 wish=1
+V c41 g1 k0 [0,1] day7 z=2 wish=2
+V c41 g1 k0 [0,1] day8 z=2 wish=0
+V c41 g1 k0 [0,1] day12 z=2 wish=0
+V c41 g1 k0 [0,1] day19 z=2 wish=0
+V c41 g1 k0 [0,1] day29 z=2 wish=0
+V c41 g0 k3 [1,2147483647] day1 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day4 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day5 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day10 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day11 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day14 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day15 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day20 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day23 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day24 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day26 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day27 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day29 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day30 z=0 wish=0
+DAY1 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY2 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY4 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY5 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY7 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY8 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY10 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY11 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY12 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY14 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY15 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY19 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY20 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY22 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY23 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY24 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY26 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY27 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY29 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+DAY30 OPT bound=55959 obj=55959 gain=0  hard=4 w=55959 c1:48 c3m:14 c3mn:5 c41:26 c42:3 covU:4 covO:2 low:10 high:7 fair:16 weekly:199
+== m_golden_state.flat.days2.txt
+BASE hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+V c41 g0 k0 [0,1] day2 z=2 wish=1
+V c41 g0 k0 [0,1] day6 z=2 wish=2
+V c41 g0 k0 [0,1] day9 z=2 wish=0
+V c41 g0 k0 [0,1] day15 z=2 wish=0
+V c41 g0 k0 [0,1] day20 z=2 wish=2
+V c41 g0 k0 [0,1] day24 z=2 wish=1
+V c41 g0 k0 [0,1] day30 z=2 wish=0
+V c41 g0 k3 [1,2147483647] day8 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day9 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day12 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day15 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day24 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day27 z=0 wish=0
+DAY2 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY6 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY8 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY9 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY12 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY15 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY20 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY24 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY27 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+DAY30 OPT bound=38779 obj=38779 gain=0  hard=0 w=38779 c1:157 c2:4 c3:45 c3m:46 c3mn:3 c41:13 c42:8 covO:2 low:11 high:9 fair:4 weekly:159
+== m_oct2026_grid_state.flat.days2.txt
+BASE hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+V c41 g0 k0 [0,2] day2 z=3 wish=2
+V c41 g0 k0 [0,2] day3 z=4 wish=2
+V c41 g0 k0 [0,2] day4 z=3 wish=0
+V c41 g0 k0 [0,2] day12 z=3 wish=1
+V c41 g0 k0 [0,2] day17 z=3 wish=1
+V c41 g0 k0 [0,2] day18 z=4 wish=1
+V c41 g0 k0 [0,2] day23 z=3 wish=2
+V c41 g0 k0 [0,2] day25 z=4 wish=3
+V c41 g0 k0 [0,2] day27 z=4 wish=1
+V c41 g0 k0 [0,2] day31 z=3 wish=2
+V c41 g1 k0 [0,2] day1 z=3 wish=2
+V c41 g1 k0 [0,2] day6 z=3 wish=0
+V c41 g1 k0 [0,2] day14 z=3 wish=0
+V c41 g1 k0 [0,2] day26 z=3 wish=1
+V c41 g1 k0 [0,2] day30 z=3 wish=2
+V c41 g1 k2 [1,2147483647] day1 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day2 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day6 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day9 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day10 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day11 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day14 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day15 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day16 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day19 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day20 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day21 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day26 z=0 wish=0
+V c41 g1 k2 [1,2147483647] day30 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day1 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day2 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day3 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day4 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day5 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day6 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day7 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day9 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day10 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day12 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day13 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day18 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day19 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day20 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day22 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day23 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day24 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day25 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day26 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day27 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day29 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day30 z=0 wish=0
+V c41s g0 k3 [1,2147483647] day31 z=0 wish=0
+DAY1 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY2 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY3 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY4 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY5 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY6 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY7 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY9 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY10 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY11 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY12 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY13 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY14 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY15 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY16 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY17 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY18 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY19 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY20 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY21 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY22 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY23 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY24 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY25 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY26 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY27 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY29 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY30 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+DAY31 OPT bound=101752 obj=101752 gain=0  hard=9 w=101752 c1:39 c3n:4 c41:29 c42:5 c41s:23 c42s:24 covU:4 covO:3 low:2 high:17 apt:37 fair:48 weekly:242 c3w:1
+== m_sample_state_v6.flat.days2.txt
+BASE hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+V c41 g0 k0 [0,1] day6 z=2 wish=2
+V c41 g0 k0 [0,1] day16 z=2 wish=0
+V c41 g0 k0 [0,1] day20 z=2 wish=2
+V c41 g0 k0 [0,1] day23 z=2 wish=0
+V c41 g0 k0 [0,1] day28 z=2 wish=0
+V c41 g0 k0 [0,1] day29 z=2 wish=0
+V c41 g0 k3 [1,2147483647] day14 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day15 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day16 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day23 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day24 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day28 z=0 wish=0
+V c41 g0 k3 [1,2147483647] day29 z=0 wish=0
+DAY6 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY14 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY15 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY16 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY20 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY23 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY24 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY28 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+DAY29 OPT bound=12540 obj=12540 gain=0  hard=1 w=12540 c1:1 c3:58 c3n:1 c3m:25 c41:13 c42:8 low:4 high:1 fair:2 weekly:160
+== m_sept2026_state.flat.days2.txt
+BASE hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+V c41 g0 k0 [0,1] day1 z=2 wish=2
+V c41 g0 k0 [0,1] day5 z=2 wish=0
+V c41 g0 k0 [0,1] day7 z=3 wish=0
+V c41 g0 k0 [0,1] day9 z=2 wish=0
+V c41 g0 k0 [0,1] day20 z=3 wish=1
+V c41 g0 k0 [0,1] day24 z=2 wish=0
+V c41 g1 k0 [0,1] day1 z=2 wish=1
+V c41 g1 k0 [0,1] day6 z=2 wish=0
+V c41 g1 k0 [0,1] day19 z=2 wish=0
+V c41 g1 k0 [0,1] day21 z=2 wish=0
+V c41 g1 k0 [0,1] day24 z=2 wish=0
+V c41 g0 k5 [1,2147483647] day5 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day7 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day12 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day18 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day19 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day20 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day21 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day24 z=0 wish=0
+V c41 g0 k5 [1,2147483647] day25 z=0 wish=0
+DAY1 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY5 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY6 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY7 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY9 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY12 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY18 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY19 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY20 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY21 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY24 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
+DAY25 OPT bound=60980 obj=60980 gain=0  hard=0 w=60980 c1:245 c3m:59 c3mn:1 c41:20 c42:2 covO:19 low:15 high:26 apt:6 fair:14 weekly:190
