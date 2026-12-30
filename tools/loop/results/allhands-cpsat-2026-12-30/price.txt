@@ -1,0 +1,29 @@
+## blocked_covu_state|V|毎週|2
+  週1-2 最適 1.3s 不足5→5 必須4→4 点+0 |
+  週10-16 途中 10.0s 不足5→3 必須4→4 点+567 | c3m-2 c3mn+2 low+2 fair+4 weekly+7
+  週31-31 最適 0.6s 不足5→5 必須4→4 点+1198 | c1+5 c3mn+1 weekly-2
+## blocked_covu_state|べ|毎週|1
+  週1-2 最適 0.5s 不足2→1 必須4→4 点+13099 | c1+69 low-1 high-1 fair-2 weekly-1
+  週31-31 最適 0.3s 不足2→1 必須4→4 点+677 | c1+5 c3m-1 high-1 fair+2 weekly-3
+## sept2026_state|G0|毎週|1
+  週1-6 途中 10.0s 不足2→1 必須0→0 点+417 | c1+2 c3m+1 c3mn-1 low+1 high+1 weekly-3
+  週7-13 最適 5.5s 不足2→1 必須0→0 点+5607 | c1+28 c3m+1 c3mn+1 c42-1 weekly+7
+## sept2026_state|G1|毎週|2
+  週1-6 最適 5.2s 不足6→4 必須0→0 点+1736 | c1+7 c3m+1 low+2 high+1 apt+1 fair+2 weekly-4
+  週7-13 最適 3.2s 不足6→5 必須0→0 点+5964 | c1+26 c3m+5 c42+1 covO+1 fair+16 weekly-6
+  週14-20 最適 1.3s 不足6→6 必須0→0 点+0 |
+  週21-27 途中 10.0s 不足6→5 必須0→0 点+926 | c1+4 c3m-1 covO-1 low+2 high-1 fair+4 weekly-4
+  週28-30 最適 0.8s 不足6→6 必須0→0 点+0 |
+## oct2026_grid_state|桐|毎週|1
+  週5-11 途中 10.1s 不足1→0 必須9→9 点+2547 | c1+9 high+2 apt+2 fair+10 weekly+7
+## oct2026_grid_state|柳|毎週|1
+  週5-11 途中 10.0s 不足1→0 必須9→9 点+12625 | c1+65 c42s+3 low-1 high+1 apt-2 fair-4 weekly+5
+## golden_state|V|毎週|2
+  週15-21 最適 5.0s 不足2→3 必須0→0 点+1627 | c1+6 c2-1 c3-2 c3m-2 c3mn+1 c42-1 covO-1 high+1 weekly-3
+  週29-31 最適 2.1s 不足2→1 必須0→0 点+1865 | c1+13 c2-1 c3+1 c3m-2 low-1 high-1 fair-2 weekly+5
+## golden_state|V|毎週|3
+  週1-7 最適 2.6s 不足7→8 必須0→0 点+302 | c1-1 c3m+3 covO-1 low-1 high+2 fair+2 weekly-8
+  週8-14 途中 10.0s 不足7→6 必須0→0 点+3117 | c1+14 c3+2 c3m+3 c3mn+1 c42+1 high+1 weekly-3
+  週15-21 最適 6.4s 不足7→8 必須0→0 点-306 | c1-3 c3+2 c3m+3 weekly-6
+  週22-28 途中 10.0s 不足7→8 必須0→0 点+7697 | c1+36 c3+2 high+1 fair+1 weekly+7
+  週29-31 最適 5.6s 不足7→7 必須0→0 点+9635 | c1+47 c2-1 c3m+3 covO+1 high+1 fair-1 weekly-5

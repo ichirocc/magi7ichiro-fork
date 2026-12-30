@@ -123,7 +123,7 @@ MagiRoot（唯一の合成ルート）
 | `DayFinder` | Engine-Edit | 指定の人たちを指定シフト以外にできる日を探す（すでに／同じ日の入れ替えで必須を増やさずに／できない）。画面の［言葉で日を探す］が読むだけで使う（3.727.145） |
 | `FreeDayRule` | Engine-Eval | 指定シフト以外の日（族 freeDay）の不足日数・違反セル・期間の文字列を窓へ（3.727.146） |
 | `AllHandsRule` | Engine-Eval | 全員がそろう日（族 allHands）の不足日数と違反セル（いちばんそろいに近い日の出勤していない人）。期間は `FreeDayRule.windows`（3.727.156） |
-| `GroupCountEqualizer` | Engine-Edit | 画面の［グループ内の回数をそろえる］。同じ日の入れ替え（別のグループの人も相手にする）で、グループ×シフトの偏り（採点の fair と同じ値、3.727.125）を減らす。必須・範囲は元以下（3.727.115〜123）。［そろえて組み直す］は選んだシフトの各人の回数を固定して CP-SAT で解き直す `resolveKeepingCounts`（3.727.124） |
+| `GroupCountEqualizer` | Engine-Edit | 画面の［グループ内の回数をそろえる］。同じ日の入れ替え（別のグループの人も相手にする）で、グループ×シフトの偏り（採点の fair と同じ値、3.727.125）を減らす。必須・範囲は元以下（3.727.115〜123）。CP-SAT が使えるビルドは、ばらつき 1 件を 10,000 点と見て解き直す `evenWithCpsat`（3.727.194）。入れ替えの `apply` は使えないビルドだけ |
 | `V6SanityPort` / `V6FinalPort` / `V6PortAnalyzer` | Engine-Facade | 事前診断・UI 向けファサード・分析層 |
 | `ShiftAppearance` | UI-Support | シフト記号→表示色 と 違反キー→重大度 の唯一の解決元（3.393.0 に `V6WebCompat` から切り出し） |
 | `ScheduleCsvBridge` | IO-CSV | 勤務表 / 希望 CSV ↔ `MagiState`（文字コード自動判定） |
@@ -258,7 +258,7 @@ UI は `app/src/main/java/com/magi/app/ui/`:
   ジョブ: `job`/`checkJob`/`fixJob`（連続タップ競合回避）。
   extension 関数の分割先（state/currentSchedule の書き込みは本体だけ、拡張は読むか本体の入口を呼ぶ）:
   `MagiViewModelFixSuggestions.kt`（変更案の探索・確認の画面・適用、全面改修 P6a・P6d）／ `MagiViewModelRelaxTrial.kt`（設定を緩める試算と承認フロー、P6b）／
-  `MagiViewModelWishTrial.kt`（希望を取り消したらの試算、P6c）／ `MagiViewModelRestCap.kt`（休の上限を増やすと良くなる日。計算は `v6/RestCapTrial.kt`、文は `RestCapText.kt`）／ `MagiViewModelCsv.kt`（CSV 取込、P6e）／ `MagiViewModelConditions.kt`・`MagiViewModelConstraints.kt`・`MagiViewModelWs1.kt`・`MagiViewModelIo.kt`（既存）／
+  `MagiViewModelWishTrial.kt`（希望を取り消したらの試算、P6c）／ `MagiViewModelRestCap.kt`（休の上限を増やすと良くなる日。計算は `v6/RestCapTrial.kt`、文は `RestCapText.kt`）／ `MagiViewModelNeedTrial.kt`（必要人数を減らすと良くなる日。計算は `v6/NeedTrial.kt`、文は `NeedTrialText.kt`）／ `MagiViewModelWishConsult.kt`（相談すると良くなる希望。計算は `v6/WishConsult.kt`、文は `WishConsultText.kt`）／ `MagiViewModelFreeDayFloor.kt`（「指定シフト以外の日」が最少で何日残るか。計算は `v6/FreeDayFloor.kt`、文は `FreeDayFloorText.kt`）／ `MagiViewModelAllHands.kt`（全員がそろう日を増やすと。計算は `v6/AllHandsTrial.kt`、文は `AllHandsText.kt`）／ `MagiViewModelCsv.kt`（CSV 取込、P6e）／ `MagiViewModelConditions.kt`・`MagiViewModelConstraints.kt`・`MagiViewModelWs1.kt`・`MagiViewModelIo.kt`（既存）／
   `MagiViewModelAi.kt`（端末内 AI での入力）／ `MagiViewModelDiagnostics.kt`（原因の診断）。
 - `MagiUiState.kt` — `schedule`, `staffNames`, `staffGroupSymbols`, `shiftSymbols`, `countViolations("i,k")`,
   `needViolations("k,j")`, `needFamilies("k,j")`, `breakdown` 等。

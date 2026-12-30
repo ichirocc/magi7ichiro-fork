@@ -111,7 +111,7 @@ data class UiState(
     val fixFocusName: String = "",                                           // 絞り込み対象スタッフ名（空=全体）
     val logs: List<String> = emptyList(),
     val elapsedMs: Long = 0,
-    /** ［そろえて組み直す］の実行中か。進捗の行・札・状態の 1 行が作成用の語と時間枠を出さないための印（[running] が真の間だけ意味を持つ）。保存しない。 */
+    /** ［グループ内の回数をそろえる］の実行中か。進捗の行・札・状態の 1 行が作成用の語と時間枠を出さないための印（[running] が真の間だけ意味を持つ）。保存しない。 */
     val equalizing: Boolean = false,
     val workers: Int = Runtime.getRuntime().availableProcessors().coerceIn(1, 8),
     val budgetSec: Int = 300,   // 探索の時間。後処理は POST_RESERVE_SEC を後ろに足す（3.727.90 利用者指示: 既定 60→300）
@@ -163,6 +163,14 @@ data class UiState(
     val wishTrialBusy: String? = null,              // [S5] 試算中の行 "i,j"（null＝なし）
     val restCapRev: Int = 0,                        // 休の上限の試算が進むたびに進む（画面は vm.restCapView で読み直す）
     val restCapBusy: Boolean = false,
+    val needTrialRev: Int = 0,                      // 必要人数の試算が進むたびに進む（画面は vm.needTrialView で読み直す）
+    val needTrialBusy: Boolean = false,
+    val wishConsultRev: Int = 0,                    // 相談する希望の試算が進むたびに進む（画面は vm.wishConsultView で読み直す）
+    val wishConsultBusy: Boolean = false,
+    val freeFloorRev: Int = 0,                      // 指定シフト以外の日の最少が進むたびに進む（画面は vm.freeFloorView で読み直す）
+    val freeFloorBusy: Boolean = false,
+    val allHandsRev: Int = 0,                       // 全員がそろう日の試算が進むたびに進む（画面は vm.allHandsView で読み直す）
+    val allHandsBusy: Boolean = false,
     val relaxFlow: RelaxApproval.Flow? = null,    // [S6] 承認フロー R1〜R5（null＝閉じている）
     val relaxRev: Int = 0,                          // [S6] 試算が終わるたびに進む（画面は vm.relaxTrialFor で読み直す）
     val relaxSearching: Boolean = false,            // [S6] 背景で設定の壁を探している

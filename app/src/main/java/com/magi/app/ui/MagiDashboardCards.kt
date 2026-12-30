@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.magi.app.v6.AllHandsTrial
 import com.magi.app.v6.V6PortReport
 import com.magi.app.v6.ObjectiveMethod
 import com.magi.app.v6.ObjectiveWeights
@@ -989,7 +990,7 @@ internal fun OperatorNextActionCard(
 private fun RunProgressRow(ui: UiState, elapsedMs: () -> Long, color: Color) {
     val now = ui.copy(elapsedMs = elapsedMs())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［そろえて組み直す］の実行中は組み直しの枠・見出しも別（[runProgressFraction]・[progressLine]）。
+        // 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［グループ内の回数をそろえる］の実行中は組み直しの枠・見出しも別（[runProgressFraction]・[progressLine]）。
         CircularProgressIndicator(progress = { runProgressFraction(now) }, modifier = Modifier.size(40.dp), color = color)
         Text(progressLine(now), color = color, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
     }
@@ -2029,32 +2030,156 @@ internal fun RestCapCard(ui: UiState, vm: MagiViewModel, onEditDay: (rest: Int, 
     val rest = vm.restShift()
     if (days.isEmpty() || rest == null || ui.running) return
     val v = vm.restCapView()   // 非 State の読み取り＝ui（restCapRev）が変われば描き直される
+    DayTrialCard(
+        REST_CAP_TITLE, restCapIntro(days.size), REST_CAP_FOOTER, REST_CAP_EDIT, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { restCapProgress(it) },
+        rows = v?.rows.orEmpty().filter { it.helps }.map { r -> DayTrialRow(restCapRowHead(r, ui.startDate), restCapRowPeople(r)) { onEditDay(rest, r.day) } },
+        summary = v?.let { restCapSummary(it, ui.startDate) },
+        busy = ui.restCapBusy, onStart = { vm.startRestCapTrial() }, onStop = { vm.cancelRestCapTrial() },
+    )
+}
+
+/** 人手がちょうどの日とシフトを 1 か所ずつ 1 人減らして試し、良くなる所を並べる。設定は変えず、直すときは必要人数の画面へ送る。 */
+@Composable
+internal fun NeedTrialCard(ui: UiState, vm: MagiViewModel, onEditDay: (shift: Int, day: Int) -> Unit) {
+    if (ui.running || !vm.needTrialReady()) return
+    val v = vm.needTrialView()   // 非 State の読み取り＝ui（needTrialRev）が変われば描き直される
+    DayTrialCard(
+        NEED_TRIAL_TITLE, NEED_TRIAL_INTRO, NEED_TRIAL_FOOTER, NEED_TRIAL_EDIT, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { needTrialProgress(it) },
+        rows = v?.rows.orEmpty().filter { it.helps }.map { r -> DayTrialRow(needTrialRowHead(r, ui.startDate, ui.shiftSymbols), needTrialRowPeople(r, ui.shiftSymbols)) { onEditDay(r.spot.shift, r.spot.day) } },
+        summary = v?.let { needTrialSummary(it, ui.startDate, ui.shiftSymbols) },
+        busy = ui.needTrialBusy, onStart = { vm.startNeedTrial() }, onStop = { vm.cancelNeedTrial() },
+    )
+}
+
+/** 希望を 1 件ずつ外して試し、相談すると良くなる所を並べる。必須違反が残る間は「必須違反の原因」の札（[HardCauses.wishLadder]）に任せて出さない。 */
+@Composable
+internal fun WishConsultCard(ui: UiState, vm: MagiViewModel, onEditWish: (staff: Int, day: Int) -> Unit) {
+    if (ui.running || ui.bestHard > 0L) return
+    val cells = vm.wishConsultCells()
+    if (cells.isEmpty()) return
+    val v = vm.wishConsultView()   // 非 State の読み取り＝ui（wishConsultRev）が変われば描き直される
+    val seconds = wishConsultSeconds(cells.size, cells.map { it.day }.distinct().size, com.magi.app.v6.WishConsult.threads())
+    DayTrialCard(
+        WISH_CONSULT_TITLE, wishConsultIntro(cells.size, seconds), WISH_CONSULT_FOOTER, WISH_CONSULT_EDIT, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { wishConsultProgress(it) },
+        // 試している間は順位が入れ替わる＝押し間違えるので、終わってから出す。
+        rows = v?.takeIf { !it.running }?.let { wishConsultGroups(it.rows) }.orEmpty().take(WISH_CONSULT_SHOW)
+            .map { g -> DayTrialRow(wishConsultHead(g, ui.startDate), wishConsultPeople(g, ui.staffNames, ui.shiftSymbols)) { onEditWish(g.best.cell.staff, g.day) } },
+        summary = v?.let { wishConsultSummary(it) },
+        busy = ui.wishConsultBusy, onStart = { vm.startWishConsult() }, onStop = { vm.cancelWishConsult() },
+    )
+}
+
+/** 全員がそろう日がそろわない期間を 1 つずつそろえて試し、代わりに悪くなる分を並べる。勤務表は、行の釦を押して確かめたときだけ替わる。 */
+@Composable
+internal fun AllHandsCard(ui: UiState, vm: MagiViewModel) {
+    if (ui.running) return
+    val gaps = vm.allHandsGaps()
+    if (gaps.isEmpty()) return
+    val v = vm.allHandsView()   // 非 State の読み取り＝ui（allHandsRev）が変われば描き直される
+    val groups = vm.groupNames()
+    val named = gaps.distinctBy { it.group }.size > 1
+    var confirm by remember { mutableStateOf<AllHandsTrial.Row?>(null) }
+    DayTrialCard(
+        ALL_HANDS_TITLE, allHandsIntro(gaps, groups), ALL_HANDS_FOOTER, ALL_HANDS_APPLY, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { allHandsProgress(it) },
+        rows = v?.rows.orEmpty().mapNotNull { r -> r.fix?.let { DayTrialRow(allHandsRowHead(r, ui.startDate, groups, named), allHandsRowDetail(it)) { confirm = r } } },
+        summary = v?.let { allHandsSummary(it, ui.startDate) },
+        busy = ui.allHandsBusy, onStart = { vm.startAllHandsTrial() }, onStop = { vm.cancelAllHandsTrial() },
+    )
+    confirm?.let { r ->
+        MagiAlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { DialogHeader(allHandsConfirmTitle(r, ui.startDate), { confirm = null }) },
+            text = { Text(allHandsConfirmText(r, ui.startDate, groups)) },
+            confirmButton = { DialogConfirmButton(ALL_HANDS_APPLY, onClick = { confirm = null; vm.applyAllHands(r) }) },
+            dismissButton = { DialogDismissButton(onClick = { confirm = null }, text = "やめる") },
+        )
+    }
+}
+
+private class DayTrialRow(val head: String, val people: String, val onEdit: () -> Unit)
+
+/** 「指定シフト以外の日」の不足が最少で何日残るかと、その理由。押せる行は、外すと減ると分かった条件だけ。 */
+@Composable
+internal fun FreeDayFloorCard(ui: UiState, vm: MagiViewModel, onOpen: (EditLanding) -> Unit) {
+    if (ui.running || !freeFloorReady(ui)) return
+    val v = vm.freeFloorView()   // 非 State の読み取り＝ui（freeFloorRev）が変われば描き直される
     val cs = MaterialTheme.colorScheme
-    val small = MaterialTheme.typography.bodySmall
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle(REST_CAP_TITLE)
+            TileTitle(FREE_FLOOR_TITLE)
+            if (v == null || v.stale) {
+                Text(if (v == null) freeFloorIntro(ui.breakdown["freeDay"] ?: 0) else FREE_FLOOR_STALE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            } else {
+                val s = v.span
+                if (s != null) {
+                    Text(freeFloorHead(v.now, s), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                    Text(freeFloorDetail(v.now, s), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    if (v.rows.isNotEmpty()) {
+                        Text(FREE_FLOOR_ROWS_HEAD, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                        v.rows.forEach { r -> FreeDayFloorRow(s, r) { onOpen(freeFloorLanding(r.kind)) } }
+                    }
+                }
+                if (v.running) Text(freeFloorProgress(v), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                if (v.failed) Text(FREE_FLOOR_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
+                if (v.stopped) Text(FREE_FLOOR_STOPPED, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            }
+            if (ui.freeFloorBusy) MagiOutlinedButton(onClick = { vm.cancelFreeFloor() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
+            else MagiOutlinedButton(onClick = { vm.startFreeFloor() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (v == null) FREE_FLOOR_START else FREE_FLOOR_RETRY) }
+            Text(FREE_FLOOR_FOOTER, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun FreeDayFloorRow(base: com.magi.app.v6.FreeDayFloor.Span, r: com.magi.app.v6.FreeDayFloor.Row, onOpen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val helps = freeFloorHelps(base, r)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (helps) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(freeFloorKind(r.kind), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
+        Text(freeFloorRowValue(base, r), style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (helps) FontWeight.Bold else FontWeight.Normal, color = if (helps) cs.onSurface else cs.onSurfaceVariant)
+        if (helps) Text("›", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })
+    }
+}
+
+/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]・[WishConsultCard]・[AllHandsCard]）。[progress] は試している間だけ。 */
+@Composable
+private fun DayTrialCard(
+    title: String, intro: String, footer: String, editLabel: String, tried: Boolean, stale: Boolean, failed: Boolean, progress: String?,
+    rows: List<DayTrialRow>, summary: String?, busy: Boolean, onStart: () -> Unit, onStop: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileTitle(title)
             when {
-                v == null -> Text(restCapIntro(days.size), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                v.stale -> Text(REST_CAP_STALE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                !tried -> Text(intro, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                stale -> Text(REST_CAP_STALE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 else -> {
-                    if (v.running) Text(restCapProgress(v), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                    if (v.failed) Text(REST_CAP_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
-                    v.rows.filter { it.helps }.forEach { r ->
+                    progress?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+                    if (failed) Text(REST_CAP_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
+                    rows.forEach { r ->
                         Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(restCapRowHead(r, ui.startDate), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = cs.onSecondaryContainer)
-                                Text(restCapRowPeople(r), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
-                                MagiOutlinedButton(onClick = { onEditDay(rest, r.day) }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(REST_CAP_EDIT) }
+                                Text(r.head, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = cs.onSecondaryContainer)
+                                Text(r.people, style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
+                                MagiOutlinedButton(onClick = r.onEdit, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(editLabel) }
                             }
                         }
                     }
-                    restCapSummary(v, ui.startDate)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+                    summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
                 }
             }
-            if (ui.restCapBusy) MagiOutlinedButton(onClick = { vm.cancelRestCapTrial() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
-            else MagiOutlinedButton(onClick = { vm.startRestCapTrial() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (v == null) "試す" else REST_CAP_RETRY) }
-            Text(REST_CAP_FOOTER, style = small, color = cs.onSurfaceVariant)
+            if (busy) MagiOutlinedButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
+            else MagiOutlinedButton(onClick = onStart, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (tried) REST_CAP_RETRY else "試す") }
+            Text(footer, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }
 }
