@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +57,10 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+
+/** 横に並べたものを縦に積むか（[a11yStacks]）。 */
+@Composable
+internal fun rowsStack(): Boolean = a11yStacks(LocalDensity.current.fontScale, LocalConfiguration.current.screenWidthDp)
 
 /**
  * MAGI 共通コンポーネント（docs/magi_design_system.md §4）。
@@ -104,7 +109,8 @@ fun MagiSegmentedControl(
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            maxLines = a11yMaxLines(LocalDensity.current.fontScale),
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

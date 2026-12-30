@@ -19,6 +19,20 @@ class Review3719Test {
         assertEquals(3, a11yMaxLines(1.3f, base = 2))
     }
 
+    @Test fun rowsStackWhenTextIsCrowded() {
+        assertFalse(a11yStacks(1.0f, 360))
+        assertFalse(a11yStacks(1.15f, 411))
+        assertTrue(a11yStacks(1.3f, 411))
+        assertTrue(a11yStacks(1.0f, 320))
+        assertTrue(a11yStacks(2.0f, 900))
+    }
+
+    @Test fun countStaysWithItsUnitWhenWrapped() {
+        assertEquals("必須違反 5\u2060件", keepCountTogether("必須違反 5件"))
+        assertEquals("必須5\u2060件・人員不足 2\u2060人", keepCountTogether("必須5件・人員不足 2人"))
+        assertEquals("配布可", keepCountTogether("配布可"))
+    }
+
     @Test fun homeTargetLabelShrinksWithFontScale() {
         // 18 字 ÷ 倍率。1.3× は 13 字まで＝「アリ 10/8の希望を見る」（13 字）は入り、「アリフ 10/8の希望を見る」（14 字）は元の文言に戻る。
         assertEquals("アリフ 10/8の希望を見る", homeTargetLabel(HOME_WISH_BUTTON, "アリフ", "10/8"))

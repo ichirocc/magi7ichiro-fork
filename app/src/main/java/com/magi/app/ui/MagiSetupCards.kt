@@ -120,13 +120,16 @@ internal fun MonthPickerCard(ui: UiState, onEvent: (MagiEvent) -> Unit, bare: Bo
     }
     MagiCardOrPlain(bare) { pad ->
         Column(Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val stacked = rowsStack()
+            if (stacked) Text(label ?: "未設定", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val side = if (stacked) Modifier.weight(1f) else Modifier
                 MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(-1)) }, enabled = !ui.running,
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text("前の月") }
-                Text(label ?: "未設定", style = MaterialTheme.typography.titleMedium,
+                    modifier = side.heightIn(min = 48.dp)) { Text("前の月") }
+                if (!stacked) Text(label ?: "未設定", style = MaterialTheme.typography.titleMedium,
                     textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
                 MagiOutlinedButton(onClick = { onEvent(MagiEvent.Structure.ShiftMonth(1)) }, enabled = !ui.running,
-                    modifier = Modifier.heightIn(min = 48.dp)) { Text("次の月") }
+                    modifier = side.heightIn(min = 48.dp)) { Text("次の月") }
             }
             // 月末に「来月」の表を作る業務フローに合わせ、ワンタップは来月へ。もう来月の表なら出さない。
             val nextMonth = remember(ui.startDate) { runCatching { java.time.YearMonth.from(LocalDate.parse(ui.startDate)) == java.time.YearMonth.now().plusMonths(1) }.getOrDefault(false) }
@@ -489,7 +492,7 @@ private fun ChecklistRow(label: String, value: String, ok: Boolean?, onClick: ((
         // ok=null＝判定しない行（数だけ見せる）
         Text(when (ok) { null -> "—"; true -> "✓"; false -> "！" }, color = when (ok) { null -> cs.onSurfaceVariant; true -> cs.tertiary; false -> cs.error }, fontWeight = FontWeight.Bold)
         Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        Text(value + (if (onClick != null) " ›" else ""), color = if (onClick != null) cs.primary else cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(value, color = if (onClick != null) cs.primary else cs.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

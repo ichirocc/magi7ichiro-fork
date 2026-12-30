@@ -1368,7 +1368,7 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(vertical = 6.dp),
+                modifier = Modifier.padding(vertical = 6.dp).padding(end = 8.dp),
             )
             // 画面名は本文の先頭（MagiScreenTitle）。薄い帯のときだけここに出す。
             if (compact) Text(sectionTitle, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -1402,7 +1402,7 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
                         }
                     }
                 } else Surface(color = bg, shape = MagiCorners.capsule) {
-                    Text(label, color = fg, style = MaterialTheme.typography.labelLarge, maxLines = a11yMaxLines(LocalDensity.current.fontScale, base = 2),
+                    Text(keepCountTogether(label), color = fg, style = MaterialTheme.typography.labelLarge, maxLines = a11yMaxLines(LocalDensity.current.fontScale, base = 2),
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
@@ -1421,13 +1421,15 @@ internal fun PrimaryCommandButton(ui: UiState, vm: MagiViewModel, modifier: Modi
     //   （下のバーも、元に戻すと 2 つの主ボタンが並ぶと 1 つ 110dp ほど＝「問題一覧」「変更案を探す」が 1 行に入らない）。
     val pad = if (compact) PaddingValues(horizontal = 12.dp) else ButtonDefaults.ContentPadding
     val lines = 2
+    // 文字拡大では印（▶ ■）に幅を渡さない＝「勤務表をつくる」が「勤務表…」に切れるため。
+    val icon = showIcon && !(compact && rowsStack())
     when {
         // [3.402.0] 「直し方を探す」の最中も「やめる」を出す。`stop()` は元から
         //   `running || fixSearching` を見て両方を戻す（3.284.0）のに、**このボタンのゲートだけ
         //   `ui.running` に限定**されており、探索中は止める手段が画面上に一つも無かった。
         ui.running || ui.fixSearching || ui.agentRunning -> {
             val stopContent: @Composable RowScope.() -> Unit = {
-                if (showIcon) { Icon(Icons.Filled.Stop, contentDescription = null); Spacer(Modifier.width(8.dp)) }
+                if (icon) { Icon(Icons.Filled.Stop, contentDescription = null); Spacer(Modifier.width(8.dp)) }
                 Text(stopButtonLabel(ui.running, ui.fixSearching, ui.agentRunning), style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
             val m = modifier.heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp)
@@ -1442,7 +1444,7 @@ internal fun PrimaryCommandButton(ui: UiState, vm: MagiViewModel, modifier: Modi
             // ホームでは思考誘導カードの大ボタンが主操作＝下部バーは外枠に落とす（主操作は画面に 1 つ、統合仕様 INV-09）。
             val label = if (!ui.hasResult) "勤務表をつくる" else "再作成"
             val content: @Composable RowScope.() -> Unit = {
-                if (showIcon) { Icon(Icons.Filled.PlayArrow, contentDescription = null); Spacer(Modifier.width(8.dp)) }
+                if (icon) { Icon(Icons.Filled.PlayArrow, contentDescription = null); Spacer(Modifier.width(8.dp)) }
                 Text(label, style = MaterialTheme.typography.titleMedium, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
             val m = modifier.heightIn(min = ScheduleLayoutMetrics.COMMAND_BUTTON_DP.dp)
@@ -1521,6 +1523,8 @@ internal fun MagiBottomNav(selected: Int, collapsed: Boolean = false, onExpand: 
         indicatorColor = cs.primary, selectedIconColor = cs.onPrimary, selectedTextColor = cs.primary,
         unselectedIconColor = cs.onSurfaceVariant, unselectedTextColor = cs.onSurfaceVariant,
     )
+    // 文字拡大でも「勤務表」の 3 文字が 1 行に入る所で止める（幅 360dp で 1 つ約 62dp）。
+    val tabFont = with(LocalDensity.current) { minOf(14.dp * fontScale, 20.dp).toSp() }
     // 画面の端から浮かせた角丸の帯（不透明・境界線で分ける＝影を使わない）。縮むと今のタブだけの小さな帯になり、押すと広がる。
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Surface(color = cs.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge, border = BorderStroke(1.dp, cs.outline),
@@ -1538,7 +1542,7 @@ internal fun MagiBottomNav(selected: Int, collapsed: Boolean = false, onExpand: 
                         selected = selected == i,
                         onClick = { onSelect(i) },
                         icon = { Icon(item.second, contentDescription = null) }, // [a11y] ラベル常時表示のためアイコンCDは重複回避で null
-                        label = { Text(item.first, style = MaterialTheme.typography.labelMedium) },
+                        label = { Text(item.first, style = MaterialTheme.typography.labelMedium, fontSize = tabFont, maxLines = 1, softWrap = false) },
                         alwaysShowLabel = true,
                         colors = itemColors,
                     )

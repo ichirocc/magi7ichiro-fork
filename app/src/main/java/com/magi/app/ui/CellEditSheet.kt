@@ -703,7 +703,11 @@ private fun SlotButton(
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text((if (selected) "✓ " else "") + symbol + (if (!canDo) " 外" else ""), color = fg, fontWeight = FontWeight.Bold, maxLines = 1)
+            // 文字拡大では「✓ 休」が枠に入らず記号のほうが消えるため、✓・記号・外を縦に積む。
+            val stacked = rowsStack()
+            val sep = if (stacked) "\n" else " "
+            Text((if (selected) "✓$sep" else "") + symbol + (if (!canDo) "${sep}外" else ""), color = fg, fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center, maxLines = if (stacked) 3 else 1)
             if (zeroCap) Text("上限0", style = MaterialTheme.typography.labelSmall, color = fg, maxLines = 1)
             if (wishMark) Text("希望", style = MaterialTheme.typography.labelSmall, color = ensureReadable(bg, MagiAccent.pink))
         }

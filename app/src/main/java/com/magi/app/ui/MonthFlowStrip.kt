@@ -37,8 +37,12 @@ internal fun MonthFlowStrip(steps: List<FlowStep>, onStep: (Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val (warnBg, warnFg) = magiWarnColors()
     Surface(color = cs.surfaceContainer, shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            steps.forEachIndexed { i, s ->
+        // 文字拡大では 4 つ横並びだと「つくる」が切れるため、2 つずつ 2 段にする。
+        val perRow = if (rowsStack()) 2 else steps.size.coerceAtLeast(1)
+        Column(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          steps.indices.chunked(perRow).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            row.forEach { i ->
+                val s = steps[i]
                 val now = s.state == FlowState.NOW
                 val done = s.state == FlowState.DONE
                 val check = s.state == FlowState.CHECK
@@ -64,6 +68,7 @@ internal fun MonthFlowStrip(steps: List<FlowStep>, onStep: (Int) -> Unit) {
                         textAlign = TextAlign.Center, maxLines = a11yMaxLines(LocalDensity.current.fontScale, base = 2), overflow = TextOverflow.Ellipsis)
                 }
             }
+          } }
         }
     }
 }

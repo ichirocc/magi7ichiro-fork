@@ -93,6 +93,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -502,7 +503,7 @@ internal fun ScheduleCommandBar(ui: UiState, vm: MagiViewModel, nav: ScheduleNav
     val tight = PaddingValues(horizontal = 8.dp)
     Surface(color = cs.surfaceContainer, tonalElevation = 2.dp, shadowElevation = 2.dp) {
         Row(
-            Modifier.fillMaxWidth().height(ScheduleLayoutMetrics.MERGED_BAR_DP.dp).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = ScheduleLayoutMetrics.MERGED_BAR_DP.dp).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val showWeeks = weeks.size > 1
@@ -957,14 +958,18 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
     var open by rememberSaveable { mutableStateOf(true) }
     // [シンプルデザイン融合②] 集計期間の read-only ラベル。月スナップショットモデルのため <> ナビは付けない（集計は常に現在の全期間）。
     val periodLabel = remember(ui.startDate, ui.days) { DayText.range(ui.startDate, 0, ui.days - 1) }
+    // 文字拡大では期間を見出しの下へ移す（見出しが 3 行に割れるため）。
+    val stacked = rowsStack()
+    val period = @Composable { Text(periodLabel, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MagiCardHeader("シフト集計",
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { open = !open }
                     .semantics { contentDescription = if (open) "シフト集計を閉じる" else "シフト集計を開く" },
                 trailing = {
-                    Text(periodLabel, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
+                    if (!stacked) period()
                     DisclosureText(if (open) "閉じる" else "開く", open, style = MaterialTheme.typography.labelMedium, color = cs.primary)
                 })
+            if (stacked) period()
             if (open) {
             MagiSegmentedControl(options = listOf("職員別", "日別"), selected = mode, onSelect = { mode = it })
             Text(tallyLegendText(staff = mode == 0), style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant)
@@ -988,7 +993,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                             val gi = groupOrder.indexOf(ui.staffGroupSymbols.getOrNull(i) ?: "").coerceAtLeast(0)
                             Box(Modifier.width(4.dp).fillMaxHeight().background(groupBandColor(gi)))
                             Spacer(Modifier.width(GRID_NAME_INSET - 4.dp))
-                            Text(ui.staffNames.getOrNull(i) ?: "$i", style = MaterialTheme.typography.bodySmall, color = cs.onSurface, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis)
+                            Text(ui.staffNames.getOrNull(i) ?: "$i", style = if (rowsStack()) gridNameStyle(nameW, fontScale) else MaterialTheme.typography.bodySmall, color = cs.onSurface, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis)
                         }
                         Box(Modifier.width(nameW).height(rowH).gridRowLine(cs.outline).padding(start = GRID_NAME_INSET), contentAlignment = Alignment.CenterStart) {
                             Text("計", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 1)
@@ -1492,12 +1497,18 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
                         // [検索] 一致する職員名を太字＋主色で強調（行は隠さず＝被覆の文脈を保つ）。
                         val nm = ui.staffNames.getOrNull(i) ?: "$i"
                         val hit = nameQuery.isNotBlank() && nm.contains(nameQuery, ignoreCase = true)
-                        Text(nm, style = MaterialTheme.typography.bodySmall, color = if (hit) cs.primary else cs.onSurface,
-                            fontWeight = if (hit) FontWeight.Bold else FontWeight.Normal, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false))
+                        val name: @Composable (Modifier, TextStyle) -> Unit = { m, st ->
+                            Text(nm, style = st, color = if (hit) cs.primary else cs.onSurface,
+                                fontWeight = if (hit) FontWeight.Bold else FontWeight.Normal, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis, modifier = m)
+                        }
                         // 回数の族（下限・上限・適切回数・個人の合計）はセルを持たないので名前の横に小さく ▼/▲。
-                        if (badge != null) Text(badge.glyph, fontSize = headFontSize, fontWeight = FontWeight.Normal, maxLines = 1,
-                            color = ensureReadable(if (rowTapped) cs.primary.copy(alpha = 0.12f).compositeOver(headerBg) else headerBg, vioSoftColor))
+                        val mark: @Composable () -> Unit = {
+                            if (badge != null) Text(badge.glyph, fontSize = headFontSize, fontWeight = FontWeight.Normal, maxLines = 1,
+                                color = ensureReadable(if (rowTapped) cs.primary.copy(alpha = 0.12f).compositeOver(headerBg) else headerBg, vioSoftColor))
+                        }
+                        // 文字拡大では印を名前の下へ置き、字は 4 文字が 1 行に入る大きさで止める（横に並べると「職…」しか残らない）。
+                        if (rowsStack()) Column(Modifier.weight(1f)) { name(Modifier, gridNameStyle(nameW, fontScale)); mark() }
+                        else { name(Modifier.weight(1f, fill = false), MaterialTheme.typography.bodySmall); mark() }
                     }
                 }
             }
@@ -1717,6 +1728,13 @@ private fun dayWashColor(accent: Color?, surface: Color): Color = accent?.copy(a
 
 private val GRID_TILE_RADIUS = CornerMetrics.INNER_DP.dp
 private val GRID_NAME_INSET = 16.dp
+
+/** 文字拡大のときの名前の列の字。端末の倍率で大きくしつつ、4 文字が 1 行に入る所で止める。 */
+@Composable
+private fun gridNameStyle(nameW: Dp, fontScale: Float): TextStyle = with(LocalDensity.current) {
+    val size = minOf((nameW - GRID_NAME_INSET - 4.dp) / 4.1f, 12.dp * fontScale)
+    MaterialTheme.typography.bodySmall.copy(fontSize = size.toSp(), lineHeight = (size * 1.25f).toSp())
+}
 
 /** 勤務表のシフトの塗り＝設定の色を面の色へ半分なじませた淡い色（保存している色は変えない）。 */
 internal fun shiftTile(color: Color, surface: Color): Color = color.copy(alpha = 0.5f).compositeOver(surface)
