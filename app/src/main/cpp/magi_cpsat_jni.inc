@@ -81,7 +81,7 @@ static constexpr int kPolishWindowPct = 50;
 // 一部だけ解き直す（magi_cpsat::improve）。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。
 //   最良の盤面は poll で読む（hard・weighted はエンジンの採点＝必須の重み込み・fair 込み）。止めるのは nativeCpsatStop。
 static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdouble maxSeconds, jint threads, jlong seed,
-                                   jintArray fixArr, int cohortK = 0) {
+                                   int cohortK, jlong evenPoints = 0, jintArray evenArr = nullptr) {
     jlongArray out = env->NewLongArray(7);
     if (h == 0 || out == nullptr) return out;
     auto* job = reinterpret_cast<CpsatJob*>(h);
@@ -91,13 +91,14 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
     env->GetIntArrayRegion(startArr, 0, (jsize)start.size(), start.data());
     magi_cpsat::ImproveOptions io;
     io.maxSeconds = maxSeconds; io.threads = threads; io.randomSeed = seed; io.stop = &job->stop;
-    io.wideCohort = fixArr == nullptr;   // 解き直しだけ（［そろえて組み直す］は回数の固定つきで今の区間のまま）
-    if (fixArr != nullptr) {
-        if (env->GetArrayLength(fixArr) != (jsize)((size_t)p.S * p.K)) return out;
-        io.fixCounts.assign((size_t)p.S * p.K, -1);
-        env->GetIntArrayRegion(fixArr, 0, (jsize)io.fixCounts.size(), io.fixCounts.data());
-        io.keepRangeOut = true;   // 固定していない (職員, シフト) も、個人の下限・上限からの外れ量を開始の盤面より増やさない
-    }
+    if (cohortK <= 0) {
+        if (evenPoints <= 0 || evenArr == nullptr || env->GetArrayLength(evenArr) != (jsize)p.K) return out;
+        io.evenPoints = evenPoints;
+        io.evenShifts.assign((size_t)p.K, 0);
+        env->GetIntArrayRegion(evenArr, 0, (jsize)p.K, io.evenShifts.data());
+        io.keepRangeOut = true;   // 個人の下限・上限からの外れ量を、開始の盤面より増やさない
+        io.skipProven = true;
+    } else io.wideCohort = true;
     io.onBest = [job](const std::vector<int>& b, long long hard, long long weighted) {
         std::lock_guard<std::mutex> g(job->mu);
         job->best = b; job->hard = hard; job->weighted = weighted; job->version++;
@@ -117,15 +118,14 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatCohort(JNIEnv* env, jclass, jlong h, jintArray startArr,
                                                   jdouble maxSeconds, jint threads, jlong seed, jint k) {
-    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, nullptr, k > 0 ? (int)k : 3);
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, k > 0 ? (int)k : 3);
 }
 
-// 回数を固定して解き直す（［そろえて組み直す］）。fixCounts は S*K（-1 は固定しない）。戻り値は cpsatImproveImpl。
-//   固定していない (職員, シフト) も、個人の下限・上限からの外れ量を開始の盤面より増やさない（ImproveOptions::keepRangeOut）。
+// グループ内の回数をそろえる（ImproveOptions::evenPoints）。evenShifts は K 個（0 以外がそろえるシフト）。戻り値は cpsatImproveImpl（重みは evenPoints で見た点）。
 extern "C" JNIEXPORT jlongArray JNICALL
-Java_com_magi_app_v6_CpsatBridge_nativeCpsatImproveFixedCounts(JNIEnv* env, jclass, jlong h, jintArray startArr,
-                                                              jdouble maxSeconds, jint threads, jlong seed, jintArray fixArr) {
-    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, fixArr);
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatEven(JNIEnv* env, jclass, jlong h, jintArray startArr,
+                                                jdouble maxSeconds, jint threads, jlong seed, jlong evenPoints, jintArray evenShifts) {
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, 0, evenPoints, evenShifts);
 }
 
 // 読む。戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が変わっていて out の長さが S*T なら盤面も写す。
