@@ -1,0 +1,79 @@
+START hard=0 W=41771 c42=8 c42s=0
+PAIR fam=c42 rule=2 day=1 staff=5/0 shift=0/0 free=LOCK/LOCK
+  BOTHLOCK
+PAIR fam=c42 rule=2 day=5 staff=5/0 shift=0/0 free=5/LOCK
+  SWAP 1day=1099511627776 2day=13159 3day=13359 (n=146)
+  BREAK day OPT dH=0 dW=8560 | c1+45 c3-1 c42-1 low-1 high-1
+  BREAK win7 OPT dH=0 dW=7959 | c1+40 c3-2 c3mn+1 high-1 weekly-1
+  BREAK row3:1 OPT dH=0 dW=6798 | c1+36 c3+1 c42-1 low-1 high-1 weekly-2
+  BREAK row3:2 OPT dH=0 dW=6798 | c1+36 c3+1 c42-1 low-1 high-1 weekly-2
+  BREAK row3:3 OPT dH=0 dW=6798 | c1+36 c3+1 c42-1 low-1 high-1 weekly-2
+  BREAK row3:4 OPT dH=0 dW=6798 | c1+36 c3+1 c42-1 low-1 high-1 weekly-2
+  BREAK row3:6 OPT dH=0 dW=6798 | c1+36 c3+1 c42-1 low-1 high-1 weekly-2
+  BREAK row3:7 OPT dH=0 dW=6798 | c1+36 c3+1 c42-1 low-1 high-1 weekly-2
+  BREAK row3:8 OPT dH=0 dW=4944 | c1+28 c3-3 c3mn-1 low-1 high-1 weekly+4
+  BREAK row3:9 OPT dH=0 dW=6798 | c1+36 c3+1 c42-1 low-1 high-1 weekly-2
+PAIR fam=c42 rule=2 day=11 staff=5/0 shift=0/0 free=5/5
+  SWAP 1day=1099511627776 2day=323 3day=923 (n=720)
+  BREAK day OPT dH=0 dW=22741 | c1+115 c2-1 c3-1 c3mn+1 c42-1 low-1 high-1 weekly+1
+  BREAK win7 OPT dH=0 dW=323 | c1+1 c3-4 c3mn+1 weekly+3
+  BREAK row3:1 OPT dH=0 dW=3042 | c1+17 c3-3 c3m-4 c3mn-1 c42-1 weekly+2
+  BREAK row3:2 OPT dH=0 dW=3042 | c1+17 c3-3 c3m-4 c3mn-1 c42-1 weekly+2
+  BREAK row3:3 OPT dH=0 dW=3042 | c1+17 c3-3 c3m-4 c3mn-1 c42-1 weekly+2
+  BREAK row3:4 OPT dH=0 dW=1503 | c1+3 c3-2 c3m-2 c3mn+1 c42-1 low+1 high+2 fair+4 weekly+3
+  BREAK row3:6 OPT dH=0 dW=3042 | c1+17 c3-3 c3m-4 c3mn-1 c42-1 weekly+2
+  BREAK row3:7 OPT dH=0 dW=3042 | c1+17 c3-3 c3m-4 c3mn-1 c42-1 weekly+2
+  BREAK row3:8 OPT dH=0 dW=222 | c1+2 c3-6 c3m-2 c42-1 weekly+2
+  BREAK row3:9 OPT dH=0 dW=1024 | c1+7 c3-6 c3m-2 c3mn-1 c42-1 weekly+4
+PAIR fam=c42 rule=2 day=17 staff=5/0 shift=0/0 free=5/5
+  SWAP 1day=1099511627776 2day=257 3day=541 (n=755)
+  BREAK day OPT dH=0 dW=65559 | c1+328 c3-1 c42-1 covO+1 high-1 fair+3 weekly-1
+  BREAK win7 OPT dH=0 dW=257 | c1+1 c3+2 c3m+1 weekly-3
+  BREAK row3:1 OPT dH=0 dW=257 | c1+1 c3+2 c3m+1 weekly-3
+  BREAK row3:2 OPT dH=0 dW=31632 | c1+162 c2-1 c3-1 c3m-4 c3mn-1 c42-2 low-1 high-1 weekly-8
+  BREAK row3:3 OPT dH=0 dW=33522 | c1+170 c3-1 c3m-2 c42-1 low-1 high-1 weekly+2
+  BREAK row3:4 OPT dH=0 dW=10256 | c1+53 c2-1 c3m-3 c42-1 covO-1 low-1 weekly+6
+  BREAK row3:6 OPT dH=0 dW=8321 | c1+41 c3m-2 c3mn+3 c42-2 low-1 high-1 weekly+1
+  BREAK row3:7 OPT dH=0 dW=33522 | c1+170 c3-1 c3m-2 c42-1 low-1 high-1 weekly+2
+  BREAK row3:8 OPT dH=0 dW=2546 | c1+15 c3-3 low-1 high-1 weekly+6
+  BREAK row3:9 OPT dH=0 dW=25053 | c1+126 c3-3 c3m-2 c3mn-2 covO-1 low+1 high+1 weekly+3
+PAIR fam=c42 rule=2 day=26 staff=5/0 shift=0/0 free=LOCK/LOCK
+  BOTHLOCK
+PAIR fam=c42 rule=5 day=29 staff=5/0 shift=2/0 free=5/5
+  SWAP 1day=1099511627776 2day=3678 3day=1279 (n=854)
+  BREAK day OPT dH=0 dW=1510 | c1+9 c3m-1 c3mn-1 c42-1 covO-1
+  BREAK win7 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:1 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:2 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:3 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:4 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:6 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:7 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:8 OPT dH=0 dW=1 | c1+1 c3mn-1 weekly+1
+  BREAK row3:9 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+PAIR fam=c42 rule=6 day=13 staff=5/0 shift=0/2 free=5/5
+  SWAP 1day=28562 2day=23906 3day=1103 (n=626)
+  BREAK day OPT dH=0 dW=28562 | c1+141 c3m-1 c3mn+1 c42-1 fair+4 weekly+2
+  BREAK win7 FEAS dH=0 dW=1081 | c1+3 c3m-1 c3mn+1 high+1 fair+2 weekly+1
+  BREAK row3:1 OPT dH=0 dW=23891 | c1+119 c3-1 c3m-2 fair+3 weekly+1
+  BREAK row3:2 OPT dH=0 dW=76428 | c1+385 c3-4 c3m-5 c42-2 covO+1 low-1 high-1 weekly-2
+  BREAK row3:3 INFEAS
+  BREAK row3:4 OPT dH=0 dW=979 | c1-1 c3mn+2 c42-1 low+1 high+2 fair+4 weekly-1
+  BREAK row3:6 OPT dH=0 dW=67324 | c1+336 c3-2 c3mn+2 c42-2 high-1 weekly+4
+  BREAK row3:7 INFEAS
+  BREAK row3:8 OPT dH=0 dW=65 | c1+2 c3-2 c3m-4 c3mn-1 c42-1 weekly+5
+  BREAK row3:9 OPT dH=0 dW=2167 | c1+13 c3-6 c3m-4 c3mn-1 c42-2 weekly+7
+PAIR fam=c42 rule=6 day=28 staff=5/0 shift=0/2 free=5/5
+  SWAP 1day=4960 2day=5258 3day=1279 (n=724)
+  BREAK day OPT dH=0 dW=4960 | c1+23 c3m-1 c3mn+1 c42-1 fair+4
+  BREAK win7 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:1 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:2 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:3 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:4 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:6 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:7 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+  BREAK row3:8 OPT dH=0 dW=65 | c1+2 c3-2 c3m-4 c3mn-1 c42-1 weekly+5
+  BREAK row3:9 OPT dH=0 dW=300 | c1+3 c3-2 c3m-2 c3mn-1 c42-1
+ALL2 improving=0 best=0 staff 0/0 day 0/0
+FLOOR OPT c42=2 c42s=0 hard=0
