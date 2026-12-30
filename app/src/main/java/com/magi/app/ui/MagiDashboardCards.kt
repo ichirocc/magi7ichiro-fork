@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.layout.height
@@ -1744,22 +1745,29 @@ private fun ConfirmRow(
         val s = item.staff; val d = item.day
         when { s != null && d != null -> onShowCell(s, d); s != null -> onFocusStaff(s); d != null -> onShowDay(d) }
     }.semantics { contentDescription = "${item.title} ${item.sub}・" + (if (dayOnly) "タップで勤務表の該当日へ" else "タップで直し方を探す") }
+    val fontScale = LocalDensity.current.fontScale
+    // [3.483.0 A-3] 行の押下で起きることをそのまま言う。
+    val action: @Composable () -> Unit = {
+        if (clickable) Text(if (dayOnly) "勤務表→" else if (item.day != null) "勤務を見る" else "直し方を探す", style = MaterialTheme.typography.labelMedium,
+            color = ensureReadable(cs.surfaceVariant, MagiAccent.blue))
+    }
+    // 文字拡大では右の「勤務を見る」が名前の幅を奪うため、名前の下へ移す。
+    val stacked = rowsStack()
     Surface(color = cs.surfaceVariant, shape = MaterialTheme.shapes.small, modifier = m) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Surface(color = bg, shape = MaterialTheme.shapes.small) {
-                Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.defaultMinSize(46.dp, 46.dp).then(if (stacked) Modifier.padding(horizontal = 4.dp) else Modifier), contentAlignment = Alignment.Center) {
                     // 3 字（要調整）は 1 段小さい字で 46dp の枠に収める。
                     Text(item.mark, color = fg, style = if (item.mark.length >= 3) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(item.sub, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (stacked && item.staff != null && item.day != null) item.title.substringBeforeLast(' ') + "\n" + item.title.substringAfterLast(' ') else item.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, maxLines = if (stacked) 2 else a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis)
+                Text(item.sub, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = a11yMaxLines(fontScale), overflow = TextOverflow.Ellipsis)
+                if (stacked) action()
             }
-            // [3.483.0 A-3] 行の押下で起きることをそのまま言う。
-            if (clickable) Text(if (dayOnly) "勤務表→" else if (item.day != null) "勤務を見る" else "直し方を探す", style = MaterialTheme.typography.labelMedium,
-                color = ensureReadable(cs.surfaceVariant, MagiAccent.blue))
+            if (!stacked) action()
         }
     }
 }

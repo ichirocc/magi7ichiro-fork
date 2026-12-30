@@ -322,9 +322,11 @@ class OptimizationWorker(
             // [3.412.0/B-08] 停止経路だけがバブルを片付けていなかった。完了・失敗は postDone で
             //   進行中(ongoing)を解いて自動消去できる形にするのに、停止すると「計算中…」の
             //   バブルが**画面に残り続ける**（`setOngoing(true)` はユーザーが払えない）。
-            //   所有者のときだけ消す（置き換えられた旧実行が新実行のバブルを消さないため）。
-            if (owned) runCatching { BubbleSupport.clear(ctx) }
-            terminal(if (owned) "停止（片付け済み）" else "停止（所有権が無いため片付けなし）")
+            //   置き換えられた旧実行が新実行のバブルを消さないよう、所有者のときと、動いている実行がもう無いときだけ消す。
+            //   ［やめる］は画面側が先に所有の印ごと片付けるため、所有者だけを条件にすると必ず残る。
+            val stoppedByScreen = !owned && runCatching { activeRunId(ctx) }.getOrDefault(-1L) == 0L
+            if (owned || stoppedByScreen) runCatching { BubbleSupport.clear(ctx) }
+            terminal(if (owned) "停止（片付け済み）" else if (stoppedByScreen) "停止（画面側で片付け済み）" else "停止（所有権が無いため片付けなし）")
             throw e
         } catch (e: Throwable) {
             // [3.406.0/B-03] `Exception` では `Error`(OOM 等)を拾えず、失敗通知も後片付けも走らないまま

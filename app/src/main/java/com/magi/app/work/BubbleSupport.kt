@@ -108,14 +108,15 @@ object BubbleSupport {
         runCatching { ShortcutManagerCompat.pushDynamicShortcut(ctx, info) }
     }
 
-    private fun bubbleIntent(ctx: Context): PendingIntent =
+    /** [mutable]＝バブルに付ける側。変更できない PendingIntent をバブルに付けると、端末が通知ごと断る（targetSdk 31+）。 */
+    private fun bubbleIntent(ctx: Context, mutable: Boolean = false): PendingIntent =
         PendingIntent.getActivity(
             ctx,
-            0,
+            if (mutable) 1 else 0,
             Intent(ctx, BubbleActivity::class.java)
                 .setAction(Intent.ACTION_VIEW)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            (if (mutable) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE) or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
     private fun bubbleMetadata(
@@ -124,7 +125,7 @@ object BubbleSupport {
         suppressNotification: Boolean,
     ): NotificationCompat.BubbleMetadata =
         NotificationCompat.BubbleMetadata.Builder(
-            bubbleIntent(ctx),
+            bubbleIntent(ctx, mutable = true),
             IconCompat.createWithResource(ctx, R.mipmap.ic_launcher),
         )
             .setDesiredHeight(600)
@@ -165,6 +166,7 @@ object BubbleSupport {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(NID_BUBBLE, n) }
+            .onFailure { android.util.Log.w("MagiBubble", "進み具合の通知を出せませんでした", it) }
     }
 
     fun postProgress(ctx: Context, message: String) =
