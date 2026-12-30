@@ -1,0 +1,24 @@
+--- a/magi_cpsat.h
++++ b/magi_cpsat.h
+@@ -99,6 +99,7 @@
+         if (f & 4096u) addAllHands();
+     }
+ 
++    sat::LinearExpr covOSum_;
+     const sat::LinearExpr& hardCount() const { return hardCount_; }
+     const sat::LinearExpr& weighted() const { return weighted_; }
+     // 第 2 段で最小にする式＝重み付き＋fair（[addFair]、実際の fair 以下・母集団が決まる群は一致）。
+@@ -780,11 +781,11 @@
+             long long cg;
+             if (isConst(got, cg)) {
+                 addHard(sat::LinearExpr(std::max(0LL, (long long)lmin - cg)), hw_.covU);
+-                addSoft(sat::LinearExpr(std::max(0LL, cg - lmax)), p_.w.covO);
++                addSoft(sat::LinearExpr(std::max(0LL, cg - lmax)), p_.w.covO);covOSum_ += std::max(0LL, cg - lmax);
+                 continue;
+             }
+             if (lmin > 0) { auto u = cp_.NewIntVar({0, lmin}); cp_.AddGreaterOrEqual(u + got, lmin); addHard(u, hw_.covU); }
+-            if (lmax < S) { auto o = cp_.NewIntVar({0, S}); cp_.AddGreaterOrEqual(o - got, -(long long)lmax); addSoft(o, p_.w.covO); }
++            if (lmax < S) { auto o = cp_.NewIntVar({0, S}); cp_.AddGreaterOrEqual(o - got, -(long long)lmax); addSoft(o, p_.w.covO); covOSum_ += o; }
+         }
+     }
+ };

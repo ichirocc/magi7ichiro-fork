@@ -1,0 +1,21 @@
+CUT,golden_state.s21.flat,now,1,0,60397,60397,0,46684,3,4,0,0,0,0.0
+CUT,golden_state.s21.flat,new,1,0,60397,60397,0,46392,3,4,6,0,0,13.3
+CUT,golden_state.s22.flat,now,1,0,62101,62101,0,42100,2,2,0,0,0,0.0
+  cut day 27 half 3 -4516 covO 2->1
+CUT,golden_state.s22.flat,new,1,0,62101,57585,0,50143,2,2,4,1,0,4.5
+CUT,golden_state.s23.flat,now,1,0,53990,53990,0,45001,3,2,0,0,0,0.0
+  cut day 27 half 7 -3097 covO 3->2
+CUT,golden_state.s23.flat,new,1,0,53990,50893,0,46418,3,1,9,1,0,15.0
+CUT,sept2026.flat,now,1,0,61806,61806,0,61256,20,18,0,0,0,0.0
+CUT,sept2026.flat,new,1,0,61806,61806,0,61609,20,20,21,0,9,15.0
+CUT,golden_state.s21.flat,new,2,0,60397,60397,0,46596,3,2,6,0,0,12.5
+CUT,golden_state.s21.flat,now,2,0,60397,60397,0,45525,3,3,0,0,0,0.0
+  cut day 27 half 3 -4516 covO 2->1
+CUT,golden_state.s22.flat,new,2,0,62101,57585,0,45095,2,1,4,1,0,4.4
+CUT,golden_state.s22.flat,now,2,0,62101,62101,0,49631,2,2,0,0,0,0.0
+  cut day 27 half 7 -3097 covO 3->2
+CUT,golden_state.s23.flat,new,2,0,53990,50893,0,44687,3,2,10,1,0,15.0
+CUT,golden_state.s23.flat,now,2,0,53990,53990,0,45837,3,5,0,0,0,0.0
+CUT,sept2026.flat,new,2,0,61806,61806,0,61571,20,19,21,0,9,15.0
+CUT,sept2026.flat,now,2,0,61806,61806,0,61634,20,19,0,0,0,0.0
+DONE

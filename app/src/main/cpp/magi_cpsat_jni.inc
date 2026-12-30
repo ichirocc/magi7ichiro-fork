@@ -81,7 +81,7 @@ static constexpr int kPolishWindowPct = 50;
 // 一部だけ解き直す（magi_cpsat::improve）。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。
 //   最良の盤面は poll で読む（hard・weighted はエンジンの採点＝必須の重み込み・fair 込み）。止めるのは nativeCpsatStop。
 static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdouble maxSeconds, jint threads, jlong seed,
-                                   int cohortK, jlong evenPoints = 0, jintArray evenArr = nullptr) {
+                                   int cohortK, jlong evenPoints = 0, jintArray evenArr = nullptr, int dayLo = -1, int dayHi = -1) {
     jlongArray out = env->NewLongArray(7);
     if (h == 0 || out == nullptr) return out;
     auto* job = reinterpret_cast<CpsatJob*>(h);
@@ -104,7 +104,7 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
         job->best = b; job->hard = hard; job->weighted = weighted; job->version++;
     };
     if (cohortK > 0) io.subSeconds = 3.0;
-    const auto r = cohortK > 0 ? magi_cpsat::polishBoard(p, start, io, cohortK, kPolishWindowPct) : magi_cpsat::improve(p, start, io);
+    const auto r = dayLo >= 0 ? magi_cpsat::solveDays(p, start, io, dayLo, dayHi) : cohortK > 0 ? magi_cpsat::polishBoard(p, start, io, cohortK, kPolishWindowPct) : magi_cpsat::improve(p, start, io);
     {
         std::lock_guard<std::mutex> g(job->mu);
         if (!r.board.empty()) { job->best = r.board; job->hard = r.hard; job->weighted = r.weighted; job->version++; }
@@ -126,6 +126,13 @@ extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatEven(JNIEnv* env, jclass, jlong h, jintArray startArr,
                                                 jdouble maxSeconds, jint threads, jlong seed, jlong evenPoints, jintArray evenShifts) {
     return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, 0, evenPoints, evenShifts);
+}
+
+// lo〜hi 日×全員だけを 1 回解く（magi_cpsat::solveDays）。戻り値は cpsatImproveImpl。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatDays(JNIEnv* env, jclass, jlong h, jintArray startArr,
+                                                jdouble maxSeconds, jint threads, jlong seed, jint lo, jint hi) {
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, 3, 0, nullptr, std::max(0, (int)lo), (int)hi);
 }
 
 // 読む。戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が変わっていて out の長さが S*T なら盤面も写す。
