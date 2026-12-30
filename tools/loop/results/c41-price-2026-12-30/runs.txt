@@ -1,0 +1,10 @@
+RUN,blocked_covu_state,1,main,65,4,55959,320066,12
+FAM,blocked_covu_state,1,main,end,c1:48;c3m:14;c3mn:5;c41:26;c42:3;covU:4;covO:2;low:10;high:7;fair:16;weekly:199
+RUN,golden_state,1,main,65,0,38779,320057,17
+FAM,golden_state,1,main,end,c1:157;c2:4;c3:45;c3m:46;c3mn:3;c41:13;c42:8;covO:2;low:11;high:9;fair:4;weekly:159
+RUN,oct2026_grid_state,1,main,65,9,101752,320027,14
+FAM,oct2026_grid_state,1,main,end,c1:39;c3n:4;c41:29;c42:5;c41s:23;c42s:24;covU:4;covO:3;low:2;high:17;apt:37;fair:48;weekly:242;c3w:1
+RUN,sample_state_v6,1,main,65,1,12540,320037,5
+FAM,sample_state_v6,1,main,end,c1:1;c3:58;c3n:1;c3m:25;c41:13;c42:8;low:4;high:1;fair:2;weekly:160
+RUN,sept2026_state,1,main,65,0,60980,319999,20
+FAM,sept2026_state,1,main,end,c1:245;c3m:59;c3mn:1;c41:20;c42:2;covO:19;low:15;high:26;apt:6;fair:14;weekly:190
