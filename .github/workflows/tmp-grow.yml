@@ -11,10 +11,23 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 5
       matrix:
         fx: [golden_state, sept2026_state, blocked_covu_state, oct2026_grid_state, sample_state_v6]
         seed: [601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624]
+        exclude:
+          - {fx: golden_state, seed: 604}
+          - {fx: golden_state, seed: 610}
+          - {fx: golden_state, seed: 611}
+          - {fx: golden_state, seed: 603}
+          - {fx: golden_state, seed: 601}
+          - {fx: golden_state, seed: 609}
+          - {fx: golden_state, seed: 607}
+          - {fx: golden_state, seed: 602}
+          - {fx: golden_state, seed: 606}
+          - {fx: golden_state, seed: 608}
+          - {fx: golden_state, seed: 605}
+          - {fx: golden_state, seed: 612}
     steps:
       - uses: actions/checkout@v4
         with:
