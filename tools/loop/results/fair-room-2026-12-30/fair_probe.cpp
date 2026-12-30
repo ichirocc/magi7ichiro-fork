@@ -57,6 +57,12 @@ int main(int argc,char**argv){
         if(ok){long long h,w,bd[24];score(nb,h,w,bd);if(h<h0||w<w0){imp++;bestW=std::min(bestW,w);printf("  g%d(dev %lld)+",g,d);for(size_t e=0;e<mask.size();e++)if(mask[e])printf("s%d ",others[e]);printf(": ");dump("better",h,w,bd);}}
       }while(std::next_permutation(mask.begin(),mask.end()));}
     printf("GROUP extra=%d solves=%d optimal=%d improved=%d best=%lld (from %lld)\n",extra,tot,opt,imp,bestW,w0);return 0;}
+  if(mode=="lam"){ // arg=lambda
+    MagiProblem q=p;q.w.fair=(int)arg;magi_cpsat::ImproveOptions io;io.maxSeconds=secs;io.threads=wk;io.keepRangeOut=true;io.skipProven=true;
+    std::vector<int>st0=b;if(const char*sf=getenv("START")){std::ifstream f(sf);st0.clear();int x;while(f>>x)st0.push_back(x);}if(const char*sd=getenv("SEED"))io.randomSeed=atoll(sd);io.wideCohort=getenv("WIDE")!=nullptr;auto r=magi_cpsat::improve(q,st0,io,hw);long long h,w,bd[24];score(r.board,h,w,bd);int mv=0;for(size_t i=0;i<b.size();i++)mv+=b[i]!=r.board[i];
+    printf("LAM %g %.0fs iters=%lld acc=%lld: fair %lld->%lld other %+lld net %+lld hard %lld->%lld cells %d |",arg,r.wallSeconds,r.iters,r.accepted,bd0[17],bd[17],(w-bd[17]*p.w.fair)-(w0-bd0[17]*p.w.fair),w-w0,h0,h,mv);
+    for(int i=0;i<24;i++)if(bd[i]!=bd0[i]&&i!=17)printf(" %s%+lld",NM[i],bd[i]-bd0[i]);printf("\n");
+    if(argc>7){std::ofstream f(argv[7]);for(int x:r.board)f<<x<<" ";}return 0;}
   if(mode=="price"){ // free=argv[7] comma list; min nonfair s.t. fair<=fair0-arg
     std::vector<int>force=b;std::stringstream ss(argv[7]);std::string t;while(std::getline(ss,t,','))for(int j=0;j<T;j++)force[(size_t)atoi(t.c_str())*T+j]=-1;
     magi_cpsat::Options o;o.workers=wk;o.maxSeconds=secs;o.force=force;if(getenv("PIN"))magi_cpsat::improve_detail::pinWindow(p,b,o.countMin,o.countMax);magi_cpsat::Model m(p,hw);m.build(b,o);m.cp().AddLessOrEqual(m.hardCount(),h0);
