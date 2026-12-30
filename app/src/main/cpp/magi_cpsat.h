@@ -1657,4 +1657,37 @@ private:
     }
 };
 
+// 指定シフト以外の日（freeDay）の不足日数の最少（Kotlin FreeDayFloor、3.727.197）。ほかの SOFT は見ず、必須の件数を hardCap 以下に保つ。
+//   hardCap < 0 は盤面 board の必須の件数。fixedCounts＝固定した回数（下限＝上限）を board より目標から離さない。
+//   lo は証明した下限、hi は見つけた最少（無ければ -1）。lo == hi なら最少と証明済み。
+struct FreeDayFloor { long long lo = 0, hi = -1, hard = -1; };
+inline FreeDayFloor freeDayFloor(const MagiProblem& src, const std::vector<int>& board, long long hardCap, bool fixedCounts, const Options& base) {
+    FreeDayFloor res;
+    res.hard = hardCap >= 0 ? hardCap : improve_detail::scoreOf(src, HardW(), board).hard;
+    MagiProblem p = src;
+    p.w = SoftW{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0};
+    const HardW none{0, 0, 0, 0, 0, 0};   // 必須は件数の上限だけで見る＝最小にする式は不足日数だけ
+    Options o = base;
+    o.families = 16u | 32u | 256u | 2048u;
+    if (fixedCounts) improve_detail::pinWindow(p, board, o.countMin, o.countMax);
+    Model m(p, none);
+    m.build(board, o);
+    m.cp().AddLessOrEqual(m.hardCount(), res.hard);
+    m.cp().Minimize(m.objective());
+    auto proto = m.cp().Build();
+    const auto t0 = std::chrono::steady_clock::now();
+    completeHint(proto, o, std::min(2.0, o.maxSeconds));
+    const double left = o.maxSeconds - std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    if (left <= 0.05) return res;
+    sat::Model env;
+    env.Add(sat::NewSatParameters(params(o, left)));
+    std::atomic<bool> phaseStop{false};
+    const auto relay = linkStop(env, phaseStop, o);
+    const auto r = sat::SolveCpModel(proto, &env);
+    if (r.status() != sat::OPTIMAL && r.status() != sat::FEASIBLE) return res;
+    res.hi = std::llround(r.objective_value());
+    res.lo = r.status() == sat::OPTIMAL ? res.hi : std::max(0LL, (long long)std::ceil(r.best_objective_bound() - 1e-6));
+    return res;
+}
+
 }  // namespace magi_cpsat
