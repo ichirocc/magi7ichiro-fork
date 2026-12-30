@@ -1,4 +1,4 @@
-// 曜日の偏り（weekly）の余地を測る（TOOL・出力不変）。cpsat_weekly_room <flat> floor | cycle [人数の上限=4、7 まで] | solve|tie <秒> fix|free（回数を固定/自由）。
+// 曜日の偏り（weekly）の余地を測る（TOOL・出力不変）。cpsat_weekly_room <flat> floor | cycle [人数の上限=4、7 まで] | solve|tie <秒> fix|free（回数を固定/自由） | arm <秒> base|cols|whole|half <種>。
 //   組み方は cpsat_window_solve.cpp と同じ（-pthread）
 //  floor: 残りを「回数が 7 で割り切れない分」「希望で固まった分」「直せる分」に分ける
 //  cycle: 1 人の回数も日ごとの人数も変えない、k 人×k 日の巡回交換（同じ 2 シフト）を数え、採れるだけ採る
@@ -61,6 +61,28 @@ int main(int argc, char** argv) {
         if (r.status() != sat::OPTIMAL && r.status() != sat::FEASIBLE) { printf("SOLVE %s %s 解なし\n", argv[1], argv[4]); return 0; }
         auto nb = m.boardFrom(r); Sc s1 = score(p, nb);
         printf("%s %s 回数%s %.0fs %s 必須%lld→%lld 点%lld→%lld (%.2f%%) 下限%.0f |", mode.c_str(), argv[1], fix ? "固定" : "自由", secs, r.status() == sat::OPTIMAL ? "最適" : "可能解", s0.hard, s1.hard, s0.w, s1.w, 100.0*(s1.w-s0.w)/s0.w, r.best_objective_bound()); diff(s0, s1); return 0;
+    }
+    if (mode == "arm") {   // 同じ盤面・同じ秒数で比べる: base＝今の仕上げ、cols＝2〜3 つの曜日の列×全員、whole＝盤面全体で回数固定、half＝base 半分→cols 半分
+        const std::string arm = argv[4]; const double secs = atof(argv[3]); const long long seed = atoll(argv[5]); magi_cpsat::HardW hw;
+        auto clk0 = std::chrono::steady_clock::now(); auto el = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - clk0).count(); };
+        long long iters = 0, opt = 0, acc = 0; std::vector<int> start = cur; Sc best = s0;
+        const double polishSecs = arm == "base" ? secs : arm == "half" ? secs / 2 : 0;
+        if (polishSecs > 0) { magi_cpsat::ImproveOptions io; io.maxSeconds = polishSecs; io.subSeconds = 3; io.threads = 4; io.randomSeed = seed; io.wideCohort = true;
+            auto r = magi_cpsat::polishBoard(p, cur, io, 3, 50); if (!r.board.empty()) { cur = r.board; best = score(p, cur); } iters = r.iters; opt = r.optimal; acc = r.accepted; }
+        std::vector<std::vector<int>> sets; for (int a = 0; a < 7; a++) for (int b = a + 1; b < 7; b++) { sets.push_back({a, b}); for (int c = b + 1; c < 7; c++) sets.push_back({a, b, c}); }
+        std::mt19937_64 rng(seed); std::shuffle(sets.begin(), sets.end(), rng); size_t at = 0, idle = 0;
+        while (arm != "base" && el() < secs - 0.3 && (arm == "whole" ? iters == 0 : idle < sets.size())) {
+            magi_cpsat::Options o; o.workers = 4; o.randomSeed = (long long)(rng() & 0x7fffffff); o.fairFixedRef = arm != "whole"; o.force = cur;
+            if (arm == "whole") { o.force.assign(cur.size(), -1); o.fixCounts.assign((size_t)S*K, 0); for (int i = 0; i < S; i++) for (int j = 0; j < T; j++) o.fixCounts[(size_t)i*K + cur[(size_t)i*T+j]]++; }
+            else { const auto& w = sets[at++ % sets.size()]; for (int i = 0; i < S; i++) for (int j = 0; j < T; j++) if (std::count(w.begin(), w.end(), wd(j))) o.force[(size_t)i*T+j] = -1; magi_cpsat::improve_detail::pinWindow(p, cur, o.countMin, o.countMax); }
+            magi_cpsat::Model m(p, hw); m.build(cur, o); m.cp().AddLessOrEqual(m.hardCount(), best.hard); m.cp().Minimize(m.objective());
+            auto proto = m.cp().Build(); magi_cpsat::completeHint(proto, o, 1.0); sat::Model env; const double left = std::max(0.05, secs - el());
+            env.Add(sat::NewSatParameters(magi_cpsat::params(o, arm == "whole" ? left : std::min(4.0, left)))); auto r = sat::SolveCpModel(proto, &env); iters++; idle++; if (r.status() == sat::OPTIMAL) opt++;
+            if (r.status() != sat::OPTIMAL && r.status() != sat::FEASIBLE) continue;
+            auto nb = m.boardFrom(r); Sc n = score(p, nb);
+            if ((n.hard < best.hard || (n.hard == best.hard && n.w < best.w)) && magi_cpsat::improve_detail::pinsKept(p, start, nb)) { cur = nb; best = n; acc++; idle = 0; }
+        }
+        const char* nm = strrchr(argv[1], '/'); printf("ARM,%s,%s,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%.1f\n", nm ? nm + 1 : argv[1], arm.c_str(), seed, s0.hard, best.hard, s0.w, best.w, s0.bd[18], best.bd[18], iters, opt, acc, el()); return 0;
     }
     // cycle: 1 人分に分かれる族だけの問題 q（日・グループにまたがる族を外す）で 1 人の 2 日の入れ替えの差を出し、足して見積もる
     MagiProblem q = p; std::fill(q.need1.begin(), q.need1.end(), -1); std::fill(q.need2.begin(), q.need2.end(), -1);
