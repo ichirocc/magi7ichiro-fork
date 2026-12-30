@@ -240,5 +240,28 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatFreeDayFloor(JNIEnv* env, jclass, jl
     return out;
 }
 
+// 全員がそろう日の 1 つの窓をそろえる（magi_cpsat::allHandsWeek）。戻り値 [状態, 盤面 S*T]、見つからなければ長さ 1（状態 3＝この範囲には無い）。
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatAllHandsWeek(JNIEnv* env, jclass, jlong h, jintArray startArr, jint rule, jint win,
+                                                        jdouble maxSeconds, jint workers, jlong seed) {
+    std::vector<jint> flat{0};
+    if (h != 0 && startArr != nullptr) {
+        auto* job = reinterpret_cast<CpsatJob*>(h);
+        const MagiProblem& p = *job->p;
+        std::vector<int> start((size_t)p.S * p.T, -1);
+        if (env->GetArrayLength(startArr) == (jsize)start.size()) {
+            env->GetIntArrayRegion(startArr, 0, (jsize)start.size(), start.data());
+            magi_cpsat::Options o;
+            o.maxSeconds = maxSeconds; o.workers = workers; o.randomSeed = seed; o.stop = &job->stop;
+            const auto r = magi_cpsat::allHandsWeek(p, start, rule, win, o);
+            flat[0] = r.status;
+            flat.insert(flat.end(), r.board.begin(), r.board.end());
+        }
+    }
+    jintArray out = env->NewIntArray((jsize)flat.size());
+    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    return out;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatAvailable(JNIEnv*, jclass) { return JNI_TRUE; }

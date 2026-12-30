@@ -31,6 +31,8 @@ object CpsatBridge {
     @JvmStatic external fun nativeCpsatDayCapRelief(handle: Long, input: IntArray, inputHard: Long, maxSeconds: Double, workers: Int, seed: Long): IntArray
     /** 指定シフト以外の日の不足日数の最少（`magi_cpsat::freeDayFloor`）。戻り値 [下限, 見つけた最少（-1＝無し）, 必須の件数の上限]。[FreeDayFloor] だけが呼ぶ。 */
     @JvmStatic external fun nativeCpsatFreeDayFloor(handle: Long, board: IntArray, hardCap: Long, fixedCounts: Boolean, seconds: Double, workers: Int): LongArray
+    /** 全員がそろう日の規則 [rule] の窓 [win] をそろえる（`magi_cpsat::allHandsWeek`）。戻り値 [状態, 盤面 S*T]。見つからなければ長さ 1。終わるまで戻らない。 */
+    @JvmStatic external fun nativeCpsatAllHandsWeek(handle: Long, start: IntArray, rule: Int, win: Int, maxSeconds: Double, workers: Int, seed: Long): IntArray
     /** 戻り値 [核の数, 各核: minimal, 件数, 件数×(kind, i, j, k, rule)]。[HardCauses.decode] で読む。 */
     @JvmStatic external fun nativeCpsatExplain(
         problemHandle: Long, input: IntArray, maxCores: Int, secondsPerSolve: Double, workers: Int, totalSeconds: Double,

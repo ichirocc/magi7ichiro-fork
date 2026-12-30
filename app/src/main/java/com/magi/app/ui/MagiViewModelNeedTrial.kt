@@ -85,12 +85,13 @@ internal fun MagiViewModel.cancelNeedTrial() {
     finishNeedTrial()
 }
 
-/** 今月タブの試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少）を全部止める。同時には走らせない＝CPU を取り合うと差が読めない。 */
+/** 今月タブの試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少・全員がそろう日）を全部止める。同時には走らせない＝CPU を取り合うと差が読めない。 */
 internal fun MagiViewModel.cancelDayTrials() {
     cancelRestCapTrial()
     cancelNeedTrial()
     cancelWishConsult()
     cancelFreeFloor()
+    cancelAllHandsTrial()
 }
 
 internal fun MagiViewModel.needTrialView(): NeedTrialView? = needTrialResult?.let { if (ctxMatches(needTrialCtx)) it else it.copy(stale = true) }
