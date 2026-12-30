@@ -403,16 +403,20 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             val p = cachedProblem(st)
             val cores = runCatching { com.magi.app.v6.HardCauses.explain(p, board, maxCores = hard + 2, totalSeconds = 15.0) }.getOrNull()
             if (cores.isNullOrEmpty() || !isActive) return@launch
+            val ladder = runCatching { com.magi.app.v6.HardCauses.wishLadder(st, board) }.getOrNull()
+            if (!isActive) return@launch
             val staff = { i: Int -> st.staff.getOrNull(i)?.name ?: "$i" }
             val shift = { k: Int -> st.shifts.getOrNull(k)?.kigou ?: "$k" }
             val day = { j: Int -> com.magi.app.v6.dayLabel(st.startDate, j) }
             val seq = { e: Int -> p.cons3n.getOrNull(e)?.seq?.joinToString("→") { k -> shift(k) } ?: "#$e" }
             com.magi.app.v6.HardCauseText.lines(cores, staff, shift, day, seq)
                 .forEach { logOpIfChanged("I", "必須の原因（証明・この中の 1 件を緩めないと消えない）$it") }
+            val advice = ladder?.let { com.magi.app.v6.HardCauseText.wishAdvice(it, staff, shift, day) }
+            advice?.steps?.forEach { s -> logOpIfChanged("I", "${com.magi.app.v6.WISH_ADVICE_TITLE}: ${s.text}" + s.items.joinToString("") { "／${it.text}" }) }
             // 求めている間に盤面か条件が変わっていたら出さない（別の盤面の説明になる。条件を変えると stopSummary が消える）。
             val blocks = com.magi.app.v6.HardCauseText.blocks(cores, staff, shift, day, seq)
             val shown = board.map { it.toList() }
-            _ui.update { if (it.hasResult && it.stopSummary != null && it.schedule == shown) it.copy(hardCauses = blocks) else it }
+            _ui.update { if (it.hasResult && it.stopSummary != null && it.schedule == shown) it.copy(hardCauses = blocks, wishAdvice = advice) else it }
         }
     }
 
@@ -3541,7 +3545,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty(), alternatives = alts?.summaries ?: emptyList(), alternativeLines = alts?.lines ?: emptyList(), alternativesWorse = alts?.worse ?: emptyList(), alternativeApplied = alts?.applied ?: -1,
             hasResult = ui0.hasResult, engineRan = ui0.engineRan, ranBeforeEdit = ui0.ranBeforeEdit, relaxedBoard = ui0.relaxedBoard, runSummary = ui0.runSummary, runDelta = ui0.runDelta, fixSuggestions = ui0.fixSuggestions, fixTiers = ui0.fixTiers,
             fixSearched = ui0.fixSearched, fixFocusName = ui0.fixFocusName, fixDoneKey = ui0.fixDoneKey, fixFailedKey = ui0.fixFailedKey, stalledHardFamilies = ui0.stalledHardFamilies,
-            stopSummary = ui0.stopSummary, boundSummary = ui0.boundSummary, hardCauses = ui0.hardCauses, agentRecord = ui0.agentRecord, preDraftNotice = ui0.preDraftNotice.takeIf { preDraft != null }) }
+            stopSummary = ui0.stopSummary, boundSummary = ui0.boundSummary, hardCauses = ui0.hardCauses, wishAdvice = ui0.wishAdvice, agentRecord = ui0.agentRecord, preDraftNotice = ui0.preDraftNotice.takeIf { preDraft != null }) }
         autoSave()
     }
 
