@@ -2394,6 +2394,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var needTrialSeq = 0L
     internal var needTrialCtx: TrialCtx? = null
     internal var needTrialResult: NeedTrialView? = null
+    // 指定シフト以外の日の最少（本体は MagiViewModelFreeDayFloor.kt）。
+    internal var freeFloorJob: Job? = null
+    internal var freeFloorSeq = 0L
+    internal var freeFloorCtx: TrialCtx? = null
+    internal var freeFloorResult: FreeDayFloorView? = null
     // [3.643.0] 直し方を当てた結果の文脈。盤面か設定が変わったら出さない（S5 の結果行と同じ鮮度の規則）。
     internal var fixOutcomeCtx: TrialCtx? = null
     /** [3.644.0/仕様 5.4] 勤務表 CSV の保存済みの印（純粋な部分は `CsvSavedMark`）。 */

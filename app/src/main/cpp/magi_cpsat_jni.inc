@@ -213,5 +213,25 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatWishLadder(JNIEnv* env, jclass, jlon
     return out;
 }
 
+// 戻り値 [下限, 見つけた最少（-1＝無し）, 必須の件数の上限]。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatFreeDayFloor(JNIEnv* env, jclass, jlong h, jintArray boardArr, jlong hardCap, jboolean fixedCounts, jdouble seconds, jint workers) {
+    jlong v[3] = {0, -1, -1};
+    if (h != 0 && boardArr != nullptr) {
+        auto* job = reinterpret_cast<CpsatJob*>(h);
+        const MagiProblem& p = *job->p;
+        std::vector<int> board((size_t)p.S * p.T, -1);
+        if (env->GetArrayLength(boardArr) == (jsize)board.size()) {
+            env->GetIntArrayRegion(boardArr, 0, (jsize)board.size(), board.data());
+            magi_cpsat::Options o; o.maxSeconds = seconds; o.workers = workers; o.stop = &job->stop;
+            const auto r = magi_cpsat::freeDayFloor(p, board, hardCap, fixedCounts == JNI_TRUE, o);
+            v[0] = r.lo; v[1] = r.hi; v[2] = r.hard;
+        }
+    }
+    jlongArray out = env->NewLongArray(3);
+    if (out != nullptr) env->SetLongArrayRegion(out, 0, 3, v);
+    return out;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatAvailable(JNIEnv*, jclass) { return JNI_TRUE; }
