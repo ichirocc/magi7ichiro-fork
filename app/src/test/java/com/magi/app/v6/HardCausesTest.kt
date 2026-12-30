@@ -32,4 +32,15 @@ class HardCausesTest {
         assertTrue(HardCauses.decode(intArrayOf(0)).isEmpty())
         assertTrue(HardCauses.decode(IntArray(0)).isEmpty())
     }
+
+    @Test
+    fun decodeLadderReadsEachRung() {
+        val ladder = HardCauses.decodeLadder(intArrayOf(1, 4, 0, 0, 2, 0, 1, 9, 5, 8, 0, 3, 2, 6, 5, 0, 8, 0, 0))!!
+        assertTrue(ladder.complete)
+        assertEquals(listOf(4, 2, 0), ladder.rungs.map { it.hard })
+        assertEquals(listOf(0, 0, 3), ladder.rungs.map { it.capDays })
+        assertEquals(listOf(HardCauses.Cause(HardCauses.Kind.WISH, 6, 5, 0, -1), HardCauses.Cause(HardCauses.Kind.WISH, 8, 0, 0, -1)), ladder.rungs[2].wishes)
+        assertFalse(HardCauses.decodeLadder(intArrayOf(0, 4, 0, 0))!!.complete)
+        for (bad in listOf(intArrayOf(), intArrayOf(0), intArrayOf(1, 4), intArrayOf(1, 4, 0, 2, 1, 2, 3))) assertEquals(null, HardCauses.decodeLadder(bad))
+    }
 }
