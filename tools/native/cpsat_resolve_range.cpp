@@ -1,11 +1,11 @@
-// ［そろえて組み直す］の組み直しの段（回数を固定した解き直し＝magi_cpsat::improve の fixCounts）を、「個人の下限・上限からの外れ量を
+// 回数を固定した解き直し（3.727.124〜3.727.193 の［グループ内の回数をそろえる］の 2 段目＝magi_cpsat::improve の fixCounts）を、「個人の下限・上限からの外れ量を
 //   開始の盤面より増やさない」制約（ImproveOptions::keepRangeOut、3.727.167）なし・ありで走らせて比べるホスト検証。
 //   組み方は docs/cpsat_formal.md「再実行」の cpsat_bench と同じ。
 //   cpsat_resolve_range <flat> [秒=20] [threads=3] [種の数=3] [優先順位=1] [そろえるシフト（, 区切りの番号。無ければ全部）]
 //   PRE=<秒> を付けると、先に回数を固定しない解き直しをその秒数だけ走らせた盤面を開始にする。
 //   BLANK=<職員の番号> を付けると、その人の月の中日の 1 マスを空きマス（-1）にし、上限を全シフト「今の回数」にする（空きマスを埋めると
 //   必ずどれかの上限を 1 超える入力。窓を空きマスの数だけ広げていないと全ての部分モデルが無解になり、採用が 0 のまま終わる）。
-// 固定する回数は Kotlin GroupCountEqualizer.fixedCounts と同じ（2 人以上のグループ×担当のシフト、空きマスのある人は固定しない）。
+// 固定する回数は 3.727.193 までの Kotlin GroupCountEqualizer.fixedCounts と同じ（2 人以上のグループ×担当のシフト、空きマスのある人は固定しない）。
 // 出力（種ごと・なし/あり）: 必須・重み付き（fair 込み、エンジンの採点）・下限割れ/上限超過の量・外れ量が増えた (職員,シフト) の数・
 //   固定した回数が守られたか・解いた部分/採った数/最適の数・所要。終了コード: 「あり」で外れ量が増えた・開始より悪い・固定が崩れた → 1。
 #define main parity_main
@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
     int bad = 0;
     for (int sd = 1; sd <= seeds; sd++) for (int on = 0; on <= 1; on++) {
         magi_cpsat::ImproveOptions io; io.maxSeconds = secs; io.threads = threads; io.randomSeed = sd;
-        io.fixCounts = fix; io.keepRangeOut = on != 0;   // JNI（cpsatImproveImpl の fixArr あり）と同じ: wideCohort なし
+        io.fixCounts = fix; io.keepRangeOut = on != 0;   // wideCohort なし
         const auto r = magi_cpsat::improve(p, board, io, hw);
         if (r.board.empty()) { printf("seed %d keepRangeOut=%d | 解なし（盤面が返らない）\n", sd, on); if (on) bad = 1; continue; }
         const Ev e1 = eval(r.board); const auto c1 = counts(r.board);

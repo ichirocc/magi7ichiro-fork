@@ -56,11 +56,15 @@ struct Options {
     // fair の基準（達成率の基準・従来方式の平均）を hint の盤面の値に固定する（解き直し [improve] 用）。中央値を式で決めるより速く、
     //   hint の近くでは実際の fair と一致する。実際の値以下とは限らない＝下限の計算（[solve]）では使わない。
     bool fairFixedRef = false;
-    // (職員, シフト) ごとの月の回数を固定する（S*K、-1 は固定しない）。［そろえて組み直す］でそろえた回数を守る。
+    // (職員, シフト) ごとの月の回数を固定する（S*K、-1 は固定しない）。測る道具が使う。
     std::vector<int> fixCounts;
     // (職員, シフト) ごとの月の回数の窓（S*K、-1 は縛らない）。[improve] の keepRangeOut が、個人の下限・上限からの外れ量を
     //   開始の盤面より増やさないために入れる（[countWindowKeepingRange]）。
     std::vector<int> countMin, countMax;
+    // グループ内の偏り（fair）1 件を、採点の重みの代わりにこの点と見る（0 は採点の重みのまま）。evenShifts（K、0 以外が対象、空なら全部）のシフトだけ。
+    long long evenPoints = 0;
+    std::vector<int> evenShifts;
+    long long fairWeight(int k, long long w) const { return evenPoints > 0 && (evenShifts.empty() || evenShifts[(size_t)k] != 0) ? evenPoints : w; }
     // 日の上限 0 のセルも選択肢に入れる（[dayCapRelief] 用。拡張希望の禁止は外したまま）。capBase（S*T、救済の前の盤面）と違う値で
     //   上限 0 のセルへ置いた数は Model::capPlaced()、capBase と違う値のセルの数は Model::moved()。capBase の値は選択肢に残す。
     bool allowDayCap = false;
@@ -596,10 +600,10 @@ private:
     // fair（docs/cpsat_formal.md「モデル」）: 群×担当シフトごとに実際の fair（fairDevOfBucket）以下の値を足す＝下限は正しい。母集団が盤面で
     //   決まる群は実際と一致、決まらない群（回数が変わり得る置けない人がいる）は基準を自由にした最小。fairFixedRef は基準を hint の値に固定。
     void addFair(const std::vector<int>& hint, const Options& opt) {
-        if (p_.w.fair == 0) return;
+        if (p_.w.fair == 0 && opt.evenPoints == 0) return;
         const std::vector<int>* ref = opt.fairFixedRef && !hint.empty() ? &hint : nullptr;
         for (int g = 0; g < (int)p_.members.size() && g < (int)p_.bucket.size(); g++)
-            for (int k : p_.bucket[g]) addFairBucket(g, k, ref);
+            for (int k : p_.bucket[g]) addFairBucket(g, k, ref, opt.fairWeight(k, p_.w.fair));
     }
 
     // 盤面 b での基準（fairDevOfBucket と同じ手順を有理数で）。従来方式なら m、達成率なら num/den。母集団 2 人未満・幅の和 0 は valid=false。
@@ -644,7 +648,7 @@ private:
         return out;
     }
 
-    void addFairBucket(int g, int k, const std::vector<int>* ref) {
+    void addFairBucket(int g, int k, const std::vector<int>* ref, long long w) {
         static constexpr long long kQMax = 50400;   // 刻みの分母の上限（これを超える最小公倍数は刻みの誤差を引く）
         std::vector<int> in;
         bool maybeAny = false, maybeNoBasis = false, legacy = false, qOver = false;
@@ -694,7 +698,7 @@ private:
                 cp_.AddGreaterOrEqual(mx - d, 0);
                 sum += d;
             }
-            fair_ += p_.w.fair * (sum + mx);
+            fair_ += w * (sum + mx);
             return;
         }
         if (qOver) Q = kQMax;
@@ -718,7 +722,7 @@ private:
                 ps.push_back({c, 2LL * t, 2LL * t});
             }
         }
-        if (ps.empty()) { fair_ += p_.w.fair * (sum + mx); return; }
+        if (ps.empty()) { fair_ += w * (sum + mx); return; }
         // u＝Q·(2e − center2) − s2·r＝Q·s2·(達成率 − r/Q)。|u|＝2Q×（連続の偏差）。
         auto uOf = [&](const Pers& q, const sat::LinearExpr& r) { return 2 * Q * q.e - q.s2 * r - Q * q.center2; };
         // 母集団が決まり刻みが基準を表せる群は、基準を実際と同じ重み付き中央値に式で決める（どれかの人の達成率で、それ以下の幅の和が総幅の
@@ -764,7 +768,7 @@ private:
             cp_.AddGreaterOrEqual(mx - D, 0);
             sum += D;
         }
-        fair_ += p_.w.fair * (sum + mx);
+        fair_ += w * (sum + mx);
     }
 
     // 被覆: covU＝max(0, min(定義された必要数) − got)、covO＝max(0, got − max(定義された必要数))（per-cell OR/AND と同値）。
@@ -1008,9 +1012,12 @@ struct ImproveOptions {
     bool wideCohort = false;
     // Options::fixCounts と同じ（部分ごとのモデルへ渡す）。開始の盤面がこの回数を満たしていること。
     std::vector<int> fixCounts;
-    // 個人の下限・上限からの外れ量を、どの (職員, シフト) でも開始の盤面より増やさない（3.727.167、［そろえて組み直す］。
+    // 個人の下限・上限からの外れ量を、どの (職員, シフト) でも開始の盤面より増やさない（3.727.167、［グループ内の回数をそろえる］。
     //   採点では下限割れ・上限超過は罰でしかなく、ほかの罰と引き換えに新しい外れを作った盤面が採られうる）。
     bool keepRangeOut = false;
+    // Options::evenPoints・evenShifts と同じ。採否もこの点で決める（res.weighted もこの点）。［グループ内の回数をそろえる］。
+    long long evenPoints = 0;
+    std::vector<int> evenShifts;
 };
 
 // 個人の下限・上限からの外れ量が board より増えない回数の窓（S*K、-1 は縛らない）。回数 n0・範囲 [lo,hi] に対し
@@ -1041,6 +1048,19 @@ inline Score scoreOf(const MagiProblem& p, const HardW& hw, const std::vector<in
     long long out[2], bd[kBreakdownCount];
     fullEvalParts(p, b.data(), out, bd);
     return {out[0], out[1] + bd[15] * hw.groupViol + bd[10] * hw.covU + bd[3] * hw.c3n + bd[19] * hw.c3w + bd[12] * hw.pref + bd[20] * hw.extWish};
+}
+// ImproveOptions::evenPoints で見たときに、採点より増える点（対象のシフトの偏り × 点の差）。
+inline long long evenExtra(const MagiProblem& p, const std::vector<int>& b, const ImproveOptions& io) {
+    long long extra = 0;
+    for (int g = 0; g < (int)p.members.size() && g < (int)p.bucket.size(); g++) for (int k : p.bucket[g]) {
+        if (p.members[g].size() < 2 || (!io.evenShifts.empty() && io.evenShifts[(size_t)k] == 0)) continue;
+        extra += (io.evenPoints - p.w.fair) * fairDevOfBucket(p, g, k, [&](int x) {
+            int n = 0;
+            for (int j = 0; j < p.T; j++) if (b[(size_t)x * p.T + j] == k) n++;
+            return n;
+        });
+    }
+    return extra;
 }
 inline bool better(const Score& a, const Score& b) { return a.hard != b.hard ? a.hard < b.hard : a.w < b.w; }
 
@@ -1106,7 +1126,8 @@ inline bool pinsKept(const MagiProblem& p, const std::vector<int>& ref, const st
 // 自由にするマスを決める（force＝固定する値、自由なマスは -1）。無作為 3 種＋狙う 2 種を順に回す。
 //   0 日の窓×職員（多い職場は 14 人まで）／1 職員 2〜3 人×全日（wide＝4〜5 人）／2 職員 4〜5 人×日の窓
 //   3 T1 の量が多い職員＋同じグループの 1〜2 人×全日／4 fair の偏りが大きいグループ×日の窓
-template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, const std::vector<int>& b, int kind, Rng& rng, bool wide = false) {
+template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, const std::vector<int>& b, int kind, Rng& rng, bool wide = false,
+                                                        const std::vector<int>& evenShifts = {}) {
     const int S = p.S, T = p.T, K = p.K;
     std::vector<int> force(b);
     auto ri = [&](int lo, int hi) { return lo + (int)(rng() % (unsigned long long)(hi - lo + 1)); };
@@ -1138,7 +1159,7 @@ template <class Rng> inline std::vector<int> pickRegion(const MagiProblem& p, co
         std::vector<long long> dev;
         for (int g = 0; g < (int)p.members.size() && g < (int)p.bucket.size(); g++) {
             long long d = 0;
-            if (p.members[g].size() >= 2) for (int k : p.bucket[g]) d += fairDevOfBucket(p, g, k, [&](int x) { return ssn[(size_t)x * K + k]; });
+            if (p.members[g].size() >= 2) for (int k : p.bucket[g]) if (evenShifts.empty() || evenShifts[(size_t)k] != 0) d += fairDevOfBucket(p, g, k, [&](int x) { return ssn[(size_t)x * K + k]; });
             dev.push_back(d);
         }
         const int g = pickWeighted(dev, rng);
@@ -1179,8 +1200,14 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
     if (start.size() != (size_t)p.S * p.T) return res;
     std::mutex mu;
+    // 採点。evenPoints があれば、対象のシフトの偏りだけをその点で数え直す。
+    auto score = [&](const std::vector<int>& b) {
+        Score s = scoreOf(p, hw, b);
+        if (io.evenPoints > 0) s.w += evenExtra(p, b, io);
+        return s;
+    };
     std::vector<int> best = start;
-    Score bestScore = scoreOf(p, hw, start);
+    Score bestScore = score(start);
     res.startWeighted = bestScore.w;
     long long version = 0;
     std::vector<int> countMin, countMax;   // 開始の盤面から決める（採った盤面はどれもこの窓の中＝途中の最良を出発点にしても解がある）
@@ -1196,8 +1223,8 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
             { std::lock_guard<std::mutex> g(mu); cur = best; curScore = bestScore; ver = version; }
             Options o;
             o.workers = 1; o.randomSeed = (long long)(rng() & 0x7fffffff); o.stop = io.stop; o.fairFixedRef = true;
-            o.fixCounts = io.fixCounts; o.countMin = countMin; o.countMax = countMax;
-            o.force = pickRegion(p, cur, kind, rng, io.wideCohort);
+            o.fixCounts = io.fixCounts; o.evenPoints = io.evenPoints; o.evenShifts = io.evenShifts; o.countMin = countMin; o.countMax = countMax;
+            o.force = pickRegion(p, cur, kind, rng, io.wideCohort, io.evenShifts);
             kind = (kind + 1) % 5;
             const unsigned long long key = regionKey(o.force);
             // 小さい問題で全部が証明済みになっても空回りしないよう、続けて飛ばすのは 200 回まで。
@@ -1221,7 +1248,7 @@ inline ImproveResult improve(const MagiProblem& p, const std::vector<int>& start
             const auto r = sat::SolveCpModel(proto, &env);
             const bool solved = r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE;
             std::vector<int> nb; Score ns{0, 0};
-            if (solved) { nb = m.boardFrom(r); ns = scoreOf(p, hw, nb); }
+            if (solved) { nb = m.boardFrom(r); ns = score(nb); }
             std::lock_guard<std::mutex> g(mu);
             res.iters++;
             if (r.status() == sat::OPTIMAL) res.optimal++;
