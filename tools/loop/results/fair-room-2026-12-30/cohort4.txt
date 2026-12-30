@@ -1,0 +1,70 @@
+# oct
+COHORT K=4 shard 0/8 solves=42 optimal=40 improved=0 fairImproved=0 best=101111 (from 101111)
+COHORT K=4 shard 1/8 solves=42 optimal=39 improved=0 fairImproved=0 best=101111 (from 101111)
+COHORT K=4 shard 2/8 solves=41 optimal=40 improved=0 fairImproved=0 best=101111 (from 101111)
+COHORT K=4 shard 3/8 solves=41 optimal=38 improved=0 fairImproved=0 best=101111 (from 101111)
+COHORT K=4 shard 4/8 solves=41 optimal=40 improved=0 fairImproved=0 best=101111 (from 101111)
+COHORT K=4 shard 5/8 solves=41 optimal=37 improved=0 fairImproved=0 best=101111 (from 101111)
+COHORT K=4 shard 6/8 solves=41 optimal=39 improved=0 fairImproved=0 best=101111 (from 101111)
+COHORT K=4 shard 7/8 solves=41 optimal=38 improved=0 fairImproved=0 best=101111 (from 101111)
+# sept
+COHORT K=4 shard 0/8 solves=27 optimal=25 improved=0 fairImproved=0 best=61590 (from 61590)
+COHORT K=4 shard 1/8 solves=27 optimal=24 improved=0 fairImproved=0 best=61590 (from 61590)
+COHORT K=4 shard 2/8 solves=26 optimal=22 improved=0 fairImproved=0 best=61590 (from 61590)
+COHORT K=4 shard 3/8 solves=26 optimal=24 improved=0 fairImproved=0 best=61590 (from 61590)
+COHORT K=4 shard 4/8 solves=26 optimal=22 improved=0 fairImproved=0 best=61590 (from 61590)
+COHORT K=4 shard 5/8 solves=26 optimal=23 improved=0 fairImproved=0 best=61590 (from 61590)
+COHORT K=4 shard 6/8 solves=26 optimal=24 improved=0 fairImproved=0 best=61590 (from 61590)
+COHORT K=4 shard 7/8 solves=26 optimal=22 improved=0 fairImproved=0 best=61590 (from 61590)
+# blocked
+COHORT K=4 shard 0/8 solves=27 optimal=15 improved=0 fairImproved=0 best=55999 (from 55999)
+  s0 s1 s3 s6 : d=-46 fair 20->19 |  hard=4 w=55953 fair=19 | c1:53 c3m:12 c3mn:4 c42:3 covU:4 covO:2 low:8 high:7 fair:19 weekly:203
+COHORT K=4 shard 1/8 solves=27 optimal=15 improved=1 fairImproved=1 best=55953 (from 55999)
+COHORT K=4 shard 2/8 solves=26 optimal=13 improved=0 fairImproved=0 best=55999 (from 55999)
+COHORT K=4 shard 3/8 solves=26 optimal=12 improved=0 fairImproved=0 best=55999 (from 55999)
+  s0 s1 s5 s8 : d=-47 fair 20->19 |  hard=4 w=55952 fair=19 | c1:53 c3m:12 c3mn:4 c42:3 covU:4 covO:2 low:8 high:7 fair:19 weekly:202
+COHORT K=4 shard 4/8 solves=26 optimal=14 improved=1 fairImproved=1 best=55952 (from 55999)
+COHORT K=4 shard 5/8 solves=26 optimal=15 improved=0 fairImproved=0 best=55999 (from 55999)
+  s0 s1 s6 s7 : d=-46 fair 20->19 |  hard=4 w=55953 fair=19 | c1:53 c3m:12 c3mn:4 c42:3 covU:4 covO:2 low:8 high:7 fair:19 weekly:203
+COHORT K=4 shard 6/8 solves=26 optimal=14 improved=1 fairImproved=1 best=55953 (from 55999)
+COHORT K=4 shard 7/8 solves=26 optimal=17 improved=0 fairImproved=0 best=55999 (from 55999)
+# octb
+  s0 s2 s4 s10 : d=-2 fair 44->44 |  hard=9 w=100640 fair=44 | c1:39 c3n:4 c42:4 c42s:24 covU:4 covO:3 low:2 high:18 apt:34 fair:44 weekly:250 c3w:1
+  s0 s2 s6 s9 : d=-39 fair 44->42 |  hard=9 w=100603 fair=42 | c1:39 c3n:4 c42:4 c42s:25 covU:4 covO:3 low:2 high:18 apt:36 fair:42 weekly:253 c3w:1
+COHORT K=4 shard 0/8 solves=42 optimal=40 improved=2 fairImproved=1 best=100603 (from 100642)
+  s0 s1 s2 s4 : d=-2 fair 44->44 |  hard=9 w=100640 fair=44 | c1:39 c3n:4 c42:4 c42s:24 covU:4 covO:3 low:2 high:18 apt:34 fair:44 weekly:250 c3w:1
+  s0 s2 s3 s9 : d=-39 fair 44->42 |  hard=9 w=100603 fair=42 | c1:39 c3n:4 c42:4 c42s:25 covU:4 covO:3 low:2 high:18 apt:36 fair:42 weekly:253 c3w:1
+COHORT K=4 shard 1/8 solves=42 optimal=38 improved=2 fairImproved=1 best=100603 (from 100642)
+COHORT K=4 shard 2/8 solves=41 optimal=40 improved=0 fairImproved=0 best=100642 (from 100642)
+  s0 s2 s4 s5 : d=-2 fair 44->44 |  hard=9 w=100640 fair=44 | c1:39 c3n:4 c42:4 c42s:24 covU:4 covO:3 low:2 high:18 apt:34 fair:44 weekly:250 c3w:1
+  s0 s2 s7 s9 : d=-39 fair 44->42 |  hard=9 w=100603 fair=42 | c1:39 c3n:4 c42:4 c42s:25 covU:4 covO:3 low:2 high:18 apt:36 fair:42 weekly:253 c3w:1
+COHORT K=4 shard 3/8 solves=41 optimal=39 improved=2 fairImproved=1 best=100603 (from 100642)
+  s0 s2 s3 s4 : d=-2 fair 44->44 |  hard=9 w=100640 fair=44 | c1:39 c3n:4 c42:4 c42s:24 covU:4 covO:3 low:2 high:18 apt:34 fair:44 weekly:250 c3w:1
+  s0 s2 s4 s6 : d=-2 fair 44->44 |  hard=9 w=100640 fair=44 | c1:39 c3n:4 c42:4 c42s:24 covU:4 covO:3 low:2 high:18 apt:34 fair:44 weekly:250 c3w:1
+  s0 s2 s5 s9 : d=-40 fair 44->42 |  hard=9 w=100602 fair=42 | c1:39 c3n:4 c42:4 c42s:26 covU:4 covO:3 low:2 high:18 apt:35 fair:42 weekly:252 c3w:1
+COHORT K=4 shard 4/8 solves=41 optimal=40 improved=3 fairImproved=1 best=100602 (from 100642)
+  s0 s2 s4 s7 : d=-2 fair 44->44 |  hard=9 w=100640 fair=44 | c1:39 c3n:4 c42:4 c42s:24 covU:4 covO:3 low:2 high:18 apt:34 fair:44 weekly:250 c3w:1
+COHORT K=4 shard 5/8 solves=41 optimal=37 improved=1 fairImproved=0 best=100640 (from 100642)
+  s0 s1 s2 s9 : d=-39 fair 44->42 |  hard=9 w=100603 fair=42 | c1:39 c3n:4 c42:4 c42s:25 covU:4 covO:3 low:2 high:18 apt:36 fair:42 weekly:253 c3w:1
+COHORT K=4 shard 6/8 solves=41 optimal=39 improved=1 fairImproved=1 best=100603 (from 100642)
+  s0 s2 s4 s9 : d=-39 fair 44->42 |  hard=9 w=100603 fair=42 | c1:39 c3n:4 c42:4 c42s:25 covU:4 covO:3 low:2 high:18 apt:36 fair:42 weekly:253 c3w:1
+  s0 s2 s9 s10 : d=-39 fair 44->42 |  hard=9 w=100603 fair=42 | c1:39 c3n:4 c42:4 c42s:25 covU:4 covO:3 low:2 high:18 apt:36 fair:42 weekly:253 c3w:1
+COHORT K=4 shard 7/8 solves=41 optimal=37 improved=2 fairImproved=2 best=100603 (from 100642)
+# septb
+COHORT K=4 shard 0/8 solves=27 optimal=24 improved=0 fairImproved=0 best=59812 (from 59812)
+COHORT K=4 shard 1/8 solves=27 optimal=24 improved=0 fairImproved=0 best=59812 (from 59812)
+COHORT K=4 shard 2/8 solves=26 optimal=19 improved=0 fairImproved=0 best=59812 (from 59812)
+COHORT K=4 shard 3/8 solves=26 optimal=25 improved=0 fairImproved=0 best=59812 (from 59812)
+COHORT K=4 shard 4/8 solves=26 optimal=23 improved=0 fairImproved=0 best=59812 (from 59812)
+COHORT K=4 shard 5/8 solves=26 optimal=22 improved=0 fairImproved=0 best=59812 (from 59812)
+COHORT K=4 shard 6/8 solves=26 optimal=25 improved=0 fairImproved=0 best=59812 (from 59812)
+COHORT K=4 shard 7/8 solves=26 optimal=23 improved=0 fairImproved=0 best=59812 (from 59812)
+# blockedb
+COHORT K=4 shard 0/8 solves=27 optimal=15 improved=0 fairImproved=0 best=55705 (from 55705)
+COHORT K=4 shard 1/8 solves=27 optimal=15 improved=0 fairImproved=0 best=55705 (from 55705)
+COHORT K=4 shard 2/8 solves=26 optimal=13 improved=0 fairImproved=0 best=55705 (from 55705)
+COHORT K=4 shard 3/8 solves=26 optimal=11 improved=0 fairImproved=0 best=55705 (from 55705)
+COHORT K=4 shard 4/8 solves=26 optimal=17 improved=0 fairImproved=0 best=55705 (from 55705)
+COHORT K=4 shard 5/8 solves=26 optimal=13 improved=0 fairImproved=0 best=55705 (from 55705)
+COHORT K=4 shard 6/8 solves=26 optimal=14 improved=0 fairImproved=0 best=55705 (from 55705)
+COHORT K=4 shard 7/8 solves=26 optimal=17 improved=0 fairImproved=0 best=55705 (from 55705)

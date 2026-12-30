@@ -1546,7 +1546,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     private val agentSeen = HashSet<Long>()   // 代行が一度見た盤面×設定（元に戻した盤面・同じ結果で輪を回し直さない）
     private var agentResume = false           // 判断待ちを承認した＝次の検査のあと、作成を待たずに代行が続きを回す
     private var agentWasRunning = false       // 直前に見た作成の実行中フラグ（作成が終わった瞬間を捉える）
-    /** ［そろえて組み直す］の結果の盤面の指紋。この盤面では代行を動かさない（代行は回数を動かす＝固定した回数を崩す、L2）。 */
+    /** ［グループ内の回数をそろえる］の結果の盤面の指紋。この盤面では代行を動かさない（代行は採点の重みで動かす＝そろえた回数を崩す、L2）。 */
     private var agentSkipBoardKey: Long? = null
     private var agentRunStateKey: Long? = null // 作成が終わった時点の設定の指紋。これと違えば（作成のあとに制約を変えた）代行は動かない
 
@@ -2808,9 +2808,9 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** ［そろえて組み直す］そろえたあと選んだシフトの各人の回数を固定して CP-SAT で解き直す（[GroupCountEqualizer.resolveKeepingCounts]）。
+    /** ［グループ内の回数をそろえる］を CP-SAT で行う（[GroupCountEqualizer.evenWithCpsat]）。
      *  停止は [stop]（[job] の取り消し）で、止めたらそろえる前の盤面へ戻す。対象なし・変化なし・停止・失敗は元に戻すの段を残さない。 */
-    fun equalizeAndResolve(shifts: Set<Int>? = null, boost: Boolean = false) {
+    fun equalizeAndResolve(shifts: Set<Int>? = null) {
         val st0 = state ?: return
         val sched0 = currentSchedule ?: return
         if (runBlockedByInFlight("回数をそろえて組み直す")) return
@@ -2832,66 +2832,48 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         }
         // equalizing＝進捗の行・札を組み直しの語と枠で出す印。経過は 0 から（前の作成の経過を 1 拍見せない）。finally で必ず下ろす。
         _ui.update { it.copy(messageIsError = false, running = true, equalizing = true, elapsedMs = 0, fixSuggestions = emptyList(), message = GROUP_EQUALIZE_RESOLVING) }
-        logOp("I", "回数をそろえて組み直す 開始（$which${if (boost) "・ブースト" else ""}・そろえたあとの組み直しは最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
+        logOp("I", "回数をそろえて組み直す 開始（$which・最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
         val boardToken = beginBoardJob(MagiPhase.Equalizing, engineRun = true)
         beginFgRunGuard("回数をそろえて組み直す")
         startRunClock(System.currentTimeMillis())
         job = viewModelScope.launch {
             var terminalLogged = false
             try {
-                // 停止の合図をそろえる段にも渡す（旧: 焼きなましを終えるまで停止が効かなかった）。
-                val eq = withContext(Dispatchers.Default) {
-                    val ctx = coroutineContext
-                    com.magi.app.v6.GroupCountEqualizer.apply(st0, sched0.copy2D(), shifts, boost = boost) { !ctx.isActive }
-                }
-                // そろえる対象なし（選んだシフトに 2 人以上で比べるグループが無い）＝組み直しに入らず、段も残さない。
-                if (eq.noTarget) {
-                    giveBack(groupEqualizeUnchangedText(noTarget = true, resolved = false))
-                    logOp("I", "回数をそろえて組み直す 完了（$which）: そろえる対象なし（組み直しなし）")
-                    terminalLogged = true
-                    return@launch
-                }
                 val threads = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 7)
                 val res = withContext(Dispatchers.Default) {
                     val ctx = coroutineContext
-                    com.magi.app.v6.GroupCountEqualizer.resolveKeepingCounts(st0, eq.schedule, shifts, GROUP_EQUALIZE_RESOLVE_SEC, threads) { !ctx.isActive }
+                    com.magi.app.v6.GroupCountEqualizer.evenWithCpsat(st0, sched0.copy2D(), shifts, GROUP_EQUALIZE_RESOLVE_SEC, threads) { !ctx.isActive }
                 }
-                val finalSched = (res?.board ?: eq.schedule).copy2D()
-                // 組み直し（CP-SAT）を実際に走らせたか。固定する回数が無くて走らせなかった（res.ran＝false）ときは「組み直しました」と言わない。
-                val ranResolve = res?.ran == true
-                // 空きマスがあって回数を固定しなかった人の数（組み直しを走らせたときだけ結果の文と完了ログに添える）。
-                val unfixed = if (ranResolve) res?.unfixedStaff ?: 0 else 0
-                val unfixedLog = if (unfixed > 0) "・空きマスで回数を固定しない ${unfixed}人" else ""
-                val before0 = com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0))
-                // 何も変わらなかったら当てない＝「組み直しました X→X」と空の元に戻す段を残さない（積んだ段は外す）。
-                if (finalSched.contentDeepEquals(before0)) {
-                    giveBack(groupEqualizeUnchangedText(noTarget = false, resolved = ranResolve, unfixedStaff = unfixed))
-                    logOp("I", "回数をそろえて組み直す 完了（$which）: 変化なし（" +
-                        (if (res == null) "CP-SAT が使えない" else if (!res.ran) "固定する回数が無いため組み直しなし" else "採った部分 ${res.accepted}・${res.wallMs / 1000}秒$unfixedLog") + "）")
+                if (res == null) {
+                    giveBack(GROUP_EQUALIZE_RESOLVE_FAILED, isError = true)
+                    logOp("W", "回数をそろえて組み直す 失敗: CP-SAT が使えない")
                     terminalLogged = true
                     return@launch
                 }
-                // 結果の文の違反の前後の「前」は押す前の勤務表（旧: そろえた直後＝そろえる段で増えた分が消えていた）。
-                fun emptyCells(b: Array<IntArray>) = b.sumOf { r -> r.count { it < 0 } }
-                val (beforeReport, finalReport) = withContext(Dispatchers.Default) {
-                    UnifiedViolationChecker.check(st0, before0) to UnifiedViolationChecker.check(st0, finalSched)
+                val before0 = com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0))
+                // 対象なし（選んだシフトに 2 人以上で比べるグループが無い）・変化なしは当てない＝空の元に戻す段を残さない（積んだ段は外す）。
+                if (res.noTarget || res.board.contentDeepEquals(before0)) {
+                    giveBack(if (res.noTarget) GROUP_EQUALIZE_NO_TARGET else GROUP_EQUALIZE_RESOLVE_UNCHANGED)
+                    logOp("I", "回数をそろえて組み直す 完了（$which）: " +
+                        if (res.noTarget) "そろえる対象なし" else "変化なし（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）")
+                    terminalLogged = true
+                    return@launch
                 }
+                val finalSched = res.board.copy2D()
+                val filled = before0.sumOf { r -> r.count { it < 0 } } - finalSched.sumOf { r -> r.count { it < 0 } }
                 currentSchedule = finalSched
                 resultSchedule = finalSched
                 state = st0.withSchedule(finalSched)
                 agentSkipBoardKey = boardKey(finalSched)
                 autoSave()
-                // 組み直しを走らせなかった回（固定する回数が無い・CP-SAT が使えない）は、そろえるだけと同じ＝自動作成の印を付けない。
-                pushReport(state ?: st0, finalSched, finalReport, runLabel = if (ranResolve) "回数をそろえて組み直す" else null) { it.copy(
+                pushReport(state ?: st0, finalSched, res.after, runLabel = "回数をそろえて組み直す") { it.copy(
                     messageIsError = false, running = false, hasResult = true,
-                    relaxedBoard = false, engineRan = ranResolve, ranBeforeEdit = !ranResolve && (it.engineRan || it.ranBeforeEdit), keptPrevious = false,
-                    message = if (res != null && !res.ran) groupEqualizeSkippedResolveText(eq.swaps)
-                        else groupEqualizeResolveText(eq.swaps, beforeReport, finalReport, res != null, unfixed, emptyCells(before0) - emptyCells(finalSched)),
+                    relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false,
+                    message = groupEqualizeResolveText(res.spreadBefore, res.spreadAfter, res.before, res.after, filled),
                 ) }
-                logOp("I", "回数をそろえて組み直す 完了（$which）: 入れ替え ${eq.swaps}件（グループ内の偏り ${eq.spreadBefore}→${eq.spreadAfter}）・" +
-                    "押す前の合計 ${beforeReport.total}・" +
-                    (if (res == null) "CP-SAT が使えないため組み直しなし" else if (!res.ran) "固定する回数が無いため組み直しなし" else "組み直し 合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）$unfixedLog") +
-                    " 必須=${finalReport.hard}")
+                logOp("I", "回数をそろえて組み直す 完了（$which）: グループ内の回数のばらつき ${res.spreadBefore}→${res.spreadAfter}・" +
+                    "合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}" +
+                    "（採った部分 ${res.accepted}・${res.wallMs / 1000}秒） 必須=${res.after.hard}")
                 terminalLogged = true
             } catch (e: CancellationException) {
                 giveBack(GROUP_EQUALIZE_RESOLVE_STOPPED)
