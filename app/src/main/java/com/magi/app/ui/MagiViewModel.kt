@@ -3042,6 +3042,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal fun replaceBoard(st: MagiState, sch: Array<IntArray>, label: String) {
         if (!pushUndo(label)) return
         boardReplaceRev++
+        agentSeen.add(boardKey(sch) * 31 + stateKey(st))   // 選んだ盤面を代行が動かさない（そろえた日を崩す・「元に戻す」1 回で戻らない）
         currentSchedule = sch
         resultSchedule = sch
         state = st.withSchedule(sch)
