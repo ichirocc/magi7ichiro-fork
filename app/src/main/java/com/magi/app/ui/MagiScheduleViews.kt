@@ -450,6 +450,8 @@ internal class ScheduleNavState(val hScroll: ScrollState) {
     var navFlash by mutableStateOf<Pair<Int, Int>?>(null)
     /** 期間の日数（グリッドが書く）。見えている日の範囲の上限。 */
     var days by mutableIntStateOf(0)
+    /** 日別の集計が開いている（集計が書く）。集計も同じ週へ動くので、週送りで勤務表へ戻さない。 */
+    var dayTally by mutableStateOf(false)
 
     /** [3.648.0] いま実際に見えている日の範囲（左端の列から、ビューポートに収まる列数）。測れていなければ null。 */
     fun visibleDays(): IntRange? = visibleDayRange(hScroll.value, hScroll.viewportSize, cellWpx, days)
@@ -923,7 +925,7 @@ internal fun dayMD(startDate: String, j: Int): String = try {
 // 片手一本指: 横スクロール（rememberScrollState）でシフト列/日列を送る。
 // ============================================================================
 @Composable
-internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, vs: MagiViewState, onFix: (Int?, Int?) -> Unit = { _, _ -> }, vioEnabled: Set<String> = allVioBucketKeys, nav: FixNav = FixNav(), stickyTopPx: Float = -1f, dayScroll: ScrollState = rememberScrollState()) {
+internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, vs: MagiViewState, onDayTally: (Boolean) -> Unit, onFix: (Int?, Int?) -> Unit = { _, _ -> }, vioEnabled: Set<String> = allVioBucketKeys, nav: FixNav = FixNav(), stickyTopPx: Float = -1f, dayScroll: ScrollState = rememberScrollState()) {
     val k = ui.shiftSymbols.size
     val s = ui.schedule.size
     val t = ui.days
@@ -956,6 +958,8 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
     // [3.514.0/ユーザー指示「シフト集計は開く。閉じない」] 既定は展開。3.648.0 で一度折りたたみにしたが、3.650.0 で戻した
     //   （2026-10-09 利用者「推奨で」＝外部レビューの撤回）。開閉トグル自体は残す。開閉は回転/復元でも保持。
     var open by rememberSaveable { mutableStateOf(true) }
+    val dayTally = open && mode == 1
+    SideEffect { onDayTally(dayTally) }
     // [シンプルデザイン融合②] 集計期間の read-only ラベル。月スナップショットモデルのため <> ナビは付けない（集計は常に現在の全期間）。
     val periodLabel = remember(ui.startDate, ui.days) { DayText.range(ui.startDate, 0, ui.days - 1) }
     // 文字拡大では期間を見出しの下へ移す（見出しが 3 行に割れるため）。
