@@ -538,8 +538,10 @@ object V6FinalPort {
         if (!gate.allowed) error(gate.message)
         // [最終番兵用] 入力の評価を保持。万一パイプラインが入力より悪い結果を出した場合に復帰する（多重防御）。
         val baseProblem = cachedProblem(state)
-        // [#41] 手動固定セルは入口で固定の値に合わせる（画面の編集で常に揃っているので通常は同じ盤面）。
-        val normInput = baseProblem.withManualPins(normalizeSchedule(schedule, baseProblem))
+        // 手動固定と希望は入口で合わせる（希望は人員不足が残っても反映する。外すかは利用者が選ぶ）。
+        val rawInput = normalizeSchedule(schedule, baseProblem)
+        val normInput = baseProblem.withPinsAndWishes(rawInput)
+        val wishesPlaced = (0 until baseProblem.S).sumOf { i -> (0 until baseProblem.T).count { j -> !baseProblem.pinned(i, j) && normInput[i][j] != rawInput[i][j] } }
         // [3.507.0] 番兵の基準は「個人上限 0 のセルを外した入力」。上限 0 のセルは最適化器が置かない（mayPlace）ので、
         //   生の入力（上限超過 45 のまま）と比べると、外した代償のぶん結果が「悪化」に見えて入力へ戻ってしまう。
         val (cappedInput, cappedCount) = HardRepairCore.clearCappedCells(state, normInput)
@@ -553,7 +555,10 @@ object V6FinalPort {
             }
             CapZeroNotice(cappedCount, UnifiedViolationChecker.check(state, normInput).hard, inputReport.hard, aptZero, dayCap)
         } else null
-        val cappedLog = if (capZero != null) listOf(MirrorLog(tag = "CapZero", message = capZero.logLine())) else emptyList()
+        val cappedLog = listOfNotNull(
+            if (wishesPlaced > 0) MirrorLog(tag = "希望の反映", message = "まだ反映されていない希望 ${wishesPlaced}件 を入れてから作成（人員不足が残っても希望は外さない）") else null,
+            capZero?.let { MirrorLog(tag = "CapZero", message = it.logLine()) },
+        )
         val label = runLabel(requestedAlgorithm, seconds)
         val plan = optimizationPlan(seconds)
         val busy = buildBusyDetail(state, label.name, mapOf(

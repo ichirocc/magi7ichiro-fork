@@ -68,4 +68,18 @@ class HardCauseTextTest {
         assertEquals(listOf("#1: 上限0の日 D28 休"), HardCauseText.lines(listOf(core), { "S$it" }, { sym[it] }, { "D$it" }, { "Q$it" }))
         assertTrue(HardCauseText.blocks(listOf(core), { "S$it" }, { sym[it] }, { "D$it" }, { "Q$it" }).single().lines.contains("上限0の日（置かない）: D28 休"))
     }
+
+    @Test fun wishAdviceSaysOnlyWhatWasProven() {
+        fun rung(hard: Int, vararg cells: Pair<Int, Int>, caps: Int = 0) = HardCauses.WishRung(hard, caps, cells.map { HardCauses.Cause(HardCauses.Kind.WISH, it.first, it.second, 0, -1) })
+        fun advice(complete: Boolean, vararg r: HardCauses.WishRung) =
+            HardCauseText.wishAdvice(HardCauses.WishLadder(r.toList(), complete), { listOf("佐藤", "山田")[it] }, { "休" }, { "10/${it + 1}" })
+        val a = advice(true, rung(4), rung(2, 1 to 5), rung(0, 1 to 5, 0 to 0, caps = 1))!!
+        assertEquals(listOf("1件を外すと、必須違反は 4件→2件", "2件を外すと、必須違反は 4件→0件（必要人数が 0人 の日にも置く）"), a.steps.map { it.text })
+        assertEquals(listOf("佐藤 10/1=休", "山田 10/6=休"), a.steps[1].items.map { it.text })
+        assertEquals(WISH_ADVICE_NOTE, a.lead)
+        assertTrue(advice(true, rung(4), rung(2, 1 to 5))!!.lead.startsWith("希望をどう外しても、必須違反は 2件 残ります"))
+        assertEquals(WISH_ADVICE_PARTIAL + WISH_ADVICE_NOTE, advice(false, rung(4), rung(2, 1 to 5))!!.lead)
+        assertEquals(HardCauseText.WishAdvice(WISH_ADVICE_NONE, emptyList()), advice(true, rung(4)))
+        assertEquals(null, advice(false, rung(4)))
+    }
 }

@@ -193,5 +193,25 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatExplain(JNIEnv* env, jclass, jlong p
     return out;
 }
 
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatWishLadder(JNIEnv* env, jclass, jlong problemHandle, jintArray inputArr, jint workers, jdouble seconds) {
+    std::vector<jint> flat{0};
+    if (problemHandle != 0) {
+        const MagiProblem& p = *reinterpret_cast<MagiProblem*>(problemHandle);
+        std::vector<int> input((size_t)p.S * p.T, -1);
+        if (inputArr != nullptr && env->GetArrayLength(inputArr) == (jsize)input.size())
+            env->GetIntArrayRegion(inputArr, 0, (jsize)input.size(), input.data());
+        const auto w = magi_cpsat::HardExplainer(p, input, true).wishLadder(seconds, workers);
+        flat[0] = w.proven ? 1 : 0;
+        for (const auto& r : w.rungs) {
+            flat.push_back((jint)r.hard); flat.push_back(r.capDays); flat.push_back((jint)r.wishes.size());
+            for (const auto& x : r.wishes) { flat.push_back(x.i); flat.push_back(x.j); flat.push_back(x.k); }
+        }
+    }
+    jintArray out = env->NewIntArray((jsize)flat.size());
+    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    return out;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatAvailable(JNIEnv*, jclass) { return JNI_TRUE; }
