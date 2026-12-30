@@ -2052,6 +2052,25 @@ internal fun NeedTrialCard(ui: UiState, vm: MagiViewModel, onEditDay: (shift: In
     )
 }
 
+/** 希望を 1 件ずつ外して試し、相談すると良くなる所を並べる。必須違反が残る間は「必須違反の原因」の札（[HardCauses.wishLadder]）に任せて出さない。 */
+@Composable
+internal fun WishConsultCard(ui: UiState, vm: MagiViewModel, onEditWish: (staff: Int, day: Int) -> Unit) {
+    if (ui.running || ui.bestHard > 0L) return
+    val cells = vm.wishConsultCells()
+    if (cells.isEmpty()) return
+    val v = vm.wishConsultView()   // 非 State の読み取り＝ui（wishConsultRev）が変われば描き直される
+    val seconds = wishConsultSeconds(cells.size, cells.map { it.day }.distinct().size, com.magi.app.v6.WishConsult.threads())
+    DayTrialCard(
+        WISH_CONSULT_TITLE, wishConsultIntro(cells.size, seconds), WISH_CONSULT_FOOTER, WISH_CONSULT_EDIT, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { wishConsultProgress(it) },
+        // 試している間は順位が入れ替わる＝押し間違えるので、終わってから出す。
+        rows = v?.takeIf { !it.running }?.let { wishConsultGroups(it.rows) }.orEmpty().take(WISH_CONSULT_SHOW)
+            .map { g -> DayTrialRow(wishConsultHead(g, ui.startDate), wishConsultPeople(g, ui.staffNames, ui.shiftSymbols)) { onEditWish(g.best.cell.staff, g.day) } },
+        summary = v?.let { wishConsultSummary(it) },
+        busy = ui.wishConsultBusy, onStart = { vm.startWishConsult() }, onStop = { vm.cancelWishConsult() },
+    )
+}
+
 private class DayTrialRow(val head: String, val people: String, val onEdit: () -> Unit)
 
 /** 「指定シフト以外の日」の不足が最少で何日残るかと、その理由。押せる行は、外すと減ると分かった条件だけ。 */
@@ -2101,7 +2120,7 @@ private fun FreeDayFloorRow(base: com.magi.app.v6.FreeDayFloor.Span, r: com.magi
     }
 }
 
-/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]）。[progress] は試している間だけ。 */
+/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]・[WishConsultCard]）。[progress] は試している間だけ。 */
 @Composable
 private fun DayTrialCard(
     title: String, intro: String, footer: String, editLabel: String, tried: Boolean, stale: Boolean, failed: Boolean, progress: String?,
