@@ -502,8 +502,9 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
     // 縦スクロールはタブごと（別のタブの縦位置のまま開かない）。条件タブは区分ごと（区分を切り替えても途中から出ない）。
     val tabScrolls = List(TAB_LABELS.size) { rememberScrollState() }
     // [3.648.0] 週送り・違反の日ナビはグリッドの操作。集計を読んでいる途中などグリッドが画面の外なら、押したときにグリッドの上端へ
-    //   戻す（押しても何も変わらないように見える状態をなくす）。見えていれば縦は動かさない。
+    //   戻す（押しても何も変わらないように見える状態をなくす）。見えていれば縦は動かさない。日別の集計は同じ週へ動くので、そのまま読ませる。
     fun revealGrid() {
+        if (schedNav.dayTally) return
         val top = gridTopInContent
         if (top < 0) return
         val sc = tabScrolls[1]
@@ -957,7 +958,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     }, onDismiss = { equalizeOpen = false }, resolves = canResolve)
                     // [3.193.0 シンプル化] 「職員別カレンダー」（StaffCalendarCard）を撤去。既存コメントが
                     //   自認していたとおり全職員グリッドと同じ盤面の二重表示＝密度/冗長の主因だった。撤去。
-                    TallyCard(tableUi, conditionsView, onEvent, viewState, onFix = { staff, shift -> goProblems(); onEvent(MagiEvent.Session.FindFixSuggestions(staff, shift)) }, vioEnabled = vioEnabled, nav = fixNav, stickyTopPx = viewportTopPx, dayScroll = schedNav.hScroll)
+                    TallyCard(tableUi, conditionsView, onEvent, viewState, onDayTally = { schedNav.dayTally = it }, onFix = { staff, shift -> goProblems(); onEvent(MagiEvent.Session.FindFixSuggestions(staff, shift)) }, vioEnabled = vioEnabled, nav = fixNav, stickyTopPx = viewportTopPx, dayScroll = schedNav.hScroll)
                     // [3.194.0 情報の冗長性検証] 「不一致だけ抽出」（MismatchExtractCard）を撤去。
                     //   TallyCard(職員別/日別)の▼▲バッジ・ScheduleGridの人員不足バナー/桃バッジと
                     //   内容が重複しており、しかも apt(適切回数)由来の違反を含まず新しい表示より不完全だった。
