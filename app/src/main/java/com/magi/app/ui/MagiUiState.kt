@@ -161,6 +161,8 @@ data class UiState(
     val wishTrialBusy: String? = null,              // [S5] 試算中の行 "i,j"（null＝なし）
     val restCapRev: Int = 0,                        // 休の上限の試算が進むたびに進む（画面は vm.restCapView で読み直す）
     val restCapBusy: Boolean = false,
+    val needTrialRev: Int = 0,                      // 必要人数の試算が進むたびに進む（画面は vm.needTrialView で読み直す）
+    val needTrialBusy: Boolean = false,
     val relaxFlow: RelaxApproval.Flow? = null,    // [S6] 承認フロー R1〜R5（null＝閉じている）
     val relaxRev: Int = 0,                          // [S6] 試算が終わるたびに進む（画面は vm.relaxTrialFor で読み直す）
     val relaxSearching: Boolean = false,            // [S6] 背景で設定の壁を探している

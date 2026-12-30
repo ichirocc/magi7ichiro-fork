@@ -2010,32 +2010,62 @@ internal fun RestCapCard(ui: UiState, vm: MagiViewModel, onEditDay: (rest: Int, 
     val rest = vm.restShift()
     if (days.isEmpty() || rest == null || ui.running) return
     val v = vm.restCapView()   // 非 State の読み取り＝ui（restCapRev）が変われば描き直される
+    DayTrialCard(
+        REST_CAP_TITLE, restCapIntro(days.size), REST_CAP_FOOTER, REST_CAP_EDIT, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { restCapProgress(it) },
+        rows = v?.rows.orEmpty().filter { it.helps }.map { r -> DayTrialRow(restCapRowHead(r, ui.startDate), restCapRowPeople(r)) { onEditDay(rest, r.day) } },
+        summary = v?.let { restCapSummary(it, ui.startDate) },
+        busy = ui.restCapBusy, onStart = { vm.startRestCapTrial() }, onStop = { vm.cancelRestCapTrial() },
+    )
+}
+
+/** 人手がちょうどの日とシフトを 1 か所ずつ 1 人減らして試し、良くなる所を並べる。設定は変えず、直すときは必要人数の画面へ送る。 */
+@Composable
+internal fun NeedTrialCard(ui: UiState, vm: MagiViewModel, onEditDay: (shift: Int, day: Int) -> Unit) {
+    if (ui.running || !vm.needTrialReady()) return
+    val v = vm.needTrialView()   // 非 State の読み取り＝ui（needTrialRev）が変われば描き直される
+    DayTrialCard(
+        NEED_TRIAL_TITLE, NEED_TRIAL_INTRO, NEED_TRIAL_FOOTER, NEED_TRIAL_EDIT, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { needTrialProgress(it) },
+        rows = v?.rows.orEmpty().filter { it.helps }.map { r -> DayTrialRow(needTrialRowHead(r, ui.startDate, ui.shiftSymbols), needTrialRowPeople(r, ui.shiftSymbols)) { onEditDay(r.spot.shift, r.spot.day) } },
+        summary = v?.let { needTrialSummary(it, ui.startDate, ui.shiftSymbols) },
+        busy = ui.needTrialBusy, onStart = { vm.startNeedTrial() }, onStop = { vm.cancelNeedTrial() },
+    )
+}
+
+private class DayTrialRow(val head: String, val people: String, val onEdit: () -> Unit)
+
+/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]）。[progress] は試している間だけ。 */
+@Composable
+private fun DayTrialCard(
+    title: String, intro: String, footer: String, editLabel: String, tried: Boolean, stale: Boolean, failed: Boolean, progress: String?,
+    rows: List<DayTrialRow>, summary: String?, busy: Boolean, onStart: () -> Unit, onStop: () -> Unit,
+) {
     val cs = MaterialTheme.colorScheme
-    val small = MaterialTheme.typography.bodySmall
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            TileTitle(REST_CAP_TITLE)
+            TileTitle(title)
             when {
-                v == null -> Text(restCapIntro(days.size), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                v.stale -> Text(REST_CAP_STALE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                !tried -> Text(intro, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                stale -> Text(REST_CAP_STALE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 else -> {
-                    if (v.running) Text(restCapProgress(v), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
-                    if (v.failed) Text(REST_CAP_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
-                    v.rows.filter { it.helps }.forEach { r ->
+                    progress?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+                    if (failed) Text(REST_CAP_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
+                    rows.forEach { r ->
                         Surface(color = cs.secondaryContainer, shape = MaterialTheme.shapes.small) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(restCapRowHead(r, ui.startDate), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = cs.onSecondaryContainer)
-                                Text(restCapRowPeople(r), style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
-                                MagiOutlinedButton(onClick = { onEditDay(rest, r.day) }, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(REST_CAP_EDIT) }
+                                Text(r.head, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = cs.onSecondaryContainer)
+                                Text(r.people, style = MaterialTheme.typography.bodyMedium, color = cs.onSecondaryContainer)
+                                MagiOutlinedButton(onClick = r.onEdit, modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)) { Text(editLabel) }
                             }
                         }
                     }
-                    restCapSummary(v, ui.startDate)?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
+                    summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
                 }
             }
-            if (ui.restCapBusy) MagiOutlinedButton(onClick = { vm.cancelRestCapTrial() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
-            else MagiOutlinedButton(onClick = { vm.startRestCapTrial() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (v == null) "試す" else REST_CAP_RETRY) }
-            Text(REST_CAP_FOOTER, style = small, color = cs.onSurfaceVariant)
+            if (busy) MagiOutlinedButton(onClick = onStop, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
+            else MagiOutlinedButton(onClick = onStart, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (tried) REST_CAP_RETRY else "試す") }
+            Text(footer, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
     }
 }
