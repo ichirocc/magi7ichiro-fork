@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.magi.app.v6.AllHandsTrial
 import com.magi.app.v6.V6PortReport
 import com.magi.app.v6.ObjectiveMethod
 import com.magi.app.v6.ObjectiveWeights
@@ -2052,9 +2053,37 @@ internal fun NeedTrialCard(ui: UiState, vm: MagiViewModel, onEditDay: (shift: In
     )
 }
 
+/** 全員がそろう日がそろわない期間を 1 つずつそろえて試し、代わりに悪くなる分を並べる。勤務表は、行の釦を押して確かめたときだけ替わる。 */
+@Composable
+internal fun AllHandsCard(ui: UiState, vm: MagiViewModel) {
+    if (ui.running) return
+    val gaps = vm.allHandsGaps()
+    if (gaps.isEmpty()) return
+    val v = vm.allHandsView()   // 非 State の読み取り＝ui（allHandsRev）が変われば描き直される
+    val groups = vm.groupNames()
+    val named = gaps.distinctBy { it.group }.size > 1
+    var confirm by remember { mutableStateOf<AllHandsTrial.Row?>(null) }
+    DayTrialCard(
+        ALL_HANDS_TITLE, allHandsIntro(gaps, groups), ALL_HANDS_FOOTER, ALL_HANDS_APPLY, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { allHandsProgress(it) },
+        rows = v?.rows.orEmpty().mapNotNull { r -> r.fix?.let { DayTrialRow(allHandsRowHead(r, ui.startDate, groups, named), allHandsRowDetail(it)) { confirm = r } } },
+        summary = v?.let { allHandsSummary(it, ui.startDate) },
+        busy = ui.allHandsBusy, onStart = { vm.startAllHandsTrial() }, onStop = { vm.cancelAllHandsTrial() },
+    )
+    confirm?.let { r ->
+        MagiAlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { DialogHeader(allHandsConfirmTitle(r, ui.startDate), { confirm = null }) },
+            text = { Text(allHandsConfirmText(r, ui.startDate, groups)) },
+            confirmButton = { DialogConfirmButton(ALL_HANDS_APPLY, onClick = { confirm = null; vm.applyAllHands(r) }) },
+            dismissButton = { DialogDismissButton(onClick = { confirm = null }, text = "やめる") },
+        )
+    }
+}
+
 private class DayTrialRow(val head: String, val people: String, val onEdit: () -> Unit)
 
-/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]）。[progress] は試している間だけ。 */
+/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]・[AllHandsCard]）。[progress] は試している間だけ。 */
 @Composable
 private fun DayTrialCard(
     title: String, intro: String, footer: String, editLabel: String, tried: Boolean, stale: Boolean, failed: Boolean, progress: String?,

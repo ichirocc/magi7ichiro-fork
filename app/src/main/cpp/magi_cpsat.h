@@ -69,6 +69,8 @@ struct Options {
     //   上限 0 のセルへ置いた数は Model::capPlaced()、capBase と違う値のセルの数は Model::moved()。capBase の値は選択肢に残す。
     bool allowDayCap = false;
     std::vector<int> capBase;
+    // 全員がそろう日の規則 allHandsRule の窓 allHandsWin（0 始まり）だけ、不足を allHandsMax 日までに縛る（[allHandsWeek] 用。-1 は縛らない）。
+    int allHandsRule = -1, allHandsWin = -1, allHandsMax = 0;
 };
 
 struct Result {
@@ -100,7 +102,7 @@ public:
         if (f & 512u) addFair(hint, opt);
         if (f & 1024u) addGap();
         if (f & 2048u) addFreeDay();
-        if (f & 4096u) addAllHands();
+        if (f & 4096u) addAllHands(opt);
     }
 
     const sat::LinearExpr& hardCount() const { return hardCount_; }
@@ -314,8 +316,9 @@ private:
 
     // 全員がそろう日（AllHandsRule）: 日 j がそろう y_j は各メンバーの出勤（banned 以外の X の和）以下、不足 d ≥ 必要日数 − Σy_j、d ≥ 0。
     //   決まっているマスは畳む（欠ける人が決まっている日は数えず、全員が決まって出勤の日は定数 1）。
-    void addAllHands() {
-        for (const auto& c : p_.consAllHands) {
+    void addAllHands(const Options& opt) {
+        for (size_t r = 0; r < p_.consAllHands.size(); r++) {
+            const auto& c = p_.consAllHands[r];
             const auto& m = p_.members[(size_t)c.g];
             if (m.empty()) continue;
             for (size_t t = 0; t + 2 < c.wins.size(); t += 3) {
@@ -341,9 +344,15 @@ private:
                 }
                 const long long need = (long long)req - fixedOk;
                 if (need <= 0) continue;
-                if (!anyVar) { addSoft(sat::LinearExpr(need), p_.w.allHands); continue; }
+                const bool bound = (int)r == opt.allHandsRule && (int)(t / 3) == opt.allHandsWin;
+                if (!anyVar) {
+                    addSoft(sat::LinearExpr(need), p_.w.allHands);
+                    if (bound) cp_.AddLessOrEqual(sat::LinearExpr(need), opt.allHandsMax);
+                    continue;
+                }
                 auto d = cp_.NewIntVar({0, need});
                 cp_.AddGreaterOrEqual(d + ys, need);
+                if (bound) cp_.AddLessOrEqual(d, opt.allHandsMax);
                 addSoft(d, p_.w.allHands);
             }
         }
@@ -1362,6 +1371,58 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
     res.board = best; res.hard = bestScore.hard; res.weighted = bestScore.w;
     res.wallSeconds = elapsed();
     return res;
+}
+
+// 全員がそろう日の規則 rule の窓 win を、必須を増やさずにそろえる盤面を探す（［全員がそろう日を増やすと］）。自由にするのはグループ全員の全日と
+//   全職員のその窓。不足 0 の解が無ければ、いまより 1 日少ない不足で探す。無ければ board は空、status=INFEASIBLE なら「この範囲には無い」の証明。
+inline Result allHandsWeek(const MagiProblem& p, const std::vector<int>& start, int rule, int win, const Options& base, const HardW& hw = HardW()) {
+    using namespace improve_detail;
+    Result out;
+    const int S = p.S, T = p.T, K = p.K;
+    if (start.size() != (size_t)S * T || rule < 0 || rule >= (int)p.consAllHands.size() || win < 0) return out;
+    const auto& c = p.consAllHands[(size_t)rule];
+    if ((size_t)win * 3 + 2 >= c.wins.size()) return out;
+    const int a = c.wins[(size_t)win * 3], b = c.wins[(size_t)win * 3 + 1];
+    AllHandsR one = c; one.wins = {a, b, c.wins[(size_t)win * 3 + 2]};
+    const int now = (int)allHandsDeficitN(start.data(), T, K, p.members[(size_t)c.g], one);
+    if (now <= 0) return out;
+    const auto t0 = std::chrono::steady_clock::now();
+    auto left = [&] { return base.maxSeconds - std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+    const Score s0 = scoreOf(p, hw, start);
+    std::vector<int> caps{0};
+    if (now > 1) caps.push_back(now - 1);
+    bool proven = true;
+    for (int cap : caps) {
+        if (left() <= 0.05 || (base.stop && base.stop->load())) { proven = false; break; }
+        Options o = base;
+        o.fairFixedRef = true; o.allHandsRule = rule; o.allHandsWin = win; o.allHandsMax = cap;
+        o.force = start;
+        for (int i : p.members[(size_t)c.g]) for (int j = 0; j < T; j++) o.force[(size_t)i * T + j] = -1;
+        for (int i = 0; i < S; i++) for (int j = a; j <= b; j++) o.force[(size_t)i * T + j] = -1;
+        pinWindow(p, start, o.countMin, o.countMax);
+        Model m(p, hw);
+        m.build(start, o);
+        m.cp().AddLessOrEqual(m.hardCount(), s0.hard);
+        m.cp().Minimize(m.objective());
+        const auto proto = m.cp().Build();
+        sat::Model env;
+        env.Add(sat::NewSatParameters(params(o, left())));
+        std::atomic<bool> phaseStop{false};
+        const auto relay = linkStop(env, phaseStop, o);
+        const auto r = sat::SolveCpModel(proto, &env);
+        if (r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE) {
+            auto nb = m.boardFrom(r);
+            const Score ns = scoreOf(p, hw, nb);
+            if (ns.hard <= s0.hard && pinsKept(p, start, nb)) {
+                out.status = (int)r.status(); out.hard = ns.hard; out.weighted = ns.w; out.board = std::move(nb);
+                break;
+            }
+        }
+        if (r.status() != sat::INFEASIBLE) proven = false;
+    }
+    if (out.board.empty() && proven) out.status = (int)sat::INFEASIBLE;
+    out.wallSeconds = base.maxSeconds - left();
+    return out;
 }
 
 // 必須違反の原因（S4、docs/cpsat_formal.md）。希望・手動固定・必要人数・禁止の並びの規則を 1 件ずつ「守る」仮定にして、

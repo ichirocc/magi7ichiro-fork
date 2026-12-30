@@ -2394,6 +2394,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var needTrialSeq = 0L
     internal var needTrialCtx: TrialCtx? = null
     internal var needTrialResult: NeedTrialView? = null
+    // 全員がそろう日を増やす試算（本体は MagiViewModelAllHands.kt）。
+    internal var allHandsJob: Job? = null
+    internal var allHandsSeq = 0L
+    internal var allHandsCtx: TrialCtx? = null
+    internal var allHandsResult: AllHandsView? = null
     // [3.643.0] 直し方を当てた結果の文脈。盤面か設定が変わったら出さない（S5 の結果行と同じ鮮度の規則）。
     internal var fixOutcomeCtx: TrialCtx? = null
     /** [3.644.0/仕様 5.4] 勤務表 CSV の保存済みの印（純粋な部分は `CsvSavedMark`）。 */
@@ -2997,6 +3002,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(alternatives = keptSummaries, alternativeLines = keptLines, alternativeApplied = i, schedule = sch.map { r -> r.toList() },
             messageIsError = false, message = "他の案 ${i + 1} を適用（違反数を再計算中…）") }
         autoSave()
+        recheckReplaced(st, sch, "他の案 ${i + 1}")
+    }
+
+    /** 差し替えた盤面を数え直して画面へ出す。[label]＝何を適用したか。 */
+    private fun recheckReplaced(st: MagiState, sch: Array<IntArray>, label: String) {
         // [3.475.0/論理監査] 再検査は checkJob/checkSeq に乗せる。旧: 独立した launch で順序保証が無く、
         //   案1→案2 と続けて押すと先の案の報告が後から届いて画面と currentSchedule が食い違った。
         val seq = ++checkSeq
@@ -3007,15 +3017,27 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val rep = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(state ?: st, sch) }
                 if (seq != checkSeq) return@launch
-                pushReport(state ?: st, sch, rep) { it.copy(messageIsError = false, hasResult = true, relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false, message = "他の案 ${i + 1} を適用しました: ${reportCountsText(rep.breakdown)}") }
-                logOp("I", "他の案 ${i + 1} を適用 必須=${rep.hard} 合計=${rep.total}")
+                pushReport(state ?: st, sch, rep) { it.copy(messageIsError = false, hasResult = true, relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false, message = "$label を適用しました: ${reportCountsText(rep.breakdown)}") }
+                logOp("I", "$label を適用 必須=${rep.hard} 合計=${rep.total}")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                logOp("W", "他の案 ${i + 1} の適用後の再チェックに失敗: ${e.javaClass.simpleName}（盤面は適用済み・違反数は古い可能性）")
-                _ui.update { it.copy(messageIsError = true, message = "他の案 ${i + 1} を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（${failureWords(e, FailureKind.ENGINE)}）。設定タブの「いま診断し直す」で数え直せます") }
+                logOp("W", "$label の適用後の再チェックに失敗: ${e.javaClass.simpleName}（盤面は適用済み・違反数は古い可能性）")
+                _ui.update { it.copy(messageIsError = true, message = "$label を適用しました。違反数の再計算に失敗したため、表示の違反数は未確認です（${failureWords(e, FailureKind.ENGINE)}）。設定タブの「いま診断し直す」で数え直せます") }
             }
         }
+    }
+
+    /** 盤面をまるごと差し替える（1 段で元に戻せる）。次元は呼び出し側が今のデータと合わせてから渡す。 */
+    internal fun replaceBoard(st: MagiState, sch: Array<IntArray>, label: String) {
+        if (!pushUndo(label)) return
+        boardReplaceRev++
+        currentSchedule = sch
+        resultSchedule = sch
+        state = st.withSchedule(sch)
+        _ui.update { it.copy(schedule = sch.map { r -> r.toList() }, messageIsError = false, message = "$label を適用（違反数を再計算中…）") }
+        autoSave()
+        recheckReplaced(st, sch, label)
     }
 
     /** Set a specific shift in a cell (bottom-sheet picker). */
