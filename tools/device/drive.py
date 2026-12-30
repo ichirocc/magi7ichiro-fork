@@ -451,6 +451,10 @@ def _allhands(fixture, group):
     else: fails.append("札が無い"); page("今月全体", 9); return
     swipe(0.25); ns = shot("試す前"); h = find("^全員がそろう日を増やすと$", ns); y = h[0].b[1] if h else 0
     t = [q for q in find("^試す$", ns) if q.b[1] > y]
+    for k in range(4):   # 大きな文字では札の説明が 1 画面に入らない
+        if t: break
+        swipe(0.25); ns = shot("試す前の続き"); h = find("^全員がそろう日を増やすと$|そろわない期間が", ns); y = h[-1].b[1] if h else 0
+        t = [q for q in find("^試す$", ns) if q.b[1] > y]
     if not t: fails.append("試すボタンが見えない"); return
     sh("input tap %d %d" % t[0].mid); t0 = time.time(); time.sleep(6); shot("試している")
     while time.time() - t0 < 300 and find("^試しています", nodes()): time.sleep(2)
