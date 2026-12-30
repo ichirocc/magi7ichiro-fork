@@ -1,0 +1,9 @@
+START hard=4 W=56123 c42=3 c42s=0
+PAIR fam=c42 rule=6 day=15 staff=3/7 shift=0/0 free=LOCK/LOCK
+  BOTHLOCK
+PAIR fam=c42 rule=6 day=16 staff=3/7 shift=0/0 free=LOCK/LOCK
+  BOTHLOCK
+PAIR fam=c42 rule=6 day=22 staff=3/7 shift=0/0 free=LOCK/LOCK
+  BOTHLOCK
+ALL2 improving=0 best=0 staff 0/0 day 0/0
+FLOOR OPT c42=3 c42s=0 hard=4
