@@ -31,6 +31,8 @@ object CpsatBridge {
     @JvmStatic external fun nativeCpsatExplain(
         problemHandle: Long, input: IntArray, maxCores: Int, secondsPerSolve: Double, workers: Int, totalSeconds: Double,
     ): IntArray
+    /** 戻り値 [proven, 段×(必須, 上限 0 の日に置く数, 希望の数, 希望×(i, j, k))]（`magi_cpsat::HardExplainer::wishLadder`）。[HardCauses.decodeLadder] で読む。 */
+    @JvmStatic external fun nativeCpsatWishLadder(problemHandle: Long, input: IntArray, workers: Int, seconds: Double): IntArray
 }
 
 /**
@@ -61,6 +63,39 @@ object HardCauses {
             out += Core(causes, minimal)
         }
         return out
+    }
+
+    /** 相談する希望の段: [wishes] を外すと必須違反は [hard] 件になる組み方がある（この件数の希望を外して届く最少と証明済み）。
+     *  [capDays]＝その組み方が「上限 0 の日」に置く (日, シフト) の数（最終段 [DayCapHardRelief] と同じ扱い）。 */
+    data class WishRung(val hard: Int, val capDays: Int, val wishes: List<Cause>)
+    /** [rungs] は必須が減る段だけ（先頭は希望を外さないときの最少）。[complete]＝最後の段より減らないことも証明した。 */
+    data class WishLadder(val rungs: List<WishRung>, val complete: Boolean)
+
+    /** 読めない配列・段が無い（時間切れ）は null。 */
+    fun decodeLadder(flat: IntArray): WishLadder? {
+        val rungs = ArrayList<WishRung>()
+        var x = 1
+        while (x < flat.size) {
+            if (x + 3 > flat.size) return null
+            val hard = flat[x]; val caps = flat[x + 1]; val n = flat[x + 2]; x += 3
+            if (n < 0 || x + 3L * n > flat.size) return null
+            rungs += WishRung(hard, caps, List(n) { Cause(Kind.WISH, flat[x], flat[x + 1], flat[x + 2], -1).also { x += 3 } })
+        }
+        return if (rungs.isEmpty()) null else WishLadder(rungs, flat[0] == 1)
+    }
+
+    /** 希望を何件外せば必須違反が何件まで減るか。[board] に残る上限 0 のセルは外してから解く（最適化器はそこへ置かない）。使えないビルドでは null。 */
+    fun wishLadder(state: MagiState, board: Array<IntArray>, seconds: Double = 15.0): WishLadder? {
+        if (!CpsatBridge.available) return null
+        val problem = cachedProblem(state)
+        val handle = runCatching { NativeEval.createHandle(problem) }.getOrDefault(0L)
+        if (handle == 0L) return null
+        try {
+            val input = HardRepairCore.clearCappedCells(state, board).first
+            return decodeLadder(CpsatBridge.nativeCpsatWishLadder(handle, NativeEval.flatten(input), Runtime.getRuntime().availableProcessors().coerceIn(1, 4), seconds))
+        } finally {
+            NativeBridge.nativeDestroyProblem(handle)
+        }
     }
 
     /** [board] を入力の値として原因を探す。使えないビルドでは null。 */

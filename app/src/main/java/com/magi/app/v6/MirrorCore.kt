@@ -847,6 +847,19 @@ fun Problem.withManualPins(s: Array<IntArray>): Array<IntArray> {
     return out
 }
 
+/** 作成の入口の盤面: 手動固定を合わせ、まだ反映されていない希望（[wishFixed]）を希望どおりにした写し。変えるセルが無ければ同じ参照を返す。
+ *  規則 A（[wishMoveAllowed]）は入力の値を残すことを許すので、入力を先に希望どおりにしておかないと、人員不足を減らすために足した希望が外れる。 */
+fun Problem.withPinsAndWishes(s: Array<IntArray>): Array<IntArray> {
+    val base = withManualPins(s)
+    var out = base
+    for (i in 0 until minOf(S, base.size)) for (j in 0 until minOf(T, base[i].size)) {
+        if (pinned(i, j) || !wishFixed(i, j) || base[i][j] == wish[i][j]) continue
+        if (out === base) out = base.copy2D()
+        out[i][j] = wish[i][j]
+    }
+    return out
+}
+
 /** [3.507.0] 最適化器が (i,k) を置いてよいか＝担当可かつ個人上限 0 でない（休は除外しない）。評価・表示は canDo。 */
 fun Problem.mayPlace(staffI: Int, shiftK: Int): Boolean {
     if (staffI !in 0 until S || shiftK !in 0 until K) return false

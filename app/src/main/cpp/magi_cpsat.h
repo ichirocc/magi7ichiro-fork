@@ -1369,12 +1369,19 @@ inline ImproveResult polishBoard(const MagiProblem& p, const std::vector<int>& s
 //   どの核も「この中の 1 件を緩めないと必須違反は消えない」の証明。核の数は必須件数の下限にもなる。
 struct Cause { int kind; int i, j, k, rule; };   // kind: 0 希望 1 手動固定 2 必要人数 3 禁止の並び（規則 rule・始まりの日 j） 4 担当外・拡張希望の禁止（職員 i） 5 日の上限 0（日 j・シフト k）
 struct Core { std::vector<Cause> causes; bool minimal; };   // minimal: どの 1 件を外しても成り立つと確かめた
+// 相談する希望の段（[HardExplainer::wishLadder]）: 外す希望を wishes.size() 件までにしたとき、必須は最少で hard 件。
+//   capDays＝その組み方が置く「上限 0 の日」の (日, シフト) の数（最終段 [dayCapRelief] と同じく、必須を減らすためなら置く）。
+struct WishRung { long long hard = 0; int capDays = 0; std::vector<Cause> wishes; };
+// rungs は必須が減る段だけ（先頭は希望を外さない今の最少）。proven＝どの段も最少と証明し、最後の段より減らないことも証明した。
+struct WishLadder { bool proven = false; std::vector<WishRung> rungs; };
 enum CauseKind { kWish = 0, kPin = 1, kNeed = 2, kForbidden = 3, kOutside = 4, kDayCap = 5 };
 
 class HardExplainer {
 public:
     // 置ける値は最適化のモデルと同じ（担当できるシフト＋入力の値＋希望・手動固定）。担当外・拡張希望の禁止の値は職員ごとの仮定で止める。
-    HardExplainer(const MagiProblem& p, const std::vector<int>& input) : p_(p), S(p.S), T(p.T), K(p.K) { build(input); }
+    //   counting は [wishLadder] 用（守れない件数を数える変数を足す。[explain] には要らないので既定は足さない）。
+    HardExplainer(const MagiProblem& p, const std::vector<int>& input, bool counting = false)
+        : p_(p), S(p.S), T(p.T), K(p.K), counting_(counting) { build(input); }
 
     // 互いに素な核を最大 maxCores 個、全体で totalSeconds まで。各核は最小（どれか 1 件を外すと成り立つ）。
     std::vector<Core> explain(int maxCores, double secondsPerSolve, int workers, double totalSeconds = 1e9) {
@@ -1409,6 +1416,64 @@ public:
         return cores;
     }
 
+    // 外す希望を 0 件から 1 件ずつ増やし、必須の合計の最少が減る段を並べる。0 件になるか、全部外しても減らない所まで。
+    //   同じ合計なら、上限 0 の日に置く数が少ない → 1 人に重ならない組を選ぶ。必要人数は減らさない。
+    WishLadder wishLadder(double totalSeconds, int workers) {
+        const auto t0 = std::chrono::steady_clock::now();
+        auto left = [&] { return totalSeconds - std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+        cp_.ClearAssumptions();
+        std::vector<sat::LinearExpr> perStaff(S);
+        std::vector<int> nStaff(S, 0);
+        sat::LinearExpr dropped, caps, spread;
+        long long nWish = 0;
+        for (size_t a = 0; a < lits_.size(); a++) {
+            const Cause& d = desc_[a];
+            if (d.kind == kWish) { perStaff[d.i] += sat::LinearExpr(lits_[a].Not()); nStaff[d.i]++; nWish++; dropped += sat::LinearExpr(lits_[a].Not()); }
+            else if (d.kind == kDayCap) caps += sat::LinearExpr(lits_[a].Not());
+            else if (d.kind == kPin || d.kind == kOutside) cp_.FixVariable(lits_[a], true);
+        }
+        for (int i = 0; i < S; i++) if (nStaff[i] > 1) {
+            const auto over = cp_.NewIntVar({0, nStaff[i] - 1});
+            cp_.AddGreaterOrEqual(over, perStaff[i] - 1);
+            spread += over;
+        }
+        // 外す希望を limit 件まで（-1 は制限なし）にした必須の最少。証明できなければ false。
+        auto fewestHard = [&](long long limit, WishRung* rung) {
+            if (left() <= 0.05) return false;
+            sat::CpModelBuilder m = cp_;
+            if (limit >= 0) m.AddLessOrEqual(dropped, limit);
+            m.Minimize(hard_);
+            const auto r = sat::SolveWithParameters(m.Build(), wishParams(left(), workers));
+            if (r.status() != sat::OPTIMAL) return false;
+            rung->hard = sat::SolutionIntegerValue(r, hard_);
+            readWishes(r, caps, rung);
+            return true;
+        };
+        // 必須の件数と外す数はそのままで、上限 0 の日に置く数 → 1 人への重なり を減らす。1 段 1 秒まで（最適でなくてもよい）。
+        auto tidy = [&](WishRung* rung) {
+            if (left() <= 0.05) return;
+            sat::CpModelBuilder m = cp_;
+            m.AddLessOrEqual(dropped, (long long)rung->wishes.size());
+            m.AddLessOrEqual(hard_, rung->hard);
+            m.Minimize(caps * (nWish + 1) + spread);
+            const auto r = sat::SolveWithParameters(m.Build(), wishParams(std::min(left(), 1.0), workers));
+            if (r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE) { rung->wishes.clear(); readWishes(r, caps, rung); }
+        };
+        WishLadder out;
+        WishRung last;
+        const bool haveLast = fewestHard(-1, &last);
+        for (long long n = 0; n <= nWish; n++) {
+            WishRung rung;
+            if (!fewestHard(n, &rung)) return out;
+            if (out.rungs.empty() || rung.hard < out.rungs.back().hard) {
+                if (n > 0) tidy(&rung);
+                out.rungs.push_back(rung);
+            }
+            if (haveLast && rung.hard <= last.hard) { out.proven = true; return out; }
+        }
+        return out;
+    }
+
 private:
     const MagiProblem& p_;
     const int S, T, K;
@@ -1416,11 +1481,24 @@ private:
     std::vector<std::vector<std::pair<int, sat::BoolVar>>> vars_;
     std::vector<sat::BoolVar> lits_;
     std::vector<Cause> desc_;
+    const bool counting_;
+    sat::LinearExpr hard_;       // counting のとき、必須違反（必要人数の不足・禁止の並び・希望の前日の禁止）の件数
     std::vector<int> wishLit_;   // S*T: 希望の仮定の添字（無ければ -1）
 
     sat::LinearExpr X(int i, int j, int k) const {
         for (const auto& kv : vars_[(size_t)i * T + j]) if (kv.first == k) return sat::LinearExpr(kv.second);
         return sat::LinearExpr(0);
+    }
+    static sat::SatParameters wishParams(double seconds, int workers) {
+        sat::SatParameters prm;
+        prm.set_num_workers(std::max(1, workers));
+        prm.set_max_time_in_seconds(seconds);
+        return prm;
+    }
+    void readWishes(const sat::CpSolverResponse& r, const sat::LinearExpr& caps, WishRung* rung) const {
+        rung->capDays = (int)sat::SolutionIntegerValue(r, caps);
+        for (size_t a = 0; a < lits_.size(); a++)
+            if (desc_[a].kind == kWish && !sat::SolutionBooleanValue(r, lits_[a])) rung->wishes.push_back(desc_[a]);
     }
     int addLit(Cause c) { lits_.push_back(cp_.NewBoolVar()); desc_.push_back(c); return (int)lits_.size() - 1; }
 
@@ -1428,6 +1506,7 @@ private:
         vars_.assign((size_t)S * T, {});
         wishLit_.assign((size_t)S * T, -1);
         std::vector<int> outsideLit(S, -1);
+        std::vector<sat::LinearExpr> capPlaced((size_t)T * K);
         std::vector<int> capLit((size_t)T * K, -1);   // 日の上限 0（日×シフトごとに 1 つの仮定。最適化器が置かない＝解の下限と同じ前提）
         for (int i = 0; i < S; i++) for (int j = 0; j < T; j++) {
             const size_t c = (size_t)i * T + j;
@@ -1449,22 +1528,35 @@ private:
                 int& a = capLit[(size_t)j * K + k];
                 if (a < 0) a = addLit({kDayCap, -1, j, k, 0});
                 cp_.AddEquality(X(i, j, k), 0).OnlyEnforceIf(lits_[(size_t)a]);
+                capPlaced[(size_t)j * K + k] += X(i, j, k);
             }
             if (w >= 0 && p_.cd(i, w)) {
                 const int a = addLit({kWish, i, j, w, -1});
                 wishLit_[c] = a;
                 cp_.AddEquality(X(i, j, w), 1).OnlyEnforceIf(lits_[(size_t)a]);
+                // 前日の禁止（c3w）に関わらない希望は、外して同じ勤務のままにしても得が無い＝「外す」を「違う勤務にする」と同じにして探す範囲を狭める。
+                const bool prevRule = std::any_of(p_.cons3w.begin(), p_.cons3w.end(), [&](const auto& r) { return r.wishK == w; });
+                if (counting_ && !prevRule) cp_.AddEquality(X(i, j, w), lits_[(size_t)a]);
+                // 希望だから置けていた値（個人の上限 0 など）は、希望を外したら置けない。
+                if (std::find(p_.allowed[i].begin(), p_.allowed[i].end(), w) == p_.allowed[i].end() && w != h && w != pin)
+                    cp_.AddEquality(X(i, j, w), 0).OnlyEnforceIf(lits_[(size_t)a].Not());
             }
             if (pin >= 0) {
                 const int a = addLit({kPin, i, j, pin, -1});
                 cp_.AddEquality(X(i, j, pin), 1).OnlyEnforceIf(lits_[(size_t)a]);
             }
         }
+        // 上限 0 の日に誰も置かないなら「置いた」と数えない。
+        if (counting_) for (size_t c = 0; c < capLit.size(); c++) if (capLit[c] >= 0)
+            cp_.AddGreaterOrEqual(capPlaced[c], 1).OnlyEnforceIf(lits_[(size_t)capLit[c]].Not());
         // 希望の前日に禁止（c3w）: 翌日の希望を守るなら前日に禁止のシフトを置かない。
         for (const auto& r : p_.cons3w) for (int i = 0; i < S; i++) for (int j = 0; j + 1 < T; j++) {
             const int a = wishLit_[(size_t)i * T + j + 1];
             if (a < 0 || p_.wish[(size_t)i * T + j + 1] != r.wishK) continue;
-            cp_.AddEquality(X(i, j, r.prevK), 0).OnlyEnforceIf(lits_[(size_t)a]);
+            if (counting_) {
+                const auto v = cp_.NewBoolVar(); hard_ += v;
+                cp_.AddLessOrEqual(X(i, j, r.prevK), v).OnlyEnforceIf(lits_[(size_t)a]);
+            } else cp_.AddEquality(X(i, j, r.prevK), 0).OnlyEnforceIf(lits_[(size_t)a]);
         }
         // 禁止の並び（c3n）: 規則×始まりの日ごとに 1 つの仮定。規則ごと 1 つだと、互いに素な核の 1 つが規則を使い切り、
         //   別の日の同じ規則による必須違反の核が見つからなかった（実機 2026-12: 12/4 の核が Dﾃ→A4 等を使い、12/27→28 が説明されない）。
@@ -1472,6 +1564,15 @@ private:
             const auto& seq = p_.cons3n[e].seq; const int D = (int)seq.size();
             if (D == 0) continue;
             for (int j = 0; j + D <= T; j++) {
+                if (counting_) {
+                    for (int i = 0; i < S; i++) {
+                        sat::LinearExpr m;
+                        for (int l = 0; l < D; l++) m += X(i, j + l, seq[(size_t)l]);
+                        const auto v = cp_.NewBoolVar(); hard_ += v;
+                        cp_.AddLessOrEqual(m, sat::LinearExpr(v) + (D - 1));
+                    }
+                    continue;
+                }
                 const int a = addLit({kForbidden, -1, j, -1, (int)e});
                 for (int i = 0; i < S; i++) {
                     sat::LinearExpr m;
@@ -1489,6 +1590,11 @@ private:
             if (lmin <= 0) continue;
             sat::LinearExpr got;
             for (int i = 0; i < S; i++) got += X(i, j, k);
+            if (counting_) {
+                const auto v = cp_.NewIntVar({0, lmin}); hard_ += v;
+                cp_.AddGreaterOrEqual(got + v, lmin);
+                continue;
+            }
             const int a = addLit({kNeed, -1, j, k, lmin});
             cp_.AddGreaterOrEqual(got, lmin).OnlyEnforceIf(lits_[(size_t)a]);
         }
