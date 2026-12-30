@@ -66,8 +66,31 @@ object HardCauseText {
             group("上限0の日（置かない）", caps) { "${day(it.day)} ${shift(it.shift)}" },
         ), c.minimal, HARD_CAUSE_CROSS_DAY_NOTE.takeIf { otherNeeds.isNotEmpty() && seqs.isNotEmpty() })
     }
+
+    /** 札の「相談する希望」の 1 段。[text] は「1件を外すと、必須違反は 4件→2件」。 */
+    data class WishStep(val text: String, val items: List<Item>)
+    data class WishAdvice(val lead: String, val steps: List<WishStep>)
+
+    /** 段が今の 1 つだけ（希望を外しても減らない）で、証明も無ければ null。 */
+    fun wishAdvice(ladder: HardCauses.WishLadder, staff: (Int) -> String, shift: (Int) -> String, day: (Int) -> String): WishAdvice? {
+        val now = ladder.rungs.first().hard
+        val end = ladder.rungs.last().hard
+        val steps = ladder.rungs.drop(1).map { r ->
+            WishStep("${r.wishes.size}件を外すと、必須違反は ${now}件→${r.hard}件" + (if (r.capDays > 0) "（必要人数が 0人 の日にも置く）" else ""),
+                r.wishes.sortedWith(compareBy({ it.day }, { it.staff })).map { Item("${staff(it.staff)} ${day(it.day)}=${shift(it.shift)}", it) })
+        }
+        return when {
+            steps.isEmpty() -> if (ladder.complete && now > 0) WishAdvice(WISH_ADVICE_NONE, steps) else null
+            ladder.complete && end > 0 -> WishAdvice("希望をどう外しても、必須違反は ${end}件 残ります。$WISH_ADVICE_NOTE", steps)
+            else -> WishAdvice((if (ladder.complete) "" else WISH_ADVICE_PARTIAL) + WISH_ADVICE_NOTE, steps)
+        }
+    }
 }
 
+internal const val WISH_ADVICE_TITLE = "相談する希望の例"
+internal const val WISH_ADVICE_NONE = "希望を外しても、必須違反は減りません。必要人数・手動固定・担当できるシフトなど、希望のほかの設定が関わっています。"
+internal const val WISH_ADVICE_PARTIAL = "時間内に分かった所までです。相談する件数を増やすと、さらに減ることがあります。"
+internal const val WISH_ADVICE_NOTE = "外す件数ごとに、必須違反がいちばん減る組を 1 つずつ出しています。同じだけ減る別の組もあり得ます。要調整の違反は増えることがあります。希望は自動では外しません。"
 internal const val HARD_CAUSE_CARD_TITLE = "必須違反の原因"
 internal const val HARD_CAUSE_CARD_LEAD = "どの組も、この中の 1 件を緩めないと必須違反が 1 件残ります（証明済み）。押すと、直す所へ移ります。"
 internal const val HARD_CAUSE_NOT_MINIMAL = "この組は、もっと少ない原因に絞れるかを確かめきれていません。"
