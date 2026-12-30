@@ -19,7 +19,7 @@ class IosPatternsTest {
         assertEquals("必須違反 残り2人（開始5人）  ・  残り 5:08", progressSummary(build))
         assertEquals(runProgressFraction(300, 12_000L), runProgressFraction(build), 0f)
         assertEquals("組んでいます 必須2人", runningBadgeLabel(build.breakdown, build.bestHard, build.equalizing))
-        // ［そろえて組み直す］の実行中: 見出しは既存の文、数字は経過だけ（作成の枠の「残り」も前の作成の「開始」も出さない）。
+        // ［グループ内の回数をそろえる］の実行中: 見出しは既存の文、数字は経過だけ（作成の枠の「残り」も前の作成の「開始」も出さない）。
         val eq = build.copy(equalizing = true)
         assertEquals("$GROUP_EQUALIZE_RESOLVING ・ 経過 0:12", progressLine(eq))
         assertEquals("経過 1:05", progressSummary(eq.copy(elapsedMs = 65_999L)))

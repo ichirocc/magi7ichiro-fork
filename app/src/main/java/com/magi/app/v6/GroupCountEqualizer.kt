@@ -404,37 +404,13 @@ object GroupCountEqualizer {
         return Result(work, swaps, before, totalDev(p, elig, cnt))
     }
 
-    /** ［そろえて組み直す］の結果。[board]＝組み直した盤面（改善が無ければ開始の盤面）、[accepted]＝CP-SAT で採った部分の数。
-     *  [ran]＝組み直し（CP-SAT）を実際に走らせたか。固定する回数が 1 件も無くて走らせなかったときだけ false
-     *  （呼び出し側が「組み直しました」と言わないための印）。 */
-    class Resolved(val board: Array<IntArray>, val before: ViolationReport, val after: ViolationReport, val accepted: Long, val wallMs: Long,
-                   val ran: Boolean = true,
-                   /** 空きマスがあるために回数を固定しなかった人の数（[unfixedForEmpty]。表示用＝計算には使わない）。 */
-                   val unfixedStaff: Int = 0)
+    /** CP-SAT でそろえるとき、グループ内の偏り 1 件を何点と見るか（2026-12-30 利用者決定「しっかり」。採点の重みは変えない）。 */
+    const val EVEN_POINTS = 10_000L
 
-    /** [fixedCounts] が空きマス（-1）のために回数を固定しなかった人の数: 2 人以上のグループにいて、固定の対象のシフト
-     *  （グループの担当のシフト、[shifts] があればその中）が 1 つ以上あり、盤面に空きマスがある人。読み取りだけ。 */
-    internal fun unfixedForEmpty(p: Problem, board: Array<IntArray>, shifts: Set<Int>?): Int {
-        val hit = BooleanArray(p.S)
-        for ((g, m) in p.groupMembers.withIndex()) {
-            if (m.size < 2 || p.bucket[g].none { shifts == null || it in shifts }) continue
-            for (i in m) if (board[i].any { it !in 0 until p.K }) hit[i] = true
-        }
-        return hit.count { it }
-    }
-
-    /** 固定する回数（S×K、-1 は固定しない）。fair が数える組（2 人以上のグループ×担当のシフト）だけ＝1 人のグループの人まで固定しても
-     *  fair は変わらず組み直しの余地だけ減る。 */
-    internal fun fixedCounts(p: Problem, board: Array<IntArray>, shifts: Set<Int>?): IntArray {
-        val fix = IntArray(p.S * p.K) { -1 }
-        val cnt = counts(p, board)
-        for ((g, m) in p.groupMembers.withIndex()) {
-            if (m.size < 2) continue
-            // 空きマス（-1）のある人は固定しない: CP-SAT はマスを必ずどれかのシフトで埋めるので、回数を固定すると解なしになる。
-            for (k in p.bucket[g]) if (shifts == null || k in shifts) for (i in m) if (board[i].none { it !in 0 until p.K }) fix[i * p.K + k] = cnt[i][k]
-        }
-        return fix
-    }
+    /** [evenWithCpsat] の結果。[board]＝そろえた盤面（そろえられなければ開始の盤面）、[accepted]＝CP-SAT で採った部分の数、
+     *  [spreadBefore]・[spreadAfter]＝選んだシフトの偏り。[noTarget] は [Result.noTarget] と同じ（CP-SAT を走らせていない）。 */
+    class Evened(val board: Array<IntArray>, val before: ViolationReport, val after: ViolationReport, val spreadBefore: Long, val spreadAfter: Long,
+                 val accepted: Long, val wallMs: Long, val noTarget: Boolean = false)
 
     /** 個人の下限・上限からの外れ量が [start] より増えた (職員,シフト) の数。下限・上限の「ある・なし」は採点
      *  （[UnifiedViolationChecker] の low/high）と同じ: 下限は設定あり・0 でない・担当できるシフトだけ、上限は設定ありだけ。
@@ -457,32 +433,32 @@ object GroupCountEqualizer {
         return grown
     }
 
-    /** [board] の [shifts]（null は全シフト）の各人の回数を固定して CP-SAT で解き直す（`magi_cpsat::Options::fixCounts`）。
-     *  開始の盤面より悪くはならない。固定していない (職員,シフト) も、個人の下限・上限からの外れ量は開始の盤面より増やさない
-     *  （[rangeOutGrown]）。CP-SAT が使えないビルド・作れない問題では null。 */
-    fun resolveKeepingCounts(state: MagiState, board: Array<IntArray>, shifts: Set<Int>?, maxSeconds: Double,
-                             threads: Int, seed: Long = 1L, shouldStop: () -> Boolean): Resolved? {
+    /** 偏り 1 件を [EVEN_POINTS] 点と見て、ほかの違反と一緒に CP-SAT で解き直す（一部ずつ、`magi_cpsat::improve`）。先に回数だけを
+     *  そろえる [apply] と違い、期間の制約や並びをなるべく崩さないそろえ方を選ぶ。必須の件数と、個人の下限・上限からの外れ量は増やさない。
+     *  空きマスは埋める。CP-SAT が使えないビルド・作れない問題では null。 */
+    fun evenWithCpsat(state: MagiState, board: Array<IntArray>, shifts: Set<Int>?, maxSeconds: Double,
+                      threads: Int, seed: Long = 1L, shouldStop: () -> Boolean): Evened? {
         val p = cachedProblem(state)
         val start = normalizeSchedule(board, p)
-        val fix = fixedCounts(p, start, shifts)
         val before = UnifiedViolationChecker.check(state, start)
-        // 固定する回数が 1 件も無い（そろえる対象なし・全員に空きマス）ときは組み直さない: 固定なしで解くと
-        //   「回数を固定して組み直す」の約束に反する全面の組み直しになる。開始の盤面をそのまま返す（CP-SAT は呼ばない）。
-        if (fix.all { it < 0 }) return Resolved(start, before, before, 0L, 0L, ran = false)
-        val unfixed = unfixedForEmpty(p, start, shifts)
+        val cnt0 = counts(p, start)
+        val elig = eligible(p, shifts, cnt0)
+        val spread0 = totalDev(p, elig, cnt0)
+        if (elig.all { row -> row.all { it == null } }) return Evened(start, before, before, spread0, spread0, 0L, 0L, noTarget = true)
         val t0 = EngineClock.nowMs()
-        val out = CpsatResolve.run(p, start, maxSeconds, threads, seed, fixCounts = fix, shouldStop = shouldStop) ?: return null
-        val cand = out.board
-        val after = UnifiedViolationChecker.check(state, cand)
-        // CP-SAT の採否はチェッカーと同値の採点だが、回数の一致と悪化なしをここでも確かめる（多重防御）。
-        val keeps = (0 until p.S).all { i ->
-            val c = IntArray(p.K); for (k in cand[i]) if (k in 0 until p.K) c[k]++
-            (0 until p.K).all { k -> fix[i * p.K + k] < 0 || c[k] == fix[i * p.K + k] }
-        }
-        // 個人の下限・上限からの外れ量を増やした盤面は採らない（シートの説明「個人の下限・上限は守ります」。CP-SAT の側も同じ条件を
-        //   制約に入れている＝ここは制約が効かなかったときの番兵）。
-        val inRange = rangeOutGrown(p, start, cand) == 0
-        return if (keeps && inRange && !betterReport(before, after)) Resolved(cand, before, after, out.accepted, EngineClock.nowMs() - t0, unfixedStaff = unfixed)
-        else Resolved(start, before, before, 0L, EngineClock.nowMs() - t0, unfixedStaff = unfixed)
+        val target = IntArray(p.K) { k -> if (shifts == null || k in shifts) 1 else 0 }
+        val out = CpsatResolve.run(p, start, maxSeconds, threads, seed, even = CpsatResolve.Even(EVEN_POINTS, target), shouldStop = shouldStop) ?: return null
+        val after = UnifiedViolationChecker.check(state, out.board)
+        val cnt1 = counts(p, out.board)
+        val spread1 = totalDev(p, eligible(p, shifts, cnt1), cnt1)
+        return if (evenAdoptable(p, start, before, spread0, out.board, after, spread1))
+            Evened(out.board, before, after, spread0, spread1, out.accepted, EngineClock.nowMs() - t0)
+        else Evened(start, before, before, spread0, spread0, 0L, EngineClock.nowMs() - t0)
     }
+
+    /** そろえた盤面 [cand] を採ってよいか（CP-SAT の制約が効かなかったときの番兵）: 必須・範囲の外れが増えず、偏りも必須が減らない限り増えず、固定と希望を守り、置けない日へ新しく置かない。 */
+    internal fun evenAdoptable(p: Problem, start: Array<IntArray>, before: ViolationReport, spreadBefore: Long,
+                               cand: Array<IntArray>, after: ViolationReport, spreadAfter: Long): Boolean =
+        (after.hard < before.hard || after.hard == before.hard && spreadAfter <= spreadBefore) && rangeOutGrown(p, start, cand) == 0 &&
+            p.holdsManualPins(cand) && p.keepsWishPins(start, cand) && p.keepsExtBan(start, cand)
 }

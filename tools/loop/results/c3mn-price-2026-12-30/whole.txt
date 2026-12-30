@@ -1,0 +1,18 @@
+BOARD golden501 hard=0 w=38902 c3mn=5 listed=5
+G golden501 cap=4 status=2 w+438 lb=3422 | c1+5 c3+1 c3mn-1 c42+1 low-1 high-1 weekly-2 cells=11
+G golden501 cap=1 status=2 w+10589 lb=3843 | c1+44 c3-4 c3mn-4 c42+1 covO+1 low+4 high+9 weekly-1 cells=23
+BOARD blocked501 hard=4 w=55992 c3mn=4 listed=4
+G blocked501 cap=3 status=2 w+21987 lb=42783 | c1+111 c3m-1 c3mn-1 high-1 fair+4 weekly+7 cells=61
+G blocked501 cap=1 status=3 none
+BOARD golden502 hard=0 w=41938 c3mn=4 listed=4
+G golden502 cap=3 status=2 w+439 lb=6620 | c1+1 c3+2 c3mn-1 high+2 weekly-1 cells=14
+G golden502 cap=1 status=2 w+11908 lb=2240 | c1+62 c3-3 c3mn-3 c42-2 low-1 high+2 weekly+8 cells=35
+BOARD blocked502 hard=4 w=56729 c3mn=5 listed=5
+G blocked502 cap=4 status=2 w+101259 lb=41582 | c1+491 c3n+1 c3m-4 c3mn-2 covU-1 low+18 high+2 fair+11 weekly-11 cells=122
+G blocked502 cap=1 status=3 none
+BOARD golden503 hard=0 w=44972 c3mn=2 listed=2
+G golden503 cap=1 status=2 w+7304 lb=2643 | c1+36 c3-3 c3m+1 c3mn-1 low+1 high+1 fair-1 weekly-6 cells=34
+G golden503 cap=1 status=2 w+5759 lb=3042 | c1+31 c3-1 c3m+1 c3mn-1 high-1 fair-1 weekly+9 cells=36
+BOARD blocked503 hard=4 w=55074 c3mn=5 listed=5
+G blocked503 cap=4 status=2 w+50117 lb=41984 | c1+232 c3m-4 c3mn-1 low+17 high-1 fair+16 weekly-3 cells=117
+G blocked503 cap=1 status=3 none

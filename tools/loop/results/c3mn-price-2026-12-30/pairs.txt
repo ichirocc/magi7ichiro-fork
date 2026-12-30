@@ -1,0 +1,185 @@
+BOARD golden501 hard=0 w=38902 c3mn=5 listed=5
+V golden501 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden501 staff=6 day=24 seq=7,4, locked=0/2
+  A status=4 w+400 lb+400 | high+2 cells=3
+  B w+202 proven=34 unk=2 | c3mn+1 weekly+2 cells=4
+V golden501 staff=8 day=2 seq=7,4, locked=0/2
+  A status=4 w+402 lb+402 | high+2 weekly+2 cells=2
+  B w+398 proven=34 unk=2 | c3mn+2 weekly-2 cells=4
+V golden501 staff=2 day=24 seq=2,0,2, locked=0/3
+  A status=4 w+2810 lb+2810 | c1+16 c3-2 c3mn-1 covO+1 high-1 cells=3
+  B none(better than A) proven=35 unk=1
+V golden501 staff=8 day=30 seq=2,9, locked=0/2
+  A status=4 w+1229 lb+1229 | c1+5 c3+2 c3m-1 c3mn-1 low+1 high+1 weekly+9 cells=15
+  B w+1070 proven=33 unk=3 | c1+8 c3+1 c3mn-2 covO+1 high-1 cells=3
+BOARD blocked501 hard=4 w=55992 c3mn=4 listed=4
+V blocked501 staff=2 day=22 seq=0,2, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V blocked501 staff=8 day=6 seq=10,2, locked=1/2
+  A status=4 w+743 lb+743 | c3m+2 c3mn+1 low+2 fair+2 weekly+3 cells=14
+  B w+547 proven=35 unk=1 | c3m+2 c3mn+1 low+2 fair-2 weekly+7 cells=16
+V blocked501 staff=6 day=22 seq=6,4, locked=1/2
+  A status=4 w+410 lb+410 | c3mn+2 weekly+10 cells=8
+  B w+6 proven=31 unk=5 | weekly+6 cells=8
+V blocked501 staff=1 day=18 seq=0,2, locked=1/2
+  A status=4 w+1008 lb+1008 | c1+4 c3m-2 c3mn+1 fair+1 weekly-2 cells=2
+  B w+614 proven=31 unk=5 | c3m-2 c3mn+3 fair+1 weekly+4 cells=11
+BOARD golden502 hard=0 w=41938 c3mn=4 listed=4
+V golden502 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden502 staff=6 day=7 seq=2,9, locked=1/2
+  A status=4 w+22199 lb+22199 | c1+111 c3mn-1 high+1 weekly-1 cells=4
+  B w+2017 proven=34 unk=2 | c1+12 c3+1 c3mn-1 low-1 weekly-3 cells=12
+V golden502 staff=6 day=24 seq=7,4, locked=0/2
+  A status=4 w+404 lb+404 | high+2 weekly+4 cells=2
+  B w+204 proven=34 unk=2 | c3mn+1 weekly+4 cells=4
+V golden502 staff=8 day=4 seq=7,4, locked=1/2
+  A status=4 w+401 lb+401 | c3mn+1 high+1 weekly+1 cells=4
+  B w+200 proven=33 unk=3 | c3mn+1 cells=6
+BOARD blocked502 hard=4 w=56729 c3mn=5 listed=5
+V blocked502 staff=2 day=22 seq=0,2, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V blocked502 staff=8 day=2 seq=0,2, locked=1/2
+  A status=4 w+1148 lb+1148 | c1+2 c3mn-1 low+4 high+1 fair-1 weekly-2 cells=6
+  B w+656 proven=35 unk=1 | c1+3 c3m-2 c3mn-1 low+3 high-1 fair-2 weekly-4 cells=10
+V blocked502 staff=4 day=6 seq=8,2, locked=1/2
+  A status=4 w+360 lb+360 | c1+3 c3m-2 c3mn-1 low+2 high-1 fair-4 cells=16
+  B none(better than A) proven=35 unk=1
+V blocked502 staff=1 day=18 seq=0,2, locked=1/2
+  A status=4 w+209 lb+209 | c3m-2 c3mn+1 fair+1 weekly-1 cells=2
+  B w+156 proven=35 unk=1 | c3m-2 c3mn+1 weekly-4 cells=9
+V blocked502 staff=6 day=13 seq=0,2, locked=0/2
+  A status=4 w+400 lb+400 | c1+2 cells=6
+  B w+57 proven=32 unk=4 | c3m+3 c3mn-1 fair+4 weekly-3 cells=15
+BOARD golden503 hard=0 w=44972 c3mn=2 listed=2
+V golden503 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden503 staff=8 day=3 seq=7,4, locked=0/2
+  A status=4 w+398 lb+398 | high+2 weekly-2 cells=2
+  B w+200 proven=33 unk=3 | c3mn+1 cells=4
+BOARD blocked503 hard=4 w=55074 c3mn=5 listed=5
+V blocked503 staff=2 day=22 seq=0,2, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V blocked503 staff=0 day=18 seq=0,2, locked=1/2
+  A status=4 w+442 lb+442 | c3m+2 c3mn-1 low+2 fair+4 weekly+2 cells=6
+  B none(better than A) proven=36 unk=0
+V blocked503 staff=0 day=17 seq=2,0,2, locked=1/3
+  A status=4 w+442 lb+442 | c3m+2 c3mn-1 low+2 fair+4 weekly+2 cells=8
+  B none(better than A) proven=36 unk=0
+V blocked503 staff=8 day=6 seq=10,2, locked=1/2
+  A status=4 w+493 lb+493 | c3m+2 low+2 fair+1 weekly+3 cells=6
+  B w+393 proven=36 unk=0 | c3m+2 low+1 fair+3 weekly+3 cells=4
+V blocked503 staff=8 day=2 seq=0,2, locked=1/2
+  A status=4 w+212 lb+212 | c3m-2 c3mn-1 low+2 fair+1 weekly+2 cells=6
+  B w+203 proven=36 unk=0 | c3m-2 c3mn-1 low+2 fair+1 weekly-7 cells=8
+BOARD golden301 hard=0 w=37791 c3mn=6 listed=6
+V golden301 staff=6 day=24 seq=7,4, locked=0/2
+  A status=4 w+199 lb+199 | high+1 weekly-1 cells=2
+  B none(better than A) proven=34 unk=2
+V golden301 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden301 staff=5 day=5 seq=7,4, locked=0/2
+  A status=4 w+4 lb+4 | weekly+4 cells=4
+  B w+2 proven=33 unk=3 | weekly+2 cells=4
+V golden301 staff=8 day=11 seq=7,4, locked=1/2
+  A status=4 w+201 lb+201 | c3mn-1 high+2 weekly+1 cells=2
+  B w+4 proven=33 unk=3 | weekly+4 cells=4
+V golden301 staff=5 day=22 seq=7,4, locked=0/2
+  A status=4 w+200 lb+200 | high+1 cells=2
+  B w+2 proven=33 unk=3 | weekly+2 cells=8
+V golden301 staff=6 day=7 seq=2,9, locked=1/2
+  A status=4 w+34595 lb+34595 | c1+168 low+2 high+3 weekly-5 cells=4
+  B w+7479 proven=34 unk=2 | c1+35 c3-5 c3m-1 c3mn+1 low+1 high+1 weekly-1 cells=13
+BOARD golden302 hard=0 w=39270 c3mn=8 listed=8
+V golden302 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden302 staff=6 day=26 seq=7,4, locked=0/2
+  A status=4 w+1 lb+1 | weekly+1 cells=4
+  B none(better than A) proven=34 unk=2
+V golden302 staff=8 day=2 seq=7,4, locked=0/2
+  A status=4 w+404 lb+404 | high+2 weekly+4 cells=2
+  B w+203 proven=34 unk=2 | c3mn+1 weekly+3 cells=6
+V golden302 staff=4 day=28 seq=2,0,2, locked=0/3
+  A status=4 w+528 lb+528 | c1+4 c3-4 c3mn-1 weekly+8 cells=9
+  B w+203 proven=34 unk=2 | c1+6 c3-4 c3m-6 c3mn-4 weekly+3 cells=8
+V golden302 staff=4 day=13 seq=2,0,2, locked=0/3
+  A status=2 w+1103 lb-118 | c1+8 c3-2 c3m-3 c3mn-2 weekly+3 cells=6
+  B w+203 proven=35 unk=1 | c1+6 c3-4 c3m-6 c3mn-4 weekly+3 cells=8
+V golden302 staff=6 day=7 seq=2,9, locked=1/2
+  A status=4 w+14180 lb+14180 | c1+71 c2-1 c3+4 c3m+1 low-1 fair+2 cells=14
+  B w+8207 proven=34 unk=2 | c1+43 c3mn-2 weekly+7 cells=8
+V golden302 staff=9 day=27 seq=2,0,2, locked=0/3
+  A status=4 w+528 lb+528 | c1+4 c3-4 c3mn-1 weekly+8 cells=9
+  B w+203 proven=33 unk=3 | c1+6 c3-4 c3m-6 c3mn-4 weekly+3 cells=8
+V golden302 staff=9 day=12 seq=2,0,2, locked=0/3
+  A status=2 w+2125 lb-1610 | c1+11 c3-4 c3m-1 c3mn-1 c42+1 high+1 weekly+5 cells=17
+  B w+203 proven=33 unk=3 | c1+6 c3-4 c3m-6 c3mn-4 weekly+3 cells=8
+BOARD golden303 hard=0 w=38968 c3mn=5 listed=5
+V golden303 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden303 staff=6 day=7 seq=2,9, locked=1/2
+  A status=4 w+33796 lb+33796 | c1+164 low+2 high+3 weekly-4 cells=4
+  B w+4782 proven=34 unk=2 | c1+26 c3+2 c3m+3 c3mn-2 c42+1 covO+1 high-1 weekly+12 cells=31
+V golden303 staff=6 day=25 seq=7,4, locked=0/2
+  A status=4 w+196 lb+196 | c3mn+1 weekly-4 cells=4
+  B w+191 proven=33 unk=3 | c3mn+1 weekly-9 cells=15
+V golden303 staff=5 day=5 seq=7,4, locked=0/2
+  A status=4 w+6 lb+6 | weekly+6 cells=5
+  B none(better than A) proven=33 unk=3
+V golden303 staff=5 day=23 seq=7,4, locked=1/2
+  A status=4 w+401 lb+401 | high+2 weekly+1 cells=4
+  B w+6 proven=33 unk=3 | weekly+6 cells=6
+BOARD sept2026303 hard=0 w=59607 c3mn=1 listed=1
+V sept2026303 staff=8 day=20 seq=2,0,2, locked=0/3
+  A status=4 w+737 lb+737 | c3m+2 c3mn-1 low+3 high+1 fair+2 weekly-3 cells=5
+  B w+518 proven=36 unk=0 | c3m+1 c3mn-1 low+2 high+1 fair+2 weekly-2 cells=8
+BOARD golden201 hard=0 w=40352 c3mn=5 listed=5
+V golden201 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden201 staff=6 day=7 seq=2,9, locked=1/2
+  A status=4 w+22600 lb+22600 | c1+111 low+1 high+1 cells=7
+  B w+6605 proven=34 unk=2 | c1+34 high-1 weekly+5 cells=8
+V golden201 staff=8 day=4 seq=7,4, locked=1/2
+  A status=4 w+0 lb+0 | cells=2
+  B none(better than A) proven=34 unk=2
+V golden201 staff=5 day=17 seq=7,4, locked=1/2
+  A status=4 w+399 lb+399 | high+2 weekly-1 cells=2
+  B w+0 proven=34 unk=2 | cells=12
+V golden201 staff=8 day=30 seq=2,9, locked=0/2
+  A status=4 w+0 lb+0 | c1+1 c3mn-1 cells=2
+  B none(better than A) proven=33 unk=3
+BOARD sept2026201 hard=0 w=57650 c3mn=1 listed=1
+V sept2026201 staff=5 day=7 seq=2,0,4, locked=1/3
+  A status=4 w+201 lb+201 | c1+2 c3mn-1 weekly+1 cells=4
+  B none(better than A) proven=36 unk=0
+BOARD golden202 hard=0 w=40719 c3mn=6 listed=6
+V golden202 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden202 staff=5 day=17 seq=7,4, locked=1/2
+  A status=4 w+402 lb+402 | high+2 weekly+2 cells=2
+  B w+200 proven=35 unk=1 | c3mn+1 cells=12
+V golden202 staff=5 day=9 seq=2,9, locked=1/2
+  A status=4 w+418 lb+418 | c1+2 c42+1 weekly-2 cells=5
+  B none(better than A) proven=35 unk=1
+V golden202 staff=6 day=26 seq=7,4, locked=0/2
+  A status=4 w+4 lb+4 | weekly+4 cells=4
+  B w+0 proven=35 unk=1 | cells=4
+V golden202 staff=8 day=2 seq=7,4, locked=0/2
+  A status=4 w+400 lb+400 | high+2 cells=2
+  B none(better than A) proven=35 unk=1
+V golden202 staff=6 day=7 seq=2,9, locked=1/2
+  A status=4 w+24606 lb+24606 | c1+120 c3mn-1 low+1 high+3 weekly+6 cells=4
+  B w+10206 proven=35 unk=1 | c1+51 c3-2 c3m+2 weekly+6 cells=19
+BOARD sept2026202 hard=0 w=61194 c3mn=0 listed=0

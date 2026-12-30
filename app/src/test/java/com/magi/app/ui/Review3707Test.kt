@@ -61,31 +61,12 @@ class Review3707Test {
         assertEquals("2日を選んだシフト以外にする", extWishApplyButton(2))
         assertEquals("すべてのシフトをそろえる", groupEqualizeConfirmText(10, 10))
         assertEquals("選んだ 2種類をそろえる", groupEqualizeConfirmText(2, 10))
-        // 結果の文の左の数字は押す前の合計。入れ替え 0 件でも組み直しで変われば同じ形。
         fun rep(hard: Int, vararg by: Pair<String, Int>) = com.magi.app.v6.ViolationReport(emptyMap(), emptyMap(), emptyMap(), breakdown = mapOf(*by), total = hard + 1, hard = hard, soft = 1, weightedScore = 0.0)
-        val was = rep(0, "c1" to 3, "high" to 2, "fair" to 12); val now = rep(0, "c1" to 2, "high" to 1, "fair" to 9)
-        assertEquals("回数をそろえて組み直しました: 入れ替え 3件・要調整 3件・2回・12pt→2件・1回・9pt（元に戻せます）", groupEqualizeResolveText(3, was, now, resolved = true))
-        assertEquals("回数をそろえて組み直しました: 入れ替え 0件・要調整 3件・2回・12pt→0件（元に戻せます）", groupEqualizeResolveText(0, was, rep(0), resolved = true))
-        // 必須は前後のどちらかにあるときだけ言う（単位の違う数は足さない）
-        assertEquals("回数をそろえて組み直しました: 入れ替え 3件・必須 1件・2人→0件・要調整 0件→0件（元に戻せます）", groupEqualizeResolveText(3, rep(3, "c3n" to 1, "covU" to 2), rep(0), resolved = true))
-        assertEquals("グループ内の回数をそろえました: 入れ替え 3件（この端末では組み直しを使えません）", groupEqualizeResolveText(3, was, now, resolved = false))
-        // 入れ替えは当たったが組み直しを走らせなかった（固定する回数が無い）ときは「組み直しました」とも「使えません」とも言わない。
-        assertEquals("グループ内の回数をそろえました: 入れ替え 3件（空きマスのある人がいるため、組み直しはしていません）", groupEqualizeSkippedResolveText(3))
-        // 勤務表が変わらなかったとき: 対象なしは専用の文、組み直しを走らせていなければ「組み直しましたが」と言わない。
-        assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = true))
-        assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = false))
-        assertEquals(GROUP_EQUALIZE_NONE, groupEqualizeUnchangedText(noTarget = false, resolved = false))
-        assertEquals(GROUP_EQUALIZE_RESOLVE_UNCHANGED, groupEqualizeUnchangedText(noTarget = false, resolved = true))
-        assertTrue(!GROUP_EQUALIZE_NONE.contains("組み直し") && !GROUP_EQUALIZE_NO_TARGET.contains("組み直し"))
-        // 空きマスがあって回数を固定しなかった人がいるときだけ、組み直しを走らせた結果の文の後ろに一言（0 人なら今までと同じ文）。
-        assertEquals(groupEqualizeResolveText(3, was, now, resolved = true), groupEqualizeResolveText(3, was, now, resolved = true, unfixedStaff = 0))
-        assertTrue(groupEqualizeResolveText(3, was, now, resolved = true, unfixedStaff = 2).endsWith("（元に戻せます）。空きマスのある 2人は回数を固定していません"))
-        // 組み直しは空きマスを必ず埋める＝埋めた数も言う
-        assertTrue(groupEqualizeResolveText(3, was, now, resolved = true, unfixedStaff = 2, filled = 5).endsWith("（元に戻せます）。空きマス 5個も埋めました。空きマスのある 2人は回数を固定していません"))
-        assertEquals(groupEqualizeResolveText(3, was, now, resolved = false), groupEqualizeResolveText(3, was, now, resolved = false, unfixedStaff = 2))
-        assertEquals(GROUP_EQUALIZE_RESOLVE_UNCHANGED + "。空きマスのある 1人は回数を固定していません", groupEqualizeUnchangedText(noTarget = false, resolved = true, unfixedStaff = 1))
-        assertEquals(GROUP_EQUALIZE_NONE, groupEqualizeUnchangedText(noTarget = false, resolved = false, unfixedStaff = 1))
-        assertEquals(GROUP_EQUALIZE_NO_TARGET, groupEqualizeUnchangedText(noTarget = true, resolved = true, unfixedStaff = 1))
+        val was = rep(0, "c1" to 3, "high" to 2, "fair" to 12); val now = rep(0, "c1" to 4, "high" to 1, "fair" to 9)
+        assertEquals("回数をそろえて組み直しました: グループ内の回数のばらつき 12→9・要調整 3件・2回・12pt→4件・1回・9pt（元に戻せます）", groupEqualizeResolveText(12, 9, was, now))
+        // 必須は前後のどちらかにあるときだけ言う（単位の違う数は足さない）。空きマスを埋めたら数も言う
+        assertEquals("回数をそろえて組み直しました: グループ内の回数のばらつき 5→2・必須 1件・2人→0件・要調整 0件→0件（元に戻せます）。空きマス 5個も埋めました",
+            groupEqualizeResolveText(5, 2, rep(3, "c3n" to 1, "covU" to 2), rep(0), filled = 5))
         assertEquals(null, extWishRemainText(listOf("休", "日", "夜"), emptySet()))
         assertEquals("この日に入れるのは 日 だけ（×のシフトは入りません）", extWishRemainText(listOf("休", "日", "夜"), setOf(0, 2)))
         assertEquals("すべて選ぶと、この日に入れるシフトがなくなります", extWishRemainText(listOf("休", "日"), setOf(0, 1)))
