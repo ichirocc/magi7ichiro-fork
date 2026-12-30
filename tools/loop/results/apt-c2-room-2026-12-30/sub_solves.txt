@@ -1,0 +1,70 @@
+# oct201_s3
+BOARD hard=9 w=100484 apt=32 c2=0
+sub3 staff0 shift0 12->11 (target 10) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=2217 lb=2217 | c1+12 c42s+1 low-1 high+1 fair-4 weekly-3 | moved 11
+sub3 staff0 shift6 7->6 (target 5) sets=20 opt=18 inf=2 unk=0 neg=0 best dw=70 lb=70 | c42s+1 high-1 fair+5 | moved 5
+sub3 staff1 shift2 5->4 (target 4) sets=20 opt=15 inf=5 unk=0 neg=0 best dw=87 lb=87 | c1-1 c42s-1 high+1 apt-2 fair+3 weekly-3 | moved 5
+sub3 staff1 shift3 4->5 (target 6) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=87 lb=87 | c1-1 c42s-1 high+1 apt-2 fair+3 weekly-3 | moved 5
+sub3 staff1 shift6 7->6 (target 5) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=200 lb=200 | fair+4 | moved 2
+sub3 staff1 shift8 0->1 (target 1) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=330 lb=330 | c1+1 low+1 apt-1 fair-1 | moved 3
+sub3 staff2 shift3 4->5 (target 6) sets=20 opt=18 inf=2 unk=0 neg=0 best dw=32 lb=32 | apt-1 fair+1 weekly+2 | moved 4
+sub3 staff2 shift6 6->5 (target 5) sets=20 opt=19 inf=1 unk=0 neg=0 best dw=81 lb=81 | c1-1 high+1 apt-1 fair+2 weekly+1 | moved 17
+sub3 staff3 shift8 2->1 (target 1) sets=20 opt=0 inf=20 unk=0 neg=0 best dw=999999 lb=999999 |
+sub3 staff4 shift6 8->7 (target 5) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=51 lb=51 | fair+1 weekly+1 | moved 3
+sub3 staff4 shift8 0->1 (target 1) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=140 lb=140 | c42s+1 low+1 apt+1 fair-2 | moved 14
+sub3 staff5 shift4 7->8 (target 8) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=147 lb=147 | c42s+1 low+1 high-1 apt-1 fair+3 weekly-3 | moved 13
+sub3 staff6 shift2 3->4 (target 5) sets=20 opt=19 inf=1 unk=0 neg=0 best dw=17 lb=17 | c42s+1 weekly-3 | moved 22
+sub3 staff6 shift4 6->7 (target 8) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=191 lb=191 | apt+2 fair+3 weekly+1 | moved 2
+sub3 staff6 shift5 6->7 (target 7) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=196 lb=196 | fair+4 weekly-4 | moved 6
+sub3 staff8 shift4 6->7 (target 8) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=2 lb=2 | low+1 high-1 weekly+2 | moved 3
+sub3 staff8 shift5 6->7 (target 7) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=98 lb=98 | fair+2 weekly-2 | moved 2
+sub3 staff9 shift2 4->5 (target 5) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=77 lb=77 | c42s-1 fair+2 weekly-3 | moved 6
+sub3 staff9 shift4 6->7 (target 8) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=101 lb=101 | fair+2 weekly+1 | moved 8
+sub3 staff9 shift5 6->7 (target 7) sets=20 opt=20 inf=0 unk=0 neg=0 best dw=201 lb=201 | fair+4 weekly+1 | moved 2
+sub3 staff10 shift0 9->10 (target 10) sets=20 opt=4 inf=16 unk=0 neg=0 best dw=3348 lb=3348 | c1+16 low+2 high-1 fair-1 weekly-2 | moved 7
+# oct202_s3
+BOARD hard=9 w=100198 apt=29 c2=0
+sub3 staff0 shift0 12->11 (target 10) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=2010 lb=2010 | c1+12 low-1 high-1 apt+1 weekly-10 | moved 8
+sub3 staff0 shift6 7->6 (target 5) sets=45 opt=42 inf=3 unk=0 neg=0 best dw=167 lb=167 | c42s+1 fair+3 weekly-3 | moved 2
+sub3 staff1 shift3 5->6 (target 6) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=302 lb=302 | high+1 fair+2 weekly+2 | moved 2
+sub3 staff1 shift6 7->6 (target 5) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=230 lb=230 | c42s-1 high+1 fair+1 | moved 2
+sub3 staff1 shift8 0->1 (target 1) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=255 lb=255 | low+1 fair+1 weekly+5 | moved 4
+sub3 staff2 shift3 5->6 (target 6) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=100 lb=100 | c42+1 apt-1 fair+2 | moved 2
+sub3 staff2 shift6 6->5 (target 5) sets=45 opt=39 inf=6 unk=0 neg=0 best dw=229 lb=229 | c42s-1 high+1 fair+1 weekly-1 | moved 3
+sub3 staff3 shift8 2->1 (target 1) sets=45 opt=0 inf=45 unk=0 neg=0 best dw=999999 lb=999999 |
+sub3 staff4 shift3 5->6 (target 6) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=2 lb=2 | weekly+2 | moved 4
+sub3 staff4 shift6 8->7 (target 5) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=80 lb=80 | c42s-1 high+1 fair-2 | moved 4
+sub3 staff4 shift8 0->1 (target 1) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=152 lb=152 | low+1 high-1 fair+3 weekly+2 | moved 3
+sub3 staff6 shift4 4->5 (target 8) sets=45 opt=44 inf=0 unk=0 neg=0 best dw=1 lb=1 | weekly+1 | moved 10
+sub3 staff6 shift5 6->7 (target 7) sets=45 opt=44 inf=0 unk=0 neg=0 best dw=46 lb=46 | apt+2 weekly+6 | moved 5
+sub3 staff8 shift4 6->7 (target 8) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=31 lb=31 | low+1 high-1 apt-1 fair+1 weekly+1 | moved 3
+sub3 staff8 shift5 6->7 (target 7) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=43 lb=43 | apt+2 weekly+3 | moved 3
+sub3 staff9 shift2 4->5 (target 5) sets=45 opt=44 inf=0 unk=0 neg=0 best dw=7 lb=2 | weekly+7 | moved 14
+sub3 staff9 shift4 6->7 (target 8) sets=45 opt=44 inf=0 unk=0 neg=0 best dw=115 lb=115 | c42s+1 fair+2 weekly-5 | moved 15
+sub3 staff9 shift5 6->7 (target 7) sets=45 opt=45 inf=0 unk=0 neg=0 best dw=69 lb=69 | c42s+1 fair+1 weekly-1 | moved 6
+sub3 staff10 shift0 9->10 (target 10) sets=45 opt=14 inf=31 unk=0 neg=0 best dw=3109 lb=3109 | c1+13 c42s-2 low+1 high+2 fair-1 weekly-1 | moved 7
+# oct201_s4a
+BOARD hard=9 w=100484 apt=32 c2=0
+sub4 staff0 shift0 12->11 (target 10) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=2379 lb=2379 | c1+12 c42s-1 covO+1 fair-1 weekly-1 | moved 11
+sub4 staff0 shift6 7->6 (target 5) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=219 lb=219 | c42s+1 fair+4 weekly-1 | moved 4
+sub4 staff1 shift2 5->4 (target 4) sets=5 opt=4 inf=1 unk=0 neg=0 best dw=376 lb=376 | c1+1 high+1 apt-1 weekly-4 | moved 6
+sub4 staff1 shift3 4->5 (target 6) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=43 lb=43 | c1-1 c42s-1 high+1 apt-2 fair+2 weekly+3 | moved 20
+sub4 staff1 shift6 7->6 (target 5) sets=5 opt=4 inf=0 unk=0 neg=0 best dw=200 lb=91 | fair+4 | moved 2
+sub4 staff1 shift8 0->1 (target 1) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=330 lb=330 | c1+1 low+1 apt-1 fair-1 | moved 1
+sub4 staff2 shift3 4->5 (target 6) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=197 lb=197 | c1+1 weekly-3 | moved 11
+sub4 staff2 shift6 6->5 (target 5) sets=5 opt=4 inf=1 unk=0 neg=0 best dw=81 lb=81 | c1-1 high+1 apt-1 fair+2 weekly+1 | moved 17
+sub4 staff3 shift8 2->1 (target 1) sets=5 opt=0 inf=5 unk=0 neg=0 best dw=999999 lb=999999 |
+sub4 staff4 shift6 8->7 (target 5) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=130 lb=130 | high+1 apt-1 fair-1 | moved 1
+sub4 staff4 shift8 0->1 (target 1) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=2 lb=2 | low+1 high-1 weekly+2 | moved 3
+sub4 staff5 shift4 7->8 (target 8) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=0 lb=0 | | moved 6
+sub4 staff6 shift2 3->4 (target 5) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=327 lb=327 | c1+1 c42s-1 high+1 fair-1 weekly-3 | moved 5
+sub4 staff6 shift4 6->7 (target 8) sets=5 opt=4 inf=0 unk=0 neg=0 best dw=249 lb=63 | fair+5 weekly-1 | moved 5
+sub4 staff6 shift5 6->7 (target 7) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=100 lb=100 | fair+2 | moved 17
+sub4 staff8 shift4 6->7 (target 8) sets=5 opt=4 inf=0 unk=0 neg=0 best dw=2 lb=-40 | low+1 high-1 weekly+2 | moved 3
+sub4 staff8 shift5 6->7 (target 7) sets=5 opt=4 inf=0 unk=0 neg=0 best dw=98 lb=98 | fair+2 weekly-2 | moved 2
+sub4 staff9 shift2 4->5 (target 5) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=83 lb=83 | apt-1 fair+2 weekly+3 | moved 10
+sub4 staff9 shift4 6->7 (target 8) sets=5 opt=5 inf=0 unk=0 neg=0 best dw=101 lb=101 | fair+2 weekly+1 | moved 8
+sub4 staff9 shift5 6->7 (target 7) sets=5 opt=4 inf=0 unk=0 neg=0 best dw=168 lb=168 | c42s+1 fair+3 weekly-2 | moved 18
+sub4 staff10 shift0 9->10 (target 10) sets=5 opt=4 inf=1 unk=0 neg=0 best dw=3098 lb=3098 | c1+13 c42-1 low+1 high+1 apt+1 fair+2 weekly-2 | moved 11
+# sept201_s3
+BOARD hard=0 w=57650 apt=4 c2=0
+sub3 staff7 shift1 11->12 (target 15) sets=36 opt=32 inf=4 unk=0 neg=0 best dw=5598 lb=5598 | c1+26 c3m+1 low+2 apt-1 weekly-2 | moved 3
