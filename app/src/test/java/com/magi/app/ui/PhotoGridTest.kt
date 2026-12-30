@@ -69,15 +69,13 @@ class PhotoGridTest {
         assertNotNull(grid)
         assertEquals(2, grid!!.blocks.size)
         assertTrue(grid.blocks.all { it.rows.size == 6 && it.cols.size == days + 2 })
-        val texts = names.mapIndexed { i, n -> PhotoGrid.Text(n.replace(" ", ""), t.nameAt[i].first, t.nameAt[i].second) }
-        expect(PhotoGrid.wishes(grid, texts, names, days))
+        expect(colours(grid, t.nameAt))
     }
 
     @Test fun lightShadowAndColourCastDoNotMakeWishes() {
         val t = table(wish)
         val grid = PhotoGrid.find(PhotoGrid.Picture(light(t), t.w, t.h))!!
-        val texts = names.mapIndexed { i, n -> PhotoGrid.Text(n, t.nameAt[i].first, t.nameAt[i].second) }
-        expect(PhotoGrid.wishes(grid, texts, names, days))
+        expect(colours(grid, t.nameAt))
     }
 
     @Test fun aPaperShotFromAnAngleIsStraightenedFirst() {
@@ -97,20 +95,36 @@ class PhotoGridTest {
         val grid = PhotoGrid.find(PhotoGrid.Picture(px, w, h))!!
         assertEquals(2, grid.blocks.size)
         // 直した写真の上で、氏名の升目の中に字がある
-        val texts = ArrayList<PhotoGrid.Text>()
-        for ((b, raw) in grid.blocks.withIndex()) for (r in 2 until raw.rows.size - 1)
-            texts += PhotoGrid.fit(raw, days)!!.let { block -> PhotoGrid.Text(names[b * 3 + r - 2], (block.cols[0] + block.cols[1]) / 2, (block.rows[r] + block.rows[r + 1]) / 2) }
-        expect(PhotoGrid.wishes(grid, texts, names, days))
+        val at = grid.blocks.flatMap { raw -> PhotoGrid.fit(raw, days)!!.let { b -> (2 until b.rows.size - 1).map { r -> b.cell(r, 0).let { (it[0] + it[2]) / 2 to (it[1] + it[3]) / 2 } } } }
+        expect(colours(grid, at))
     }
 
-    @Test fun namesNotFoundOrTheWrongNumberOfDaysGiveNothing() {
+    /** 紙が反って横の罫線が曲がっても、マスの場所は字に合う（行と列を 1 本の直線と見ると、端で隣の行に入る）。 */
+    @Test fun aBentPaperKeepsEveryCellInItsRow() {
         val t = table(wish)
-        val grid = PhotoGrid.find(PhotoGrid.Picture(t.px, t.w, t.h))!!
-        val texts = listOf(PhotoGrid.Text("別の人", t.nameAt[0].first, t.nameAt[0].second), PhotoGrid.Text(names[1], t.nameAt[1].first, t.nameAt[1].second))
-        assertEquals(setOf(1), PhotoGrid.wishes(grid, texts, names, days).keys)
-        assertTrue(PhotoGrid.wishes(grid, texts, names, days + 3).isEmpty())
-        // 同じ名前の職員は入れない
-        assertTrue(PhotoGrid.wishes(grid, texts, names, days, skip = setOf(1)).isEmpty())
+        val h = t.h + 40
+        fun bend(x: Int) = (14 * Math.sin(Math.PI * x / t.w)).roundToInt()
+        val lit = light(t)
+        val px = IntArray(t.w * h) { i -> val x = i % t.w; val y = i / t.w - 20 + bend(x); if (y in 0 until t.h) lit[y * t.w + x] else 0xF0F0F0 }
+        val grid = PhotoGrid.find(PhotoGrid.Picture(px, t.w, h))!!
+        assertEquals(2, grid.blocks.size)
+        val b = PhotoGrid.fit(grid.blocks[0], days)!!
+        for (r in 2 until 5) for (c in 0..days) {
+            val q = b.cell(r, c); val x = (q[0] + q[2]) / 2
+            assertEquals("行 $r 列 $c", (r + 0.5) * 26 + 40 + 20 - bend(x), (q[1] + q[3]) / 2.0, 4.0)
+        }
+        expect(colours(grid, t.nameAt.map { (x, y) -> x to y + 20 - bend(x) }))
+    }
+
+    /** 点のあるセル（行, 列）。 */
+    private fun PhotoGrid.Block.at(x: Int, y: Int): Pair<Int, Int>? =
+        (0 until rows.size - 1).flatMap { r -> (0 until cols.size - 1).map { r to it } }.firstOrNull { (r, c) -> cell(r, c).let { x >= it[0] && x < it[2] && y >= it[1] && y < it[3] } }
+
+    private fun colours(grid: PhotoGrid.Grid, nameAt: List<Pair<Int, Int>>): Map<Int, BooleanArray> {
+        val blocks = grid.blocks.map { PhotoGrid.fit(it, days) }
+        return nameAt.withIndex().mapNotNull { (i, at) ->
+            blocks.firstNotNullOfOrNull { b -> b?.at(at.first, at.second)?.takeIf { it.second == 0 }?.let { i to PhotoGrid.colours(grid.flat, b)[it.first] } }
+        }.toMap()
     }
 
     @Test fun aPictureWithoutRulesHasNoGrid() {
@@ -126,5 +140,25 @@ class PhotoGridTest {
         assertEquals(days + 2, fit.cols.size)
         assertEquals(10, fit.cols[0])
         assertNull(PhotoGrid.fit(PhotoGrid.Block(b.rows, b.cols.copyOf(20)), days))
+        // 右に続く集計の列（同じ幅）と、途切れて拾えなかった 1 本
+        val more = PhotoGrid.fit(PhotoGrid.Block(b.rows, b.cols + intArrayOf(1090, 1120)), days)!!
+        assertEquals(130 to 1060, more.cols[1] to more.cols[days + 1])
+        val gap = PhotoGrid.fit(PhotoGrid.Block(b.rows, b.cols.filter { it != 430 }.toIntArray()), days)!!
+        assertEquals(430, gap.cols[11])
+    }
+
+    @Test fun aTableWithBrokenLinesTakesTheColumnsOfTheOneAbove() {
+        val rows = intArrayOf(0, 10, 20, 30)
+        val whole = intArrayOf(5) + IntArray(days + 1) { 130 + it * 30 }
+        // 3 本に 1 本が途切れ、1 本は字の画（433）を拾った表。全体が 1 画素右へずれている
+        val broken = whole.filterIndexed { i, _ -> i == 0 || i % 3 != 0 }.map { if (it == 430) 434 else it + 1 }.toIntArray()
+        assertNull(PhotoGrid.fit(PhotoGrid.Block(rows, broken), days))
+        val fit = PhotoGrid.fitAll(listOf(PhotoGrid.Block(rows, whole), PhotoGrid.Block(rows, broken)), days)[1]!!
+        for (d in 0..days) assertEquals("日の線 $d", 131.0 + d * 30, fit.cols[d + 1].toDouble(), 1.0)
+        // 列の場所が合わない表は、そろえずに落とす
+        assertNull(PhotoGrid.fitAll(listOf(PhotoGrid.Block(rows, whole), PhotoGrid.Block(rows, broken.map { it + 15 }.toIntArray())), days)[1])
+        // 1 つの表の中でも、前後の真ん中からずれた線は字の画と見て補う
+        val off = whole.copyOf().also { it[12] += 6 }
+        assertEquals(whole[12], PhotoGrid.fit(PhotoGrid.Block(rows, off), days)!!.cols[12])
     }
 }
