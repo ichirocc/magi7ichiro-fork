@@ -1,0 +1,16 @@
+BOARD golden201 hard=0 w=40352 c3mn=5 listed=5
+V golden201 staff=9 day=19 seq=7,4, locked=2/2
+  A status=3 none
+  B none(better than A) proven=36 unk=0
+V golden201 staff=8 day=4 seq=7,4, locked=1/2
+  A status=4 w+0 lb+0 | cells=2
+  B w-354 proven=34 unk=2 | c1-4 c2+1 c3+1 low+1 high+1 weekly+6 cells=10
+V golden201 staff=6 day=7 seq=2,9, locked=1/2
+  A status=4 w+22600 lb+22600 | c1+111 low+1 high+1 cells=7
+  B w+6605 proven=34 unk=2 | c1+34 high-1 weekly+5 cells=8
+V golden201 staff=5 day=17 seq=7,4, locked=1/2
+  A status=4 w+399 lb+399 | high+2 weekly-1 cells=2
+  B w-261 proven=34 unk=2 | c3m-2 c42-1 high-1 weekly-1 cells=20
+V golden201 staff=8 day=30 seq=2,9, locked=0/2
+  A status=4 w-164 lb-164 | c1-2 c2+1 c3+1 c3mn-1 low+1 high+1 weekly-4 cells=6
+  B w-358 proven=33 unk=3 | c1-3 c2+1 c3+1 c3mn-1 low+1 high+1 weekly+2 cells=7
