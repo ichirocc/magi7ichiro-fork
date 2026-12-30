@@ -155,7 +155,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         dropCsvImport()    // 確認待ちの取込は、盤面を動かすジョブが始まった時点で古い
         cancelWishTrial()   // [S5 §8] 盤面を差し替えるジョブの前に試算の CPU を返す
         cancelRelaxTrial()  // [S6 §8] 同じ
-        cancelRestCapTrial()
+        cancelDayTrials()
         cancelFixSearch()   // 直し方の探索も同じ（走らせたままだと差し替え前の盤面の提案が完了後に残る）
         agentJob?.cancel()  // 代行も同じ（結果は盤面が変わって捨てるだけ＝作成と CPU を取り合っていた。2026-10-25 実機ログ #7）
         _ui.update { it.copy(agentRecord = null) }   // 当てた手の記録は差し替え前の盤面のもの（「代行の分を元に戻す」も意味を失う）
@@ -403,16 +403,20 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             val p = cachedProblem(st)
             val cores = runCatching { com.magi.app.v6.HardCauses.explain(p, board, maxCores = hard + 2, totalSeconds = 15.0) }.getOrNull()
             if (cores.isNullOrEmpty() || !isActive) return@launch
+            val ladder = runCatching { com.magi.app.v6.HardCauses.wishLadder(st, board) }.getOrNull()
+            if (!isActive) return@launch
             val staff = { i: Int -> st.staff.getOrNull(i)?.name ?: "$i" }
             val shift = { k: Int -> st.shifts.getOrNull(k)?.kigou ?: "$k" }
             val day = { j: Int -> com.magi.app.v6.dayLabel(st.startDate, j) }
             val seq = { e: Int -> p.cons3n.getOrNull(e)?.seq?.joinToString("→") { k -> shift(k) } ?: "#$e" }
             com.magi.app.v6.HardCauseText.lines(cores, staff, shift, day, seq)
                 .forEach { logOpIfChanged("I", "必須の原因（証明・この中の 1 件を緩めないと消えない）$it") }
+            val advice = ladder?.let { com.magi.app.v6.HardCauseText.wishAdvice(it, staff, shift, day) }
+            advice?.steps?.forEach { s -> logOpIfChanged("I", "${com.magi.app.v6.WISH_ADVICE_TITLE}: ${s.text}" + s.items.joinToString("") { "／${it.text}" }) }
             // 求めている間に盤面か条件が変わっていたら出さない（別の盤面の説明になる。条件を変えると stopSummary が消える）。
             val blocks = com.magi.app.v6.HardCauseText.blocks(cores, staff, shift, day, seq)
             val shown = board.map { it.toList() }
-            _ui.update { if (it.hasResult && it.stopSummary != null && it.schedule == shown) it.copy(hardCauses = blocks) else it }
+            _ui.update { if (it.hasResult && it.stopSummary != null && it.schedule == shown) it.copy(hardCauses = blocks, wishAdvice = advice) else it }
         }
     }
 
@@ -683,7 +687,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         if (!ensureValidForRun(st0, sched0, "閉じている間の最適化")) return
         cancelWishTrial()   // [S5 §8] 背景実行は beginBoardJob を通らない
         cancelRelaxTrial()
-        cancelRestCapTrial()
+        cancelDayTrials()
         cancelFixSearch()
         pushUndo("閉じている間の最適化")
         OptimizationRepository.clear()
@@ -2385,6 +2389,16 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var restCapSeq = 0L
     internal var restCapCtx: TrialCtx? = null
     internal var restCapResult: RestCapView? = null
+    // 必要人数の試算（本体は MagiViewModelNeedTrial.kt）。
+    internal var needTrialJob: Job? = null
+    internal var needTrialSeq = 0L
+    internal var needTrialCtx: TrialCtx? = null
+    internal var needTrialResult: NeedTrialView? = null
+    // 相談する希望の試算（本体は MagiViewModelWishConsult.kt）。[wishConsultSeq] は計算のスレッドからも読む。
+    internal var wishConsultJob: Job? = null
+    @Volatile internal var wishConsultSeq = 0L
+    internal var wishConsultCtx: TrialCtx? = null
+    internal var wishConsultResult: WishConsultView? = null
     // [3.643.0] 直し方を当てた結果の文脈。盤面か設定が変わったら出さない（S5 の結果行と同じ鮮度の規則）。
     internal var fixOutcomeCtx: TrialCtx? = null
     /** [3.644.0/仕様 5.4] 勤務表 CSV の保存済みの印（純粋な部分は `CsvSavedMark`）。 */
@@ -2494,7 +2508,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             return RelaxApproval.Verdict.Blocked
         }
         cancelRelaxTrial()
-        cancelRestCapTrial()
+        cancelDayTrials()
         val before = b.copy2D()
         val rb = RelaxRollback(_ui.value, undoStack.toList(), redoStack.toList(), resultSchedule, AltsBackup(alternativeScheds, altBoardKey, altStateKey))
         val doneBefore = relaxDone
@@ -2666,7 +2680,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         job?.cancel(); checkJob?.cancel(); fixJob?.cancel(); agentJob?.cancel()
         cancelWishTrial()
         cancelRelaxTrial()
-        cancelRestCapTrial()
+        cancelDayTrials()
         // [監査A2] バックグラウンド実行(WorkManager)も停止する。従来は前景jobのみで、bg中は
         //   停止ボタンが実質無効・runningが結果到着まで固着していた。
         // 投入の直後・再起動後の再開待ち（Worker が running を立てる前）も背景の停止（bgStopApplies の KDoc）。
@@ -3536,7 +3550,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(canUndo = undoStack.isNotEmpty(), canRedo = redoStack.isNotEmpty(), alternatives = alts?.summaries ?: emptyList(), alternativeLines = alts?.lines ?: emptyList(), alternativesWorse = alts?.worse ?: emptyList(), alternativeApplied = alts?.applied ?: -1,
             hasResult = ui0.hasResult, engineRan = ui0.engineRan, ranBeforeEdit = ui0.ranBeforeEdit, relaxedBoard = ui0.relaxedBoard, runSummary = ui0.runSummary, runDelta = ui0.runDelta, fixSuggestions = ui0.fixSuggestions, fixTiers = ui0.fixTiers,
             fixSearched = ui0.fixSearched, fixFocusName = ui0.fixFocusName, fixDoneKey = ui0.fixDoneKey, fixFailedKey = ui0.fixFailedKey, stalledHardFamilies = ui0.stalledHardFamilies,
-            stopSummary = ui0.stopSummary, boundSummary = ui0.boundSummary, hardCauses = ui0.hardCauses, agentRecord = ui0.agentRecord, preDraftNotice = ui0.preDraftNotice.takeIf { preDraft != null }) }
+            stopSummary = ui0.stopSummary, boundSummary = ui0.boundSummary, hardCauses = ui0.hardCauses, wishAdvice = ui0.wishAdvice, agentRecord = ui0.agentRecord, preDraftNotice = ui0.preDraftNotice.takeIf { preDraft != null }) }
         autoSave()
     }
 

@@ -106,6 +106,8 @@ data class UiState(
     val stopSummary: com.magi.app.v6.V6FinalPort.StopSummary? = null,   // [3.643.0] 直近の実行がどう終わったか（ホームの説明行）。結果が無効になる操作で null
     val boundSummary: com.magi.app.v6.V6FinalPort.BoundSummary? = null,   // [3.727.72] CP-SAT の下限とギャップ（根拠の一行）。stopSummary と同じく結果が無効になる操作で null
     val hardCauses: List<com.magi.app.v6.HardCauseText.Block> = emptyList(),   // [3.727.78] 必須違反の原因の組（今月タブの札）。stopSummary と同じ寿命
+    /** 相談する希望の段（[hardCauses] と一緒に入れ、[hardCauses] が空の間は出さない）。 */
+    val wishAdvice: com.magi.app.v6.HardCauseText.WishAdvice? = null,
     val fixFocusName: String = "",                                           // 絞り込み対象スタッフ名（空=全体）
     val logs: List<String> = emptyList(),
     val elapsedMs: Long = 0,
@@ -161,6 +163,10 @@ data class UiState(
     val wishTrialBusy: String? = null,              // [S5] 試算中の行 "i,j"（null＝なし）
     val restCapRev: Int = 0,                        // 休の上限の試算が進むたびに進む（画面は vm.restCapView で読み直す）
     val restCapBusy: Boolean = false,
+    val needTrialRev: Int = 0,                      // 必要人数の試算が進むたびに進む（画面は vm.needTrialView で読み直す）
+    val needTrialBusy: Boolean = false,
+    val wishConsultRev: Int = 0,                    // 相談する希望の試算が進むたびに進む（画面は vm.wishConsultView で読み直す）
+    val wishConsultBusy: Boolean = false,
     val relaxFlow: RelaxApproval.Flow? = null,    // [S6] 承認フロー R1〜R5（null＝閉じている）
     val relaxRev: Int = 0,                          // [S6] 試算が終わるたびに進む（画面は vm.relaxTrialFor で読み直す）
     val relaxSearching: Boolean = false,            // [S6] 背景で設定の壁を探している

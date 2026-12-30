@@ -76,6 +76,17 @@ class WishPinStrictTest {
         assertFalse("崩れていたセルを別の希望外の値へ動かす", p.keepsWishPins(brokenBoard, other))
     }
 
+    @Test fun entryBoardAppliesEveryUnmetWish() {
+        val st = selfConflictState(kept)
+        val p = Problem(st)
+        assertEquals(emptyList<Pair<Int, Int>>(), brokenWishes(p, p.withPinsAndWishes(broken.toIntArray2D())))
+        val same = kept.toIntArray2D()
+        assertTrue("変えるセルが無ければ同じ参照", p.withPinsAndWishes(same) === same)
+        val (i, j) = brokenWishes(p, broken.toIntArray2D()).first()
+        val pinned = Problem(st.copy(manualPins = listOf(com.magi.app.model.ManualPin(i, j, broken[i][j]))))
+        assertEquals("手動固定は希望より優先", broken[i][j], pinned.withPinsAndWishes(broken.toIntArray2D())[i][j])
+    }
+
     // (i) ELITE_RELINK の入口: 希望セルで食い違う相手へ再結合しても希望が残る。
     @Test fun elitePathRelinkKeepsWishes() {
         val st = selfConflictState(kept)

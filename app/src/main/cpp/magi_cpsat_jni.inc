@@ -81,7 +81,7 @@ static constexpr int kPolishWindowPct = 50;
 // 一部だけ解き直す（magi_cpsat::improve）。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。
 //   最良の盤面は poll で読む（hard・weighted はエンジンの採点＝必須の重み込み・fair 込み）。止めるのは nativeCpsatStop。
 static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdouble maxSeconds, jint threads, jlong seed,
-                                   jintArray fixArr, int cohortK = 0) {
+                                   jintArray fixArr, int cohortK = 0, int dayLo = -1, int dayHi = -1) {
     jlongArray out = env->NewLongArray(7);
     if (h == 0 || out == nullptr) return out;
     auto* job = reinterpret_cast<CpsatJob*>(h);
@@ -103,7 +103,7 @@ static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdo
         job->best = b; job->hard = hard; job->weighted = weighted; job->version++;
     };
     if (cohortK > 0) io.subSeconds = 3.0;
-    const auto r = cohortK > 0 ? magi_cpsat::polishBoard(p, start, io, cohortK, kPolishWindowPct) : magi_cpsat::improve(p, start, io);
+    const auto r = dayLo >= 0 ? magi_cpsat::solveDays(p, start, io, dayLo, dayHi) : cohortK > 0 ? magi_cpsat::polishBoard(p, start, io, cohortK, kPolishWindowPct) : magi_cpsat::improve(p, start, io);
     {
         std::lock_guard<std::mutex> g(job->mu);
         if (!r.board.empty()) { job->best = r.board; job->hard = r.hard; job->weighted = r.weighted; job->version++; }
@@ -126,6 +126,13 @@ extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatImproveFixedCounts(JNIEnv* env, jclass, jlong h, jintArray startArr,
                                                               jdouble maxSeconds, jint threads, jlong seed, jintArray fixArr) {
     return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, fixArr);
+}
+
+// lo〜hi 日×全員だけを 1 回解く（magi_cpsat::solveDays）。戻り値は cpsatImproveImpl。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatDays(JNIEnv* env, jclass, jlong h, jintArray startArr,
+                                                jdouble maxSeconds, jint threads, jlong seed, jint lo, jint hi) {
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, nullptr, 0, std::max(0, (int)lo), (int)hi);
 }
 
 // 読む。戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が変わっていて out の長さが S*T なら盤面も写す。
@@ -186,6 +193,26 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatExplain(JNIEnv* env, jclass, jlong p
         for (const auto& c : cores) {
             flat.push_back(c.minimal ? 1 : 0); flat.push_back((jint)c.causes.size());
             for (const auto& x : c.causes) { flat.push_back(x.kind); flat.push_back(x.i); flat.push_back(x.j); flat.push_back(x.k); flat.push_back(x.rule); }
+        }
+    }
+    jintArray out = env->NewIntArray((jsize)flat.size());
+    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    return out;
+}
+
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatWishLadder(JNIEnv* env, jclass, jlong problemHandle, jintArray inputArr, jint workers, jdouble seconds) {
+    std::vector<jint> flat{0};
+    if (problemHandle != 0) {
+        const MagiProblem& p = *reinterpret_cast<MagiProblem*>(problemHandle);
+        std::vector<int> input((size_t)p.S * p.T, -1);
+        if (inputArr != nullptr && env->GetArrayLength(inputArr) == (jsize)input.size())
+            env->GetIntArrayRegion(inputArr, 0, (jsize)input.size(), input.data());
+        const auto w = magi_cpsat::HardExplainer(p, input, true).wishLadder(seconds, workers);
+        flat[0] = w.proven ? 1 : 0;
+        for (const auto& r : w.rungs) {
+            flat.push_back((jint)r.hard); flat.push_back(r.capDays); flat.push_back((jint)r.wishes.size());
+            for (const auto& x : r.wishes) { flat.push_back(x.i); flat.push_back(x.j); flat.push_back(x.k); }
         }
     }
     jintArray out = env->NewIntArray((jsize)flat.size());
