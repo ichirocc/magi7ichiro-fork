@@ -108,6 +108,7 @@ def load(fixture, edit=None):
 
 def start(wait=8):
     print(sh(f"am start -W -n {PKG}/.MainActivity"), flush=True); time.sleep(wait)
+    if find("isn't responding"): tap('^Wait$', must=False)
 
 
 def goto(t):
