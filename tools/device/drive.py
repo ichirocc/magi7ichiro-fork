@@ -433,7 +433,12 @@ def causes2():
 def _consult(fixture):
     bs = dict(l.split() for l in open("tools/device/boards.txt"))
     def e(d): d["schedule"] = [[int(x) for x in r.split(".")] for r in bs[fixture].split("/")]
-    load(fixture, e); start(12); shot("今月")
+    load(fixture, e); start(12); goto("勤務表"); tap("再作成|勤務表をつくる", i=-1); time.sleep(3)
+    if not tap("^(この設定で)?(再作成|勤務表をつくる)$", i=-1, scroll=8): return
+    for k in range(50):
+        time.sleep(12)
+        if k > 4 and not find("やめる"): break
+    time.sleep(20); print("RUN 作成の秒", (k + 1) * 12); goto("今月"); top(); shot("作成後")
     if not tap("^相談すると良くなる希望$", scroll=16): page("今月全体", 9); return
     swipe(0.25); shot("試す前")
     ns = nodes(); h = find("^相談すると良くなる希望$", ns); y = h[0].b[1] if h else 0
