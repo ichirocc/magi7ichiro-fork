@@ -2394,6 +2394,16 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var needTrialSeq = 0L
     internal var needTrialCtx: TrialCtx? = null
     internal var needTrialResult: NeedTrialView? = null
+    // 相談する希望の試算（本体は MagiViewModelWishConsult.kt）。[wishConsultSeq] は計算のスレッドからも読む。
+    internal var wishConsultJob: Job? = null
+    @Volatile internal var wishConsultSeq = 0L
+    internal var wishConsultCtx: TrialCtx? = null
+    internal var wishConsultResult: WishConsultView? = null
+    // 指定シフト以外の日の最少（本体は MagiViewModelFreeDayFloor.kt）。
+    internal var freeFloorJob: Job? = null
+    internal var freeFloorSeq = 0L
+    internal var freeFloorCtx: TrialCtx? = null
+    internal var freeFloorResult: FreeDayFloorView? = null
     // 全員がそろう日を増やす試算（本体は MagiViewModelAllHands.kt）。
     internal var allHandsJob: Job? = null
     internal var allHandsSeq = 0L

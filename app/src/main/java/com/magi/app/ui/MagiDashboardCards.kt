@@ -2053,6 +2053,25 @@ internal fun NeedTrialCard(ui: UiState, vm: MagiViewModel, onEditDay: (shift: In
     )
 }
 
+/** 希望を 1 件ずつ外して試し、相談すると良くなる所を並べる。必須違反が残る間は「必須違反の原因」の札（[HardCauses.wishLadder]）に任せて出さない。 */
+@Composable
+internal fun WishConsultCard(ui: UiState, vm: MagiViewModel, onEditWish: (staff: Int, day: Int) -> Unit) {
+    if (ui.running || ui.bestHard > 0L) return
+    val cells = vm.wishConsultCells()
+    if (cells.isEmpty()) return
+    val v = vm.wishConsultView()   // 非 State の読み取り＝ui（wishConsultRev）が変われば描き直される
+    val seconds = wishConsultSeconds(cells.size, cells.map { it.day }.distinct().size, com.magi.app.v6.WishConsult.threads())
+    DayTrialCard(
+        WISH_CONSULT_TITLE, wishConsultIntro(cells.size, seconds), WISH_CONSULT_FOOTER, WISH_CONSULT_EDIT, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { wishConsultProgress(it) },
+        // 試している間は順位が入れ替わる＝押し間違えるので、終わってから出す。
+        rows = v?.takeIf { !it.running }?.let { wishConsultGroups(it.rows) }.orEmpty().take(WISH_CONSULT_SHOW)
+            .map { g -> DayTrialRow(wishConsultHead(g, ui.startDate), wishConsultPeople(g, ui.staffNames, ui.shiftSymbols)) { onEditWish(g.best.cell.staff, g.day) } },
+        summary = v?.let { wishConsultSummary(it) },
+        busy = ui.wishConsultBusy, onStart = { vm.startWishConsult() }, onStop = { vm.cancelWishConsult() },
+    )
+}
+
 /** 全員がそろう日がそろわない期間を 1 つずつそろえて試し、代わりに悪くなる分を並べる。勤務表は、行の釦を押して確かめたときだけ替わる。 */
 @Composable
 internal fun AllHandsCard(ui: UiState, vm: MagiViewModel) {
@@ -2083,7 +2102,54 @@ internal fun AllHandsCard(ui: UiState, vm: MagiViewModel) {
 
 private class DayTrialRow(val head: String, val people: String, val onEdit: () -> Unit)
 
-/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]・[AllHandsCard]）。[progress] は試している間だけ。 */
+/** 「指定シフト以外の日」の不足が最少で何日残るかと、その理由。押せる行は、外すと減ると分かった条件だけ。 */
+@Composable
+internal fun FreeDayFloorCard(ui: UiState, vm: MagiViewModel, onOpen: (EditLanding) -> Unit) {
+    if (ui.running || !freeFloorReady(ui)) return
+    val v = vm.freeFloorView()   // 非 State の読み取り＝ui（freeFloorRev）が変われば描き直される
+    val cs = MaterialTheme.colorScheme
+    Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            TileTitle(FREE_FLOOR_TITLE)
+            if (v == null || v.stale) {
+                Text(if (v == null) freeFloorIntro(ui.breakdown["freeDay"] ?: 0) else FREE_FLOOR_STALE, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            } else {
+                val s = v.span
+                if (s != null) {
+                    Text(freeFloorHead(v.now, s), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                    Text(freeFloorDetail(v.now, s), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    if (v.rows.isNotEmpty()) {
+                        Text(FREE_FLOOR_ROWS_HEAD, style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+                        v.rows.forEach { r -> FreeDayFloorRow(s, r) { onOpen(freeFloorLanding(r.kind)) } }
+                    }
+                }
+                if (v.running) Text(freeFloorProgress(v), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                if (v.failed) Text(FREE_FLOOR_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
+                if (v.stopped) Text(FREE_FLOOR_STOPPED, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            }
+            if (ui.freeFloorBusy) MagiOutlinedButton(onClick = { vm.cancelFreeFloor() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
+            else MagiOutlinedButton(onClick = { vm.startFreeFloor() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (v == null) FREE_FLOOR_START else FREE_FLOOR_RETRY) }
+            Text(FREE_FLOOR_FOOTER, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun FreeDayFloorRow(base: com.magi.app.v6.FreeDayFloor.Span, r: com.magi.app.v6.FreeDayFloor.Row, onOpen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val helps = freeFloorHelps(base, r)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).then(if (helps) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(freeFloorKind(r.kind), style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, modifier = Modifier.weight(1f))
+        Text(freeFloorRowValue(base, r), style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (helps) FontWeight.Bold else FontWeight.Normal, color = if (helps) cs.onSurface else cs.onSurfaceVariant)
+        if (helps) Text("›", style = MaterialTheme.typography.bodyLarge, color = cs.onSurfaceVariant, modifier = Modifier.clearAndSetSemantics { })
+    }
+}
+
+/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]・[WishConsultCard]・[AllHandsCard]）。[progress] は試している間だけ。 */
 @Composable
 private fun DayTrialCard(
     title: String, intro: String, footer: String, editLabel: String, tried: Boolean, stale: Boolean, failed: Boolean, progress: String?,

@@ -165,6 +165,10 @@ data class UiState(
     val restCapBusy: Boolean = false,
     val needTrialRev: Int = 0,                      // 必要人数の試算が進むたびに進む（画面は vm.needTrialView で読み直す）
     val needTrialBusy: Boolean = false,
+    val wishConsultRev: Int = 0,                    // 相談する希望の試算が進むたびに進む（画面は vm.wishConsultView で読み直す）
+    val wishConsultBusy: Boolean = false,
+    val freeFloorRev: Int = 0,                      // 指定シフト以外の日の最少が進むたびに進む（画面は vm.freeFloorView で読み直す）
+    val freeFloorBusy: Boolean = false,
     val allHandsRev: Int = 0,                       // 全員がそろう日の試算が進むたびに進む（画面は vm.allHandsView で読み直す）
     val allHandsBusy: Boolean = false,
     val relaxFlow: RelaxApproval.Flow? = null,    // [S6] 承認フロー R1〜R5（null＝閉じている）
