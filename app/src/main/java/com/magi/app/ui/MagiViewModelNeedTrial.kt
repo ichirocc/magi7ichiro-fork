@@ -87,6 +87,13 @@ internal fun MagiViewModel.cancelNeedTrial() {
 
 /** 今月タブの試算（休の上限・必要人数・相談する希望・指定シフト以外の日の最少・全員がそろう日・上限超過と下限割れ）を全部止める。同時には走らせない＝CPU を取り合うと差が読めない。 */
 internal fun MagiViewModel.cancelDayTrials() {
+    // 自動の試算が次の札を始めるときの後始末では、自動の試算そのものは止めない。
+    if (!startingAutoTrial) autoTrialJob?.cancel()
+    stopDayTrials()
+}
+
+/** 走っている試算の計算だけを止める（自動の試算の続きは止めない）。 */
+internal fun MagiViewModel.stopDayTrials() {
     cancelRestCapTrial()
     cancelNeedTrial()
     cancelWishConsult()
