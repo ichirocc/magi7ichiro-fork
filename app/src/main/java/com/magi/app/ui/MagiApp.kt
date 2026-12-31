@@ -949,10 +949,11 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                     //   [3.650.0] 集計は既定で開く（3.514.0）ので、長い集計の下まで探させないよう集計の上＝グリッドの直下に置く。
                     // remember＝画面の再生成（回転など）でシートごと閉じる。旧: rememberSaveable で、シートは開いたまま中の選択（remember）だけ全選択へ黙って戻っていた。
                     var equalizeOpen by remember { mutableStateOf(false) }
+                    var targetOpen by remember { mutableStateOf(false) }
                     TableActionsGroup(ui, proMode, onApplyWishes = {
                         val oos = vm.wishOutOfScopeCount()
                         if (oos > 0) wishConfirm = oos else vm.applyWishes(false)
-                    }, onBulk = { bulkOpen = true }, onEqualize = { equalizeOpen = true })
+                    }, onBulk = { bulkOpen = true }, onEqualize = { equalizeOpen = true }, onTarget = { targetOpen = true }.takeIf { com.magi.app.v6.CpsatBridge.available })
                     // 1 つのボタン＝CP-SAT で、ほかの違反と一緒にそろえる。CP-SAT が使えないビルドは入れ替えだけでそろえる。
                     val canResolve = com.magi.app.v6.CpsatBridge.available
                     if (equalizeOpen) GroupEqualizeDialog(ui, onConfirm = { sel ->
@@ -960,6 +961,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                         val picked = sel.takeIf { it.size < ui.shiftSymbols.size }
                         if (canResolve) vm.equalizeAndResolve(picked) else vm.equalizeGroupCounts(picked, boost = true)
                     }, onDismiss = { equalizeOpen = false }, resolves = canResolve)
+                    if (targetOpen) TargetCountDialog(onConfirm = { targetOpen = false; vm.approachTargetCounts() }, onDismiss = { targetOpen = false })
                     // [3.193.0 シンプル化] 「職員別カレンダー」（StaffCalendarCard）を撤去。既存コメントが
                     //   自認していたとおり全職員グリッドと同じ盤面の二重表示＝密度/冗長の主因だった。撤去。
                     TallyCard(tableUi, conditionsView, onEvent, viewState, onDayTally = { schedNav.dayTally = it }, onFix = { staff, shift -> goProblems(); onEvent(MagiEvent.Session.FindFixSuggestions(staff, shift)) }, vioEnabled = vioEnabled, nav = fixNav, stickyTopPx = viewportTopPx, dayScroll = schedNav.hScroll)
@@ -1382,7 +1384,7 @@ internal fun MagiTopBar(ui: UiState, sectionTitle: String = "勤務表", onHardT
                 val ok = ui.hasResult && ui.bestHard == 0L
                 val label: String; val fg: Color; val bg: Color
                 when {
-                    ui.running -> { label = runningBadgeLabel(ui.breakdown, ui.bestHard, ui.equalizing); fg = MaterialTheme.colorScheme.onPrimaryContainer; bg = MaterialTheme.colorScheme.primaryContainer }
+                    ui.running -> { label = runningBadgeLabel(ui.breakdown, ui.bestHard, resolveKindOf(ui)); fg = MaterialTheme.colorScheme.onPrimaryContainer; bg = MaterialTheme.colorScheme.primaryContainer }
                     ok -> { label = READY_BADGE; fg = MaterialTheme.colorScheme.onTertiaryContainer; bg = MaterialTheme.colorScheme.tertiaryContainer }
                     ui.hasResult -> { label = "必須違反 ${displayHardText(ui)}"; fg = MaterialTheme.colorScheme.onErrorContainer; bg = MaterialTheme.colorScheme.errorContainer }
                     else -> { label = boardBadgeLabel(ui.checkRev > 0, ui.bestHard, ui.breakdown); fg = MaterialTheme.colorScheme.onSurfaceVariant; bg = MaterialTheme.colorScheme.surfaceVariant }

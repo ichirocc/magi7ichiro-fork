@@ -81,21 +81,25 @@ static constexpr int kPolishWindowPct = 50;
 // 一部だけ解き直す（magi_cpsat::improve）。戻り値 [iters, accepted, optimal, hard, weighted, startWeighted, wallMillis]。
 //   最良の盤面は poll で読む（hard・weighted はエンジンの採点＝必須の重み込み・fair 込み）。止めるのは nativeCpsatStop。
 static jlongArray cpsatImproveImpl(JNIEnv* env, jlong h, jintArray startArr, jdouble maxSeconds, jint threads, jlong seed,
-                                   int cohortK, jlong evenPoints = 0, jintArray evenArr = nullptr, int dayLo = -1, int dayHi = -1) {
+                                   int cohortK, jlong evenPoints = 0, jintArray evenArr = nullptr, int dayLo = -1, int dayHi = -1, jlong targetPoints = 0) {
     jlongArray out = env->NewLongArray(7);
     if (h == 0 || out == nullptr) return out;
     auto* job = reinterpret_cast<CpsatJob*>(h);
-    const MagiProblem& p = *job->p;
+    std::unique_ptr<MagiProblem> aimed;   // 目安の回数・個人の合計の点だけを替えた写し（元の問題の点は変えない）
+    if (targetPoints > 0) { aimed = std::make_unique<MagiProblem>(*job->p); aimed->w.apt = aimed->w.c2 = targetPoints; }
+    const MagiProblem& p = aimed ? *aimed : *job->p;
     std::vector<int> start((size_t)p.S * p.T, -1);
     if (startArr == nullptr || env->GetArrayLength(startArr) != (jsize)start.size()) return out;
     env->GetIntArrayRegion(startArr, 0, (jsize)start.size(), start.data());
     magi_cpsat::ImproveOptions io;
     io.maxSeconds = maxSeconds; io.threads = threads; io.randomSeed = seed; io.stop = &job->stop;
     if (cohortK <= 0) {
-        if (evenPoints <= 0 || evenArr == nullptr || env->GetArrayLength(evenArr) != (jsize)p.K) return out;
-        io.evenPoints = evenPoints;
-        io.evenShifts.assign((size_t)p.K, 0);
-        env->GetIntArrayRegion(evenArr, 0, (jsize)p.K, io.evenShifts.data());
+        if (targetPoints <= 0) {
+            if (evenPoints <= 0 || evenArr == nullptr || env->GetArrayLength(evenArr) != (jsize)p.K) return out;
+            io.evenPoints = evenPoints;
+            io.evenShifts.assign((size_t)p.K, 0);
+            env->GetIntArrayRegion(evenArr, 0, (jsize)p.K, io.evenShifts.data());
+        }
         io.keepRangeOut = true;   // 個人の下限・上限からの外れ量を、開始の盤面より増やさない
         io.skipProven = true;
     } else io.wideCohort = true;
@@ -126,6 +130,14 @@ extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatEven(JNIEnv* env, jclass, jlong h, jintArray startArr,
                                                 jdouble maxSeconds, jint threads, jlong seed, jlong evenPoints, jintArray evenShifts) {
     return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, 0, evenPoints, evenShifts);
+}
+
+// 目安の回数に近づける（目安の回数との差・個人の合計の 1 件を points 点と見る）。戻り値は cpsatImproveImpl（重みは points で見た点）。
+extern "C" JNIEXPORT jlongArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatTarget(JNIEnv* env, jclass, jlong h, jintArray startArr,
+                                                  jdouble maxSeconds, jint threads, jlong seed, jlong points) {
+    if (points <= 0) return env->NewLongArray(7);
+    return cpsatImproveImpl(env, h, startArr, maxSeconds, threads, seed, 0, 0, nullptr, -1, -1, points);
 }
 
 // lo〜hi 日×全員だけを 1 回解く（magi_cpsat::solveDays）。戻り値は cpsatImproveImpl。

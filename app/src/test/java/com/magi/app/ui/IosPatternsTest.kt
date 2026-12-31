@@ -18,14 +18,20 @@ class IosPatternsTest {
         assertEquals("勤務表を組んでいます ・ ${progressSummary(build)}", progressLine(build))
         assertEquals("必須違反 残り2人（開始5人）  ・  残り 5:08", progressSummary(build))
         assertEquals(runProgressFraction(300, 12_000L), runProgressFraction(build), 0f)
-        assertEquals("組んでいます 必須2人", runningBadgeLabel(build.breakdown, build.bestHard, build.equalizing))
+        assertEquals("組んでいます 必須2人", runningBadgeLabel(build.breakdown, build.bestHard, resolveKindOf(build)))
         // ［グループ内の回数をそろえる］の実行中: 見出しは既存の文、数字は経過だけ（作成の枠の「残り」も前の作成の「開始」も出さない）。
         val eq = build.copy(equalizing = true)
         assertEquals("$GROUP_EQUALIZE_RESOLVING ・ 経過 0:12", progressLine(eq))
         assertEquals("経過 1:05", progressSummary(eq.copy(elapsedMs = 65_999L)))
         assertEquals(0.2f, runProgressFraction(eq), 1e-6f)   // 12 秒／組み直しの 60 秒
         assertEquals(1f, runProgressFraction(eq.copy(elapsedMs = 90_000L)), 0f)
-        assertEquals(EQUALIZE_RUNNING_WORD, runningBadgeLabel(eq.breakdown, eq.bestHard, eq.equalizing))
+        assertEquals(EQUALIZE_RUNNING_WORD, runningBadgeLabel(eq.breakdown, eq.bestHard, resolveKindOf(eq)))
+        // ［目安の回数に近づける］は自分の語と 40 秒の枠。
+        val aim = eq.copy(aimingTarget = true)
+        assertEquals("$TARGET_COUNT_RESOLVING ・ 経過 0:12", progressLine(aim))
+        assertEquals(0.3f, runProgressFraction(aim), 1e-6f)
+        assertEquals(TARGET_COUNT_RUNNING_WORD, runningBadgeLabel(aim.breakdown, aim.bestHard, resolveKindOf(aim)))
+        assertEquals("目安に近づけて組み直しています。表示は押す前の値です。", analysisSummary(aim, null).sentence)
     }
 
     @Test fun dayMarksShowShortageAndHardCellsPerDay() {

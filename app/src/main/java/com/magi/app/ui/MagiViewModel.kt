@@ -2840,16 +2840,32 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** ［グループ内の回数をそろえる］を CP-SAT で行う（[GroupCountEqualizer.evenWithCpsat]）。
-     *  停止は [stop]（[job] の取り消し）で、止めたらそろえる前の盤面へ戻す。対象なし・変化なし・停止・失敗は元に戻すの段を残さない。 */
+    /** ［グループ内の回数をそろえる］を CP-SAT で行う（[GroupCountEqualizer.evenWithCpsat]）。 */
     fun equalizeAndResolve(shifts: Set<Int>? = null) {
+        val which = shifts?.sorted()?.joinToString("・") { k -> state?.shifts?.getOrNull(k)?.kigou ?: "$k" } ?: "全シフト"
+        runTableResolve(ResolveKind.Even, which,
+            solve = { st, board, threads, stop -> com.magi.app.v6.GroupCountEqualizer.evenWithCpsat(st, board, shifts, GROUP_EQUALIZE_RESOLVE_SEC, threads, shouldStop = stop) },
+            text = { res, filled -> groupEqualizeResolveText(res.spreadBefore, res.spreadAfter, res.before, res.after, filled) })
+    }
+
+    /** ［目安の回数に近づける］（[TargetCountSolver]）。 */
+    fun approachTargetCounts() = runTableResolve(ResolveKind.Target, "目安の回数・個人の合計",
+        solve = { st, board, threads, stop -> com.magi.app.v6.TargetCountSolver.solve(st, board, TARGET_COUNT_SEC, threads, shouldStop = stop) },
+        text = { res, filled -> targetCountText(res.before, res.after, filled) })
+
+    /** 勤務表の全体を CP-SAT で組み直す前景のジョブ。[solve] が解き、変わったら [text]（結果と埋めた空きマスの数）を知らせる。[which] はログに書く対象。
+     *  停止は [stop]（[job] の取り消し）で、止めたら押す前の盤面へ戻す。対象なし・変化なし・停止・失敗は元に戻すの段を残さない。 */
+    private fun runTableResolve(
+        kind: ResolveKind, which: String,
+        solve: (MagiState, Array<IntArray>, Int, () -> Boolean) -> com.magi.app.v6.GroupCountEqualizer.Evened?,
+        text: (com.magi.app.v6.GroupCountEqualizer.Evened, Int) -> String,
+    ) {
         val st0 = state ?: return
         val sched0 = currentSchedule ?: return
-        if (runBlockedByInFlight("回数をそろえて組み直す")) return
-        if (!ensureValidForRun(st0, sched0, "回数をそろえて組み直す")) return
-        val which = shifts?.sorted()?.joinToString("・") { st0.shifts.getOrNull(it)?.kigou ?: "$it" } ?: "全シフト"
+        if (runBlockedByInFlight(kind.op)) return
+        if (!ensureValidForRun(st0, sched0, kind.op)) return
         val ui0 = _ui.value; val result0 = resultSchedule
-        pushUndo("回数をそろえて組み直す")
+        pushUndo(kind.op)
         val undoSerial = undoStack.lastOrNull()?.serial
         // 当てなかった・止めた・失敗したときは押す前へ戻す: 積んだ段を外し、pushUndo が外した表示（完了要約・直し方など）も戻す
         //   （[rollbackBoardCommit]＝下書きづくりの停止・失敗と同じ）。いちばん上の段が自分のものでなければ段は触らず盤面だけ戻す。
@@ -2863,10 +2879,10 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             }.onFailure { _ui.update { it.copy(running = false, messageIsError = isError, message = text, schedule = sched0.map { r -> r.toList() }) } }
         }
         // equalizing＝進捗の行・札を組み直しの語と枠で出す印。経過は 0 から（前の作成の経過を 1 拍見せない）。finally で必ず下ろす。
-        _ui.update { it.copy(messageIsError = false, running = true, equalizing = true, elapsedMs = 0, fixSuggestions = emptyList(), message = GROUP_EQUALIZE_RESOLVING) }
-        logOp("I", "回数をそろえて組み直す 開始（$which・最大${GROUP_EQUALIZE_RESOLVE_SEC.toInt()}秒）")
+        _ui.update { it.copy(messageIsError = false, running = true, equalizing = true, aimingTarget = kind == ResolveKind.Target, elapsedMs = 0, fixSuggestions = emptyList(), message = kind.resolving) }
+        logOp("I", "${kind.op} 開始（$which・最大${kind.seconds.toInt()}秒）")
         val boardToken = beginBoardJob(MagiPhase.Equalizing, engineRun = true)
-        beginFgRunGuard("回数をそろえて組み直す")
+        beginFgRunGuard(kind.op)
         startRunClock(System.currentTimeMillis())
         job = viewModelScope.launch {
             var terminalLogged = false
@@ -2874,20 +2890,20 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 val threads = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 7)
                 val res = withContext(Dispatchers.Default) {
                     val ctx = coroutineContext
-                    com.magi.app.v6.GroupCountEqualizer.evenWithCpsat(st0, sched0.copy2D(), shifts, GROUP_EQUALIZE_RESOLVE_SEC, threads) { !ctx.isActive }
+                    solve(st0, sched0.copy2D(), threads) { !ctx.isActive }
                 }
                 if (res == null) {
-                    giveBack(GROUP_EQUALIZE_RESOLVE_FAILED, isError = true)
-                    logOp("W", "回数をそろえて組み直す 失敗: CP-SAT が使えない")
+                    giveBack(kind.failed, isError = true)
+                    logOp("W", "${kind.op} 失敗: CP-SAT が使えない")
                     terminalLogged = true
                     return@launch
                 }
                 val before0 = com.magi.app.v6.normalizeSchedule(sched0, com.magi.app.v6.cachedProblem(st0))
-                // 対象なし（選んだシフトに 2 人以上で比べるグループが無い）・変化なしは当てない＝空の元に戻す段を残さない（積んだ段は外す）。
+                // 対象なし・変化なしは当てない＝空の元に戻す段を残さない（積んだ段は外す）。
                 if (res.noTarget || res.board.contentDeepEquals(before0)) {
-                    giveBack(if (res.noTarget) GROUP_EQUALIZE_NO_TARGET else GROUP_EQUALIZE_RESOLVE_UNCHANGED)
-                    logOp("I", "回数をそろえて組み直す 完了（$which）: " +
-                        if (res.noTarget) "そろえる対象なし" else "変化なし（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）")
+                    giveBack(if (res.noTarget) kind.noTarget else kind.unchanged)
+                    logOp("I", "${kind.op} 完了（$which）: " +
+                        if (res.noTarget) "対象なし" else "変化なし（採った部分 ${res.accepted}・${res.wallMs / 1000}秒）")
                     terminalLogged = true
                     return@launch
                 }
@@ -2898,29 +2914,29 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 state = st0.withSchedule(finalSched)
                 agentSkipBoardKey = boardKey(finalSched)
                 autoSave()
-                pushReport(state ?: st0, finalSched, res.after, runLabel = "回数をそろえて組み直す") { it.copy(
+                pushReport(state ?: st0, finalSched, res.after, runLabel = kind.op) { it.copy(
                     messageIsError = false, running = false, hasResult = true,
                     relaxedBoard = false, engineRan = true, ranBeforeEdit = false, keptPrevious = false,
-                    message = groupEqualizeResolveText(res.spreadBefore, res.spreadAfter, res.before, res.after, filled),
+                    message = text(res, filled),
                 ) }
-                logOp("I", "回数をそろえて組み直す 完了（$which）: グループ内の回数のばらつき ${res.spreadBefore}→${res.spreadAfter}・" +
+                logOp("I", "${kind.op} 完了（$which）: ${kind.measure} ${res.spreadBefore}→${res.spreadAfter}・" +
                     "合計 ${res.before.total}→${res.after.total}・重み ${res.before.weightedScore.toInt()}→${res.after.weightedScore.toInt()}" +
                     "（採った部分 ${res.accepted}・${res.wallMs / 1000}秒） 必須=${res.after.hard}")
                 terminalLogged = true
             } catch (e: CancellationException) {
-                giveBack(GROUP_EQUALIZE_RESOLVE_STOPPED)
-                logOp("I", "回数をそろえて組み直す 停止: そろえる前の勤務表へ戻した")
+                giveBack(kind.stopped)
+                logOp("I", "${kind.op} 停止: 押す前の勤務表へ戻した")
                 terminalLogged = true
                 throw e
             } catch (e: Throwable) {
-                logOp("W", "回数をそろえて組み直す 失敗: ${e.javaClass.simpleName}: ${e.message}")
+                logOp("W", "${kind.op} 失敗: ${e.javaClass.simpleName}: ${e.message}")
                 terminalLogged = true
-                giveBack(GROUP_EQUALIZE_RESOLVE_FAILED, isError = true)
+                giveBack(kind.failed, isError = true)
             } finally {
                 endFgRunGuard()
-                if (!terminalLogged) logOp("W", "回数をそろえて組み直す 終了: 完了・停止・失敗のいずれも記録されませんでした")
+                if (!terminalLogged) logOp("W", "${kind.op} 終了: 完了・停止・失敗のいずれも記録されませんでした")
                 // 印を下ろしてから段階を閉じる＝次の作成が組み直しの語・枠で始まらない。
-                _ui.update { it.copy(equalizing = false) }
+                _ui.update { it.copy(equalizing = false, aimingTarget = false) }
                 endBoardJob(boardToken)
                 if (_ui.value.running) _ui.update { it.copy(running = false) }
             }
