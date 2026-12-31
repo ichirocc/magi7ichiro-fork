@@ -8,7 +8,7 @@ internal data class RangeFixView(val rows: List<RangeFixTrial.Row>, val total: I
 }
 
 internal const val RANGE_FIX_TITLE = "上限超過・下限割れを減らすと"
-internal const val RANGE_FIX_FOOTER = "勤務表は自動では変えません。必須違反の件数が増える減らし方は出しません。"
+internal const val RANGE_FIX_FOOTER = "勤務表は自動では変えません。必須違反の件数が増える減らし方は出しません。出るのは時間内に見つけた中でいちばん軽い減らし方で、もっと軽いものが残っていることがあります。"
 internal const val RANGE_FIX_APPLY = "この表にする"
 /** 最初に出す行の数。残りは押すと出る。 */
 internal const val RANGE_FIX_SHOW = 3
