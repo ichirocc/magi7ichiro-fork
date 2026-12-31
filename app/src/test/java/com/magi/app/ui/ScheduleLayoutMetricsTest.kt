@@ -127,4 +127,13 @@ class ScheduleLayoutMetricsTest {
         assertEquals(false, navCollapseNext(true, 50, 0))       // 先頭では広げる
         assertEquals(false, navCollapseNext(false, 0, 10))
     }
+
+    @Test fun stickyHeadStaysAtTheViewportTopWhileTheBodyScrolls() {
+        val head = 100f; val body = 1000f; val sticky = 50f
+        assertEquals(0f, stickyHeadShift(sticky, 200f, body, head))   // まだ画面の中
+        for (top in 150 downTo -750 step 7) assertEquals(sticky, top - head + stickyHeadShift(sticky, top.toFloat(), body, head))
+        assertEquals(900f, stickyHeadShift(sticky, -2000f, body, head))   // 本体の下端の手前で止まる
+        assertEquals(0f, stickyHeadShift(-1f, -500f, body, head))   // 測れないときは動かさない
+        assertEquals(0f, stickyHeadShift(sticky, -500f, 80f, head))   // 見出しより短い本体
+    }
 }

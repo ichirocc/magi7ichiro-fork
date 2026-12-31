@@ -124,3 +124,7 @@ internal fun navCollapseNext(collapsed: Boolean, last: Int, now: Int): Boolean =
 }
 
 internal const val NAV_COLLAPSE_SLOP_PX = 24
+
+/** 表の見出しを画面の上端（[stickyTopPx]、負＝測れない）へ留めるために下へずらす量（純関数）。本体の下端の手前で止める。 */
+internal fun stickyHeadShift(stickyTopPx: Float, bodyTopPx: Float, bodyHpx: Float, headHpx: Float): Float =
+    if (stickyTopPx >= 0f && bodyHpx > headHpx) (stickyTopPx - (bodyTopPx - headHpx)).coerceIn(0f, bodyHpx - headHpx) else 0f

@@ -925,7 +925,7 @@ internal fun dayMD(startDate: String, j: Int): String = try {
 // 片手一本指: 横スクロール（rememberScrollState）でシフト列/日列を送る。
 // ============================================================================
 @Composable
-internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, vs: MagiViewState, onDayTally: (Boolean) -> Unit, onFix: (Int?, Int?) -> Unit = { _, _ -> }, vioEnabled: Set<String> = allVioBucketKeys, nav: FixNav = FixNav(), stickyTopPx: Float = -1f, dayScroll: ScrollState = rememberScrollState()) {
+internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> Unit, vs: MagiViewState, onDayTally: (Boolean) -> Unit, onFix: (Int?, Int?) -> Unit = { _, _ -> }, vioEnabled: Set<String> = allVioBucketKeys, nav: FixNav = FixNav(), stickyTopPx: Float = -1f, vScroll: ScrollState? = null, dayScroll: ScrollState = rememberScrollState()) {
     val k = ui.shiftSymbols.size
     val s = ui.schedule.size
     val t = ui.days
@@ -990,7 +990,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                     val colW = maxOf(dayW, minOf((this.maxWidth - nameW) / k, ScheduleLayoutMetrics.cellMaxDp(fontScale).dp))
                     val groupOrder = remember(ui.staffGroupSymbols) { ui.staffGroupSymbols.distinct() }
                     fun rowLine(i: Int): Color? = if (i == 0) null else if (ui.staffGroupSymbols.getOrNull(i) != ui.staffGroupSymbols.getOrNull(i - 1)) cs.outline else cs.outlineVariant
-                    TallyTable(stickyTopPx, nameW, rowH, rememberScrollState(), "職員", heads = {
+                    TallyTable(stickyTopPx, vScroll, nameW, rowH, rememberScrollState(), "職員", heads = {
                         for (kk in 0 until k) TallyShiftTile(ui, kk, colW, rowH)
                     }, names = {
                         for (i in 0 until s) Row(Modifier.width(nameW).height(rowH).gridRowLine(rowLine(i)).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1026,7 +1026,7 @@ internal fun TallyCard(ui: UiState, cv: ConditionsView, onEvent: (MagiEvent) -> 
                     val headFont = with(LocalDensity.current) { minOf((dayW - 4.dp) / 2.5f, 12.dp * fontScale).toSp() }
                     val dayFont = with(LocalDensity.current) { minOf((dayW - 4.dp) / 2f, 16.dp * fontScale).toSp() }
                     fun rowLine(kk: Int): Color? = if (kk == 0) null else cs.outlineVariant
-                    TallyTable(stickyTopPx, nameW, rowH, dayScroll, "シフト", heads = {
+                    TallyTable(stickyTopPx, vScroll, nameW, rowH, dayScroll, "シフト", heads = {
                         for (j in 0 until t) {
                             val dow = (sdow + j) % 7
                             val accent = dayAccentColor(dow, holiday[j] != null)
@@ -1204,27 +1204,43 @@ private fun tallyHex(hex: String?): Color? = if (hex.isNullOrBlank()) null else 
  * 本体の下端の手前で止める。横スクロールは呼び出し側が見出しと本体で同じ ScrollState を使う。
  */
 @Composable
-private fun StickyHeaderTable(stickyTopPx: Float, headH: androidx.compose.ui.unit.Dp, header: @Composable () -> Unit, body: @Composable () -> Unit) {
+private fun StickyHeaderTable(stickyTopPx: Float, vScroll: ScrollState?, headH: androidx.compose.ui.unit.Dp, header: @Composable () -> Unit, body: @Composable () -> Unit) {
     val headHpx = with(LocalDensity.current) { headH.toPx() }
-    var bodyTopPx by remember { mutableFloatStateOf(0f) }
-    var bodyHpx by remember { mutableFloatStateOf(0f) }
+    val sticky = remember(vScroll) { StickyBody(vScroll) }
     Column {
-        Box(Modifier.zIndex(1f).graphicsLayer {
-            translationY = if (stickyTopPx >= 0f && bodyHpx > headHpx) (stickyTopPx - (bodyTopPx - headHpx)).coerceIn(0f, bodyHpx - headHpx) else 0f
-        }) { header() }
-        Box(Modifier.onGloballyPositioned { c -> bodyTopPx = c.positionInRoot().y; bodyHpx = c.size.height.toFloat() }) { body() }
+        Box(Modifier.zIndex(1f).graphicsLayer { translationY = sticky.headShift(stickyTopPx, headHpx) }) { header() }
+        Box(Modifier.onGloballyPositioned(sticky::measure)) { body() }
     }
+}
+
+/**
+ * 見出しを留める表の本体の位置。スクロール量を足した「内容の中の位置」で覚え、今の位置は [vScroll] から毎回引く。
+ * 画面上の位置をそのまま覚えると、測り直しは配置のあと＝描くのは次のコマになり、送る間じゅう見出しが 1 コマ遅れてずれる。
+ */
+internal class StickyBody(private val vScroll: ScrollState?) {
+    private var topInContent by mutableFloatStateOf(0f)
+    var heightPx by mutableFloatStateOf(0f)
+        private set
+    private val scrolled: Int get() = vScroll?.value ?: 0
+    val topPx: Float get() = topInContent - scrolled
+
+    fun measure(c: androidx.compose.ui.layout.LayoutCoordinates) {
+        topInContent = c.positionInRoot().y + scrolled
+        heightPx = c.size.height.toFloat()
+    }
+
+    fun headShift(stickyTopPx: Float, headHpx: Float): Float = stickyHeadShift(stickyTopPx, topPx, heightPx, headHpx)
 }
 
 /** 集計の表（職員別・日別で共通）: 見出しの行と名前の列を固定し、白い面に勤務表と同じ線を引く。 */
 @Composable
 private fun TallyTable(
-    stickyTopPx: Float, nameW: androidx.compose.ui.unit.Dp, rowH: androidx.compose.ui.unit.Dp, hs: ScrollState, corner: String,
+    stickyTopPx: Float, vScroll: ScrollState?, nameW: androidx.compose.ui.unit.Dp, rowH: androidx.compose.ui.unit.Dp, hs: ScrollState, corner: String,
     heads: @Composable () -> Unit, names: @Composable () -> Unit, cells: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val edge = cs.outline
-    StickyHeaderTable(stickyTopPx, rowH, header = {
+    StickyHeaderTable(stickyTopPx, vScroll, rowH, header = {
         Row(Modifier.fillMaxWidth().background(cs.surface).drawBehind { drawLine(edge, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) }) {
             Box(Modifier.width(nameW).height(rowH).gridEndLine(edge).padding(start = GRID_NAME_INSET), contentAlignment = Alignment.CenterStart) {
                 Text(corner, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant, maxLines = 1)
@@ -1357,16 +1373,15 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
     //   位置は「本体の上端 − ヘッダ高」から求める（平行移動しているヘッダ自身は測らない）。
     val headHpx = with(LocalDensity.current) { headH.toPx() }
     val cellHpx = with(LocalDensity.current) { cellH.toPx() }
-    var bodyTopPx by remember { mutableFloatStateOf(0f) }
-    var bodyHpx by remember { mutableFloatStateOf(0f) }
+    val sticky = remember(vScroll) { StickyBody(vScroll) }
     // [ジャンプ] 要確認一覧から来た注目セルの行を、縦にも固定した日ヘッダの下へ入れる（日だけの注目は先頭行＝日ヘッダが見える位置）。
     //   違反ナビ（navFlash）は勤務表を見ながら押すので縦は動かさない。
     LaunchedEffect(revealCell) {
         val fc = revealCell ?: return@LaunchedEffect
         val sc = vScroll ?: return@LaunchedEffect
         if (stickyTopPx < 0f) return@LaunchedEffect
-        snapshotFlow { bodyHpx }.first { it > 0f }   // 本体の位置が測れるまで待つ（タブを開いた直後）
-        val top = bodyTopPx + fc.first.coerceIn(0, staffCount - 1) * cellHpx
+        snapshotFlow { sticky.heightPx }.first { it > 0f }   // 本体の位置が測れるまで待つ（タブを開いた直後）
+        val top = sticky.topPx + fc.first.coerceIn(0, staffCount - 1) * cellHpx
         val above = top - (stickyTopPx + headHpx)
         val below = top + cellHpx - (stickyTopPx + sc.viewportSize)
         val delta = if (above < 0f) above else if (below > 0f) below else 0f
@@ -1379,8 +1394,8 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
         hScroll.animateScrollTo(((c.second - 2) * cellWpxF).toInt().coerceAtLeast(0))
         val sc = vScroll ?: return@LaunchedEffect
         if (stickyTopPx < 0f) return@LaunchedEffect
-        snapshotFlow { bodyHpx }.first { it > 0f }
-        val top = bodyTopPx + c.first.coerceIn(0, staffCount - 1) * cellHpx
+        snapshotFlow { sticky.heightPx }.first { it > 0f }
+        val top = sticky.topPx + c.first.coerceIn(0, staffCount - 1) * cellHpx
         val want = stickyTopPx + sc.viewportSize - sheetPx - cellHpx * 0.5f
         val delta = (top + cellHpx) - want
         if (kotlin.math.abs(delta) > 1f) sc.animateScrollBy(delta)
@@ -1460,11 +1475,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
         Row(
             Modifier
                 .zIndex(1f)
-                .graphicsLayer {
-                    translationY = if (stickyTopPx >= 0f && bodyHpx > headHpx) {
-                        (stickyTopPx - (bodyTopPx - headHpx)).coerceIn(0f, bodyHpx - headHpx)
-                    } else 0f
-                }
+                .graphicsLayer { translationY = sticky.headShift(stickyTopPx, headHpx) }
                 .background(headerBg)
                 .drawBehind { drawLine(edgeLine, Offset(0f, size.height - 0.5f), Offset(size.width, size.height - 0.5f), 1.dp.toPx()) },
         ) {
@@ -1478,10 +1489,7 @@ internal fun MagiFlatGrid(ui: UiState, vs: MagiViewState, onCellClick: (Int, Int
         }
         // [a11y/R-02] 本体は列ごと（日ごとの Column）に並ぶので、そのままだと読み上げが縦（職員を下へ）に進む。
         //   読み上げの順だけを「職員ごとに 名前 → 各日」へ揃える（traversalIndex＝行×(日数+1)＋列）。
-        Row(Modifier.onGloballyPositioned { c ->
-            bodyTopPx = c.positionInRoot().y
-            bodyHpx = c.size.height.toFloat()
-        }.semantics { isTraversalGroup = true }) {
+        Row(Modifier.onGloballyPositioned(sticky::measure).semantics { isTraversalGroup = true }) {
             Column(Modifier.background(headerBg).drawBehind { drawLine(edgeLine, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1.dp.toPx()) }) {
                 for (i in 0 until staffCount) {
                     // [行クロスハイライト] このセル行が最近タップされた対象なら淡い primary 背景で強調。

@@ -235,7 +235,7 @@ colorScheme に無い「意味色／シフト色」を一元化する。**値の
 旧 `ViolationFilterBar`・`SearchLegendBar`・`WishApplyCard` は廃止。
 セル編集は `CellEditSheet`（画面下の固定パネル・固定配置のシフトボタン、2026-09-25）。シフト色は §1.3。
 [3.481.0] **日ヘッダは縦スクロールで画面上端に留まる**（`MagiFlatGrid` のヘッダ行を本体と `hScroll` 共有の独立行にし、
-ビューポート上端との差分だけ `graphicsLayer` で平行移動）。**週送り(前週/次週)と違反ナビ(＜前の違反/次の違反＞)は
+ビューポート上端との差分だけ `graphicsLayer` で平行移動。位置はスクロール量から出す＝`StickyBody`、3.727.204）。**週送り(前週/次週)と違反ナビ(＜前の違反/次の違反＞)は
 `Scaffold` 下部バー（`ScheduleCommandBar`＝64dp の 1 本、旧 `ScheduleNavBar`＋`BottomCommandBar`、勤務表タブ表示中のみ）に常駐**＝スクロール位置に
 関係なく親指で押せる（3.444.0 の「グリッド下」配置から引き上げ。状態は `ScheduleNavState`）。右端まで送ると最終週（端数の週も）になり、それ以上は[週▶]が押せない。
 [3.648.0] グリッドが画面の外（集計を読んでいる途中）で押すと、まずグリッドの上端へ戻す（`revealGrid`）。
