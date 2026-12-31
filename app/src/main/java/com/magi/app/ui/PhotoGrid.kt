@@ -54,6 +54,8 @@ object PhotoGrid {
     private const val GREY_BESIDE = 0.905
     private const val SMOOTH = 4
     private const val DARK = 0.955
+    /** 縞の境: 紙の写真は 0.013 以下、画面を撮った写真は 0.027 以上（実測）。 */
+    private const val STRIPES = 0.02
 
     /**
      * 台形の直し方を、紙の縁まで入れた四隅・表の罫線の四隅・直さない、の順に試し、日の列の幅がそろったものを採る
@@ -431,11 +433,14 @@ object PhotoGrid {
             val x0 = max(0, x - rx); val y0 = max(0, y - ry); val x1 = min(w, x + rx + 1); val y1 = min(h, y + ry + 1)
             return (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]).toDouble() / ((x1 - x0) * (y1 - y0))
         }
+        // 画面を撮った写真の画素の縞は、線と直角の向きにも 3 画素ならして消す（紙の細い線は薄めない）
+        val rough = (0 until h - 2 step 7).flatMap { y -> (1 until w - 2 step 7).map { x -> abs(lum(p.px[(y + 1) * w + x]) - mean(x, y + 1, 1, 1)) / mean(x, y + 1, 1, 1).coerceAtLeast(1.0) } }.sorted().let { it[it.size / 2] }
+        val side = if (rough > STRIPES) 1 else 0
         val hi = BooleanArray(w * h); val vi = BooleanArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             val th = mean(x, y, 15, 15) * DARK
-            hi[y * w + x] = mean(x, y, SMOOTH, 0) < th
-            vi[y * w + x] = mean(x, y, 0, SMOOTH) < th
+            hi[y * w + x] = mean(x, y, SMOOTH, side) < th
+            vi[y * w + x] = mean(x, y, side, SMOOTH) < th
         }
         return hi to vi
     }
