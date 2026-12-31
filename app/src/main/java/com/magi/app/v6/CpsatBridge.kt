@@ -23,6 +23,9 @@ object CpsatBridge {
     /** グループ内の回数をそろえる（`magi_cpsat::improve`、戻り値は上と同じだが重みは偏り 1 件を [evenPoints] 点と見た値）。[evenShifts] は K 個で、0 以外がそろえるシフト。
      *  個人の下限・上限からの外れ量は [start] より増やさない（`magi_cpsat::ImproveOptions::keepRangeOut`）。 */
     @JvmStatic external fun nativeCpsatEven(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, evenPoints: Long, evenShifts: IntArray): LongArray
+    /** 目安の回数に近づける（`magi_cpsat::improve`、戻り値は上と同じだが重みは目安の回数との差・個人の合計の 1 件を [points] 点と見た値）。
+     *  個人の下限・上限の扱いは [nativeCpsatEven] と同じ。 */
+    @JvmStatic external fun nativeCpsatTarget(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, points: Long): LongArray
     /** [lo]〜[hi] 日（0 始まり、両端を含む）×全員だけを 1 回解く（`magi_cpsat::solveDays`、戻り値は上と同じ）。 */
     @JvmStatic external fun nativeCpsatDays(handle: Long, start: IntArray, maxSeconds: Double, threads: Int, seed: Long, lo: Int, hi: Int): LongArray
     /** 戻り値 [version, hard, weighted, weightedBound, hardBound, hardProven]。version が [knownVersion] と違えば [out] に最良の盤面。 */
@@ -213,7 +216,7 @@ class CpsatCoRun(private val state: MagiState, private val problem: Problem) {
 
 /**
  * 盤面の一部だけを自由にした小さい問題を CP-SAT で解いて差し替える解き直し（`docs/cpsat_formal.md`「最終盤面の解き直し」）。使うのは
- * 出来上がった盤面の磨き直し（[polish]。3 人の組と、職員数人×数日の窓＝`magi_cpsat::polishBoard`）と、［グループ内の回数をそろえる］（[Even] つきの [run]＝`magi_cpsat::improve`）。
+ * 出来上がった盤面の磨き直し（[polish]。3 人の組と、職員数人×数日の窓＝`magi_cpsat::polishBoard`）と、［グループ内の回数をそろえる］（[Even] つきの [run]＝`magi_cpsat::improve`）・［目安の回数に近づける］（`targetPoints` つきの [run]）。
  * 返す盤面は開始の盤面より悪くならない。呼び出し側はチェッカーで採点し直してから使う。
  */
 object CpsatResolve {
@@ -253,9 +256,10 @@ object CpsatResolve {
     /** 偏り（fair）1 件を [points] 点と見て、[shifts]（K 個、0 以外が対象）の回数をそろえる。 */
     class Even(val points: Long, val shifts: IntArray)
 
-    /** [shouldStop] が真になるか [maxSeconds] が過ぎるまで解き直す。使えないビルド・作れない問題では null。 */
+    /** [targetPoints] が正なら、目安の回数との差・個人の合計の 1 件をその点と見て解き直す（[TargetCountSolver]）。
+     *  [shouldStop] が真になるか [maxSeconds] が過ぎるまで解き直す。使えないビルド・作れない問題では null。 */
     fun run(problem: Problem, start: Array<IntArray>, maxSeconds: Double, threads: Int, seed: Long, onWait: () -> Unit = {},
-            even: Even? = null, cohortK: Int = 3, days: IntRange? = null, shouldStop: () -> Boolean): Outcome? {
+            even: Even? = null, cohortK: Int = 3, days: IntRange? = null, targetPoints: Long = 0L, shouldStop: () -> Boolean): Outcome? {
         if (!CpsatBridge.available || maxSeconds <= 0.0) return null
         val problemHandle = runCatching { NativeEval.createHandle(problem) }.getOrDefault(0L)
         if (problemHandle == 0L) return null
@@ -265,6 +269,7 @@ object CpsatResolve {
         var stats: LongArray? = null
         val thread = Thread({ stats = runCatching {
             if (even != null) CpsatBridge.nativeCpsatEven(job, flat, maxSeconds, threads, seed, even.points, even.shifts)
+            else if (targetPoints > 0L) CpsatBridge.nativeCpsatTarget(job, flat, maxSeconds, threads, seed, targetPoints)
             else if (days != null) CpsatBridge.nativeCpsatDays(job, flat, maxSeconds, threads, seed, days.first, days.last)
             else CpsatBridge.nativeCpsatCohort(job, flat, maxSeconds, threads, seed, cohortK)
         }.getOrNull() }, "magi-cpsat-resolve")

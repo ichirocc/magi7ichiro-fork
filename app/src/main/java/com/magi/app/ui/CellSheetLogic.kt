@@ -1987,15 +1987,15 @@ internal const val UNKNOWN_LABEL = "—"
 /** 進捗の基準（initHard/initSoft）を取り直すかの指紋＝データの指紋＋盤面差し替えの回数。 */
 internal fun initBaseKeyOf(stateKey: Long, boardReplaceRev: Long): Long = stateKey * 1_000_003L + boardReplaceRev
 
-/** ホームの進捗の行の見出し。作成中は従来の文、［グループ内の回数をそろえる］の実行中は [GROUP_EQUALIZE_RESOLVING]。 */
+/** ホームの進捗の行の見出し。作成中は従来の文、組み直し（[ResolveKind]）の実行中はその文。 */
 internal const val PROGRESS_HEAD_BUILDING = "勤務表を組んでいます"
-internal fun progressHead(ui: UiState): String = if (ui.equalizing) GROUP_EQUALIZE_RESOLVING else PROGRESS_HEAD_BUILDING
+internal fun progressHead(ui: UiState): String = resolveKindOf(ui)?.resolving ?: PROGRESS_HEAD_BUILDING
 
 /** ホームの進捗の行の全文（見出し ・ [progressSummary]）。作成中は従来と同じ文字列。 */
 internal fun progressLine(ui: UiState): String = "${progressHead(ui)} ・ ${progressSummary(ui)}"
 
-/** ［グループ内の回数をそろえる］の実行中の進捗: 経過だけ。作成の時間枠（組む時間＋仕上げ）は使わず、残りも言わない
- *  （目安は見出しの「約1分」）。違反の数も出さない
+/** 組み直し（[ResolveKind]）の実行中の進捗: 経過だけ。作成の時間枠（組む時間＋仕上げ）は使わず、残りも言わない
+ *  （目安は見出しの「約1分」「約40秒」）。違反の数も出さない
  *  （実行中は数え直していない＝前の作成の「開始◯件」が混ざる）。 */
 internal fun equalizeProgressSummary(elapsedMs: Long): String {
     val sec = elapsedMs.coerceAtLeast(0L) / 1000L
@@ -2362,6 +2362,45 @@ private fun equalizeChange(before: ViolationReport, after: ViolationReport): Str
 /** 勤務表が変わったときの結果の文。[spreadBefore]・[spreadAfter]＝選んだシフトの偏り、[filled]＝埋めた空きマスの数。 */
 internal fun groupEqualizeResolveText(spreadBefore: Long, spreadAfter: Long, before: ViolationReport, after: ViolationReport, filled: Int = 0): String =
     "回数をそろえて組み直しました: グループ内の回数のばらつき ${spreadBefore}→${spreadAfter}・${equalizeChange(before, after)}（元に戻せます）" + (if (filled > 0) "。空きマス ${filled}個も埋めました" else "")
+/** ［目安の回数に近づける］CP-SAT で組み直す持ち時間（秒）。 */
+internal const val TARGET_COUNT_SEC = 40.0
+internal const val TARGET_COUNT_BUTTON = "目安の回数に近づける"
+internal const val TARGET_COUNT_NOTE = "各人の回数を、グループの目安の回数に近づけて組み直します。個人の合計の不足も減らします（約40秒・停止できます）。"
+internal const val TARGET_COUNT_KEEP_NOTE = "必須違反は増やさず、個人の下限・上限からも今より外しません。個人の下限か上限を決めた回数には、目安の回数を使いません。空きマスは埋めます。"
+internal const val TARGET_COUNT_COST_NOTE = "目安を優先するので、期間の制約など、ほかの要調整は増えることがあります。終わると前後の数と増えた違反を出します。元に戻せます。"
+internal const val TARGET_COUNT_CONFIRM = "近づけて組み直す"
+internal const val TARGET_COUNT_RUNNING_WORD = "目安に近づけて組み直しています"
+internal const val TARGET_COUNT_RESOLVING = "目安の回数に近づけて組み直しています…（約40秒）"
+internal const val TARGET_COUNT_NO_TARGET = "近づける差がありません（目安の回数・個人の合計のとおりか、どちらも未設定です）"
+internal const val TARGET_COUNT_UNCHANGED = "勤務表は変わりませんでした（目安の回数に近づける組み方は、約40秒の計算では見つかりませんでした）"
+internal const val TARGET_COUNT_STOPPED = "停止しました。組み直す前の勤務表に戻しています"
+internal const val TARGET_COUNT_FAILED = "目安の回数に近づけて組み直せませんでした。組み直す前の勤務表に戻しています（詳しくは設定＞詳細設定＞ログ）"
+
+/** 勤務表が変わったときの結果の文。目安の回数との差と個人の合計は単位が違うので分けて言い、代わりに増えた要調整を族ごとに添える。 */
+internal fun targetCountText(before: ViolationReport, after: ViolationReport, filled: Int = 0): String {
+    fun n(r: ViolationReport, f: String) = r.breakdown[f] ?: 0
+    val gaps = listOf("apt", "c2").filter { it == "apt" || n(before, it) > 0 || n(after, it) > 0 }
+        .joinToString("・") { "${breakdownLabels[it]} ${n(before, it)}→${n(after, it)}${unitOf(it)}" }
+    val grown = MirrorKeys.soft.filter { it != "apt" && it != "c2" && n(after, it) > n(before, it) }
+        .joinToString("・") { "${breakdownLabels[it] ?: it} +${n(after, it) - n(before, it)}${unitOf(it)}" }
+    return "目安の回数に近づけて組み直しました: $gaps・${equalizeChange(before, after)}（元に戻せます）。" +
+        (if (grown.isEmpty()) "ほかに増えた要調整はありません" else "増えた要調整：$grown") + (if (filled > 0) "。空きマス ${filled}個も埋めました" else "")
+}
+
+/** 勤務表の全体を CP-SAT で組み直す 2 つの操作の持ち時間と文言。[op]＝元に戻す・ログの名前、[measure]＝ログで前後を言う量。 */
+internal enum class ResolveKind(
+    val op: String, val seconds: Double, val measure: String, val resolving: String, val runningWord: String,
+    val noTarget: String, val unchanged: String, val stopped: String, val failed: String,
+) {
+    Even("回数をそろえて組み直す", GROUP_EQUALIZE_RESOLVE_SEC, "グループ内の回数のばらつき", GROUP_EQUALIZE_RESOLVING, EQUALIZE_RUNNING_WORD,
+        GROUP_EQUALIZE_NO_TARGET, GROUP_EQUALIZE_RESOLVE_UNCHANGED, GROUP_EQUALIZE_RESOLVE_STOPPED, GROUP_EQUALIZE_RESOLVE_FAILED),
+    Target("目安の回数に近づけて組み直す", TARGET_COUNT_SEC, "目安の回数・個人の合計との差", TARGET_COUNT_RESOLVING, TARGET_COUNT_RUNNING_WORD,
+        TARGET_COUNT_NO_TARGET, TARGET_COUNT_UNCHANGED, TARGET_COUNT_STOPPED, TARGET_COUNT_FAILED),
+}
+
+/** 実行中の組み直し。作成中・何も動いていないときは null。 */
+internal fun resolveKindOf(ui: UiState): ResolveKind? = if (!ui.equalizing) null else if (ui.aimingTarget) ResolveKind.Target else ResolveKind.Even
+
 internal fun needApplyButton(days: Int): String = "${days}日に適用する"
 
 /** [3.707.0 3b-5] 担当外のシフトを選んだときの注記。 */
@@ -2391,11 +2430,10 @@ internal fun runProgressFraction(budgetSec: Int, elapsedMs: Long): Float {
     return if (total <= 0L) 0f else (elapsedMs.toFloat() / total).coerceIn(0f, 1f)
 }
 
-/** ホームの輪の進み具合。作成中は [runProgressFraction]（組む時間＋仕上げの枠）、［グループ内の回数をそろえる］の実行中は
- *  その持ち時間（[GROUP_EQUALIZE_RESOLVE_SEC]）の枠。 */
+/** ホームの輪の進み具合。作成中は [runProgressFraction]（組む時間＋仕上げの枠）、組み直し（[ResolveKind]）の実行中はその持ち時間の枠。 */
 internal fun runProgressFraction(ui: UiState): Float =
-    if (ui.equalizing) (ui.elapsedMs.toFloat() / (GROUP_EQUALIZE_RESOLVE_SEC * 1000.0).toFloat()).coerceIn(0f, 1f)
-    else runProgressFraction(ui.budgetSec, ui.elapsedMs)
+    resolveKindOf(ui)?.let { (ui.elapsedMs.toFloat() / (it.seconds * 1000.0).toFloat()).coerceIn(0f, 1f) }
+        ?: runProgressFraction(ui.budgetSec, ui.elapsedMs)
 
 /** [iOS の天気（時間ごとの帯）] ホームの日ごとの印。[short]＝人員不足の枠がある日、[hardCells]＝必須違反のセルの数。 */
 internal data class DayStripMark(val day: Int, val dom: String, val dow: String, val short: Boolean, val hardCells: Int) {

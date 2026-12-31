@@ -67,6 +67,11 @@ class Review3707Test {
         // 必須は前後のどちらかにあるときだけ言う（単位の違う数は足さない）。空きマスを埋めたら数も言う
         assertEquals("回数をそろえて組み直しました: グループ内の回数のばらつき 5→2・必須 1件・2人→0件・要調整 0件→0件（元に戻せます）。空きマス 5個も埋めました",
             groupEqualizeResolveText(5, 2, rep(3, "c3n" to 1, "covU" to 2), rep(0), filled = 5))
+        // 目安の回数に近づける: 目安の回数との差（回）と個人の合計（件）は足さず、代わりに増えた要調整を族ごとに言う
+        assertEquals("目安の回数に近づけて組み直しました: 目安の回数との差 9→2回・要調整 3件・9回・4pt→4件・3回・4pt（元に戻せます）。増えた要調整：期間の制約 +1件・上限超過 +1回",
+            targetCountText(rep(0, "c1" to 3, "apt" to 9, "fair" to 4), rep(0, "c1" to 4, "apt" to 2, "high" to 1, "fair" to 4)))
+        assertEquals("目安の回数に近づけて組み直しました: 目安の回数との差 3→1回・個人の合計 2→0件・要調整 2件・3回→1回（元に戻せます）。ほかに増えた要調整はありません。空きマス 2個も埋めました",
+            targetCountText(rep(0, "apt" to 3, "c2" to 2), rep(0, "apt" to 1), filled = 2))
         assertEquals(null, extWishRemainText(listOf("休", "日", "夜"), emptySet()))
         assertEquals("この日に入れるのは 日 だけ（×のシフトは入りません）", extWishRemainText(listOf("休", "日", "夜"), setOf(0, 2)))
         assertEquals("すべて選ぶと、この日に入れるシフトがなくなります", extWishRemainText(listOf("休", "日"), setOf(0, 1)))

@@ -89,9 +89,9 @@ internal fun unitTotals(breakdown: Map<String, Int>, families: Collection<String
 internal fun hardText(breakdown: Map<String, Int>, n: Long): String = unitTotals(breakdown, MirrorKeys.hard) ?: "${n}件"
 
 /** 実行中の上部の札（3.693.0）。必須違反は単位ごとに（件と人を足さない＝INV-07）。必須 0 のときは数を出さない。札の幅に合わせて「必須」＝凡例・ホームの見出しと同じ短い語。 */
-internal fun runningBadgeLabel(breakdown: Map<String, Int>, bestHard: Long, equalizing: Boolean = false): String =
-    // ［グループ内の回数をそろえる］の実行中は語だけ（必須の数は実行中に数え直していない）。
-    if (equalizing) EQUALIZE_RUNNING_WORD else if (bestHard > 0L) "組んでいます 必須${hardText(breakdown, bestHard)}" else "組んでいます"
+internal fun runningBadgeLabel(breakdown: Map<String, Int>, bestHard: Long, resolving: ResolveKind? = null): String =
+    // 組み直し（[ResolveKind]）の実行中は語だけ（必須の数は実行中に数え直していない）。
+    if (resolving != null) resolving.runningWord else if (bestHard > 0L) "組んでいます 必須${hardText(breakdown, bestHard)}" else "組んでいます"
 
 /** 族ごとの増減を単位ごとに足した言い方（例「1件減る・2人増える」）。同じ単位の中だけで足す。全部 0 なら null。 */
 internal fun unitDeltaText(diff: List<Pair<String, Int>>, families: Collection<String>): String? {
@@ -345,7 +345,7 @@ internal fun analysisSummary(ui: UiState, fixResolved: Int?): AnalysisSummary {
     val hard = ui.bestHard
     val evaluated = ui.checkRev > 0 && !ui.running
     val sentence = when {
-        ui.running && ui.equalizing -> "回数をそろえて組み直しています。表示は押す前の値です。"
+        ui.running && ui.equalizing -> "${resolveKindOf(ui)?.runningWord}。表示は押す前の値です。"
         ui.running -> "勤務表をつくっています。表示は途中の値です。"
         !ui.hasResult -> "まだ作っていません。"
         !ui.engineRan && !ui.ranBeforeEdit -> "手で編集した勤務表です（自動作成はまだ）。"

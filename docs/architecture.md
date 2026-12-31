@@ -124,6 +124,7 @@ MagiRoot（唯一の合成ルート）
 | `FreeDayRule` | Engine-Eval | 指定シフト以外の日（族 freeDay）の不足日数・違反セル・期間の文字列を窓へ（3.727.146） |
 | `AllHandsRule` | Engine-Eval | 全員がそろう日（族 allHands）の不足日数と違反セル（いちばんそろいに近い日の出勤していない人）。期間は `FreeDayRule.windows`（3.727.156） |
 | `GroupCountEqualizer` | Engine-Edit | 画面の［グループ内の回数をそろえる］。同じ日の入れ替え（別のグループの人も相手にする）で、グループ×シフトの偏り（採点の fair と同じ値、3.727.125）を減らす。必須・範囲は元以下（3.727.115〜123）。CP-SAT が使えるビルドは、ばらつき 1 件を 10,000 点と見て解き直す `evenWithCpsat`（3.727.194）。入れ替えの `apply` は使えないビルドだけ |
+| `TargetCountSolver` | Engine-Edit | 画面の［目安の回数に近づける］（3.727.203）。目安の回数との差（apt）と個人の合計（c2）の 1 件を 500 点と見て CP-SAT で解き直す。採否の番兵は `GroupCountEqualizer.evenAdoptable`。CP-SAT が使えないビルドでは画面に出さない |
 | `V6SanityPort` / `V6FinalPort` / `V6PortAnalyzer` | Engine-Facade | 事前診断・UI 向けファサード・分析層 |
 | `ShiftAppearance` | UI-Support | シフト記号→表示色 と 違反キー→重大度 の唯一の解決元（3.393.0 に `V6WebCompat` から切り出し） |
 | `ScheduleCsvBridge` | IO-CSV | 勤務表 / 希望 CSV ↔ `MagiState`（文字コード自動判定） |

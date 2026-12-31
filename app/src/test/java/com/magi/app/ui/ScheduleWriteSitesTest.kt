@@ -21,7 +21,7 @@ class ScheduleWriteSitesTest {
         "generateSmartInitial", "applyAlternative", "applyWishes", // 下書き・別案・希望の反映
         "replaceBoard",       // 全員がそろう日・上限超過と下限割れの試算で選んだ盤面（確認してから押した操作。必須違反が増える盤面は AllHandsTrial.tryGap・RangeFixTrial.trySpot が出さない）
         "applyGroupEqualize", // グループ内の回数をそろえる（希望の反映と同じ、押して上書きする操作。equalizeGroupCounts が裏で計算して呼ぶ）
-        "equalizeAndResolve", // グループ内の回数をそろえる（runSoftPolish と同じ前景ジョブ。停止・失敗でそろえる前へ戻す）
+        "runTableResolve",    // グループ内の回数をそろえる・目安の回数に近づける（runSoftPolish と同じ前景ジョブ。停止・失敗で押す前へ戻す）
         "applyStructure", "applyStructureWithMessage",            // 条件タブ
         "relaxAndApply", "restoreBeforeRelax", "restore",         // 設定の緩和と、その事後確認・保存失敗の復旧（restore＝RelaxRollback の控え）
         "applyFixSuggestion", "commitFixBoard",                   // 改善手（FixApplyGate を通る）。commitFixBoard は applyFixSuggestion だけが呼ぶ（下の検査）

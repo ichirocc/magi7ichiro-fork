@@ -991,7 +991,7 @@ internal fun OperatorNextActionCard(
 private fun RunProgressRow(ui: UiState, elapsedMs: () -> Long, color: Color) {
     val now = ui.copy(elapsedMs = elapsedMs())
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。［グループ内の回数をそろえる］の実行中は組み直しの枠・見出しも別（[runProgressFraction]・[progressLine]）。
+        // 予算＋後処理の枠に対する経過（「残り M:SS」と同じ枠）。組み直し（[ResolveKind]）の実行中は枠・見出しも別（[runProgressFraction]・[progressLine]）。
         CircularProgressIndicator(progress = { runProgressFraction(now) }, modifier = Modifier.size(40.dp), color = color)
         Text(progressLine(now), color = color, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite })
     }
@@ -2282,15 +2282,36 @@ internal fun AlternativesCard(ui: UiState, onApply: (Int) -> Unit) {
 }
 
 
-/** 勤務表の下の操作（どれも表を書き換え、元に戻せる）。回数をそろえる方法の説明は、押したあとの画面（[GroupEqualizeDialog]）にある。 */
+/** 勤務表の下の操作（どれも表を書き換え、元に戻せる）。回数をそろえる方法の説明は、押したあとの画面（[GroupEqualizeDialog]・[TargetCountDialog]）にある。[onTarget] が null（CP-SAT が使えない）なら［目安の回数に近づける］は出さない。 */
 @Composable
-internal fun TableActionsGroup(ui: UiState, proMode: Boolean, onApplyWishes: () -> Unit, onBulk: () -> Unit, onEqualize: () -> Unit) {
+internal fun TableActionsGroup(ui: UiState, proMode: Boolean, onApplyWishes: () -> Unit, onBulk: () -> Unit, onEqualize: () -> Unit, onTarget: (() -> Unit)? = null) {
     if (!ui.loaded) return
     MagiGroup(TABLE_ACTIONS_HEADING, footer = TABLE_ACTIONS_NOTE) {
         MagiGroupRow("希望を反映する", enabled = !ui.running, onClick = onApplyWishes)
         MagiGroupRow(bulkTitle(proMode), enabled = !ui.running, onClick = onBulk)
-        MagiGroupRow(GROUP_EQUALIZE_BUTTON, enabled = !ui.running, divider = false, onClick = onEqualize)
+        MagiGroupRow(GROUP_EQUALIZE_BUTTON, enabled = !ui.running, divider = onTarget != null, onClick = onEqualize)
+        if (onTarget != null) MagiGroupRow(TARGET_COUNT_BUTTON, enabled = !ui.running, divider = false, onClick = onTarget)
     }
+}
+
+/** ［目安の回数に近づける］の確認。何を優先し、何を守り、何が増えうるかを押す前に言う。 */
+@Composable
+internal fun TargetCountDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    MagiAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { DialogHeader(TARGET_COUNT_BUTTON, onDismiss) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (line in listOf(TARGET_COUNT_NOTE, TARGET_COUNT_KEEP_NOTE, TARGET_COUNT_COST_NOTE)) Text(line, style = MaterialTheme.typography.bodyMedium)
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                MagiPrimaryButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text(TARGET_COUNT_CONFIRM) }
+                DialogDismissButton(onClick = onDismiss, text = "やめる")
+            }
+        },
+    )
 }
 
 /** どのシフトの回数をそろえるかを選ぶ（3.727.116）。最初は全シフト。選んだシフトは ✓ と濃い色、外したシフトは薄い色。 */
