@@ -886,6 +886,7 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                             RestCapCard(ui, vm) { rest, d -> openEditLandingFrom(EditLanding(0, null, needShift = rest, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = REST_CAP_TITLE)) }
                             NeedTrialCard(ui, vm) { k, d -> openEditLandingFrom(EditLanding(0, null, needShift = k, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = NEED_TRIAL_TITLE)) }
                             WishConsultCard(ui, vm) { i, d -> openEditLandingFrom(EditLanding(0, null, wishStaff = i, day = d), EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = WISH_CONSULT_TITLE)) }
+                            RangeFixCard(ui, vm)
                             FreeDayFloorCard(ui, vm) { l -> openEditLandingFrom(l, EditReturn(PROBLEMS_HEADING, EditReturn.ANALYSIS, problem = FREE_FLOOR_TITLE)) }
                             AllHandsCard(ui, vm)
                         }
