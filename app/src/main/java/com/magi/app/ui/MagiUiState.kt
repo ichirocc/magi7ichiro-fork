@@ -171,6 +171,8 @@ data class UiState(
     val freeFloorBusy: Boolean = false,
     val allHandsRev: Int = 0,                       // 全員がそろう日の試算が進むたびに進む（画面は vm.allHandsView で読み直す）
     val allHandsBusy: Boolean = false,
+    val rangeFixRev: Int = 0,                       // 上限超過・下限割れの試算が進むたびに進む（画面は vm.rangeFixView で読み直す）
+    val rangeFixBusy: Boolean = false,
     val relaxFlow: RelaxApproval.Flow? = null,    // [S6] 承認フロー R1〜R5（null＝閉じている）
     val relaxRev: Int = 0,                          // [S6] 試算が終わるたびに進む（画面は vm.relaxTrialFor で読み直す）
     val relaxSearching: Boolean = false,            // [S6] 背景で設定の壁を探している

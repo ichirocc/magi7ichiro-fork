@@ -263,5 +263,28 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatAllHandsWeek(JNIEnv* env, jclass, jl
     return out;
 }
 
+// 個人の下限・上限からの外れを 1 回以上減らす（magi_cpsat::rangeFix）。戻り値 [状態, 盤面 S*T]、見つからなければ長さ 1（状態 3＝どの 3 人の組にも無い）。
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_magi_app_v6_CpsatBridge_nativeCpsatRangeFix(JNIEnv* env, jclass, jlong h, jintArray startArr, jint staff, jint shift,
+                                                     jdouble maxSeconds, jint workers, jlong seed) {
+    std::vector<jint> flat{0};
+    if (h != 0 && startArr != nullptr) {
+        auto* job = reinterpret_cast<CpsatJob*>(h);
+        const MagiProblem& p = *job->p;
+        std::vector<int> start((size_t)p.S * p.T, -1);
+        if (env->GetArrayLength(startArr) == (jsize)start.size()) {
+            env->GetIntArrayRegion(startArr, 0, (jsize)start.size(), start.data());
+            magi_cpsat::Options o;
+            o.maxSeconds = maxSeconds; o.workers = workers; o.randomSeed = seed; o.stop = &job->stop;
+            const auto r = magi_cpsat::rangeFix(p, start, staff, shift, o);
+            flat[0] = r.status;
+            flat.insert(flat.end(), r.board.begin(), r.board.end());
+        }
+    }
+    jintArray out = env->NewIntArray((jsize)flat.size());
+    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
+    return out;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_magi_app_v6_CpsatBridge_nativeCpsatAvailable(JNIEnv*, jclass) { return JNI_TRUE; }

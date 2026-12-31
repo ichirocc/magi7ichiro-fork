@@ -31,20 +31,26 @@ internal fun allHandsRowHead(r: AllHandsTrial.Row, startDate: String, groups: Li
     (if (named) groups.getOrElse(r.gap.group) { "?" } + " " else "") + (if (r.gap.from == r.gap.to) "" else allHandsRange(r.gap, startDate) + "：") +
         r.fix!!.days.joinToString("・") { DayText.full(startDate, it) } + " にそろう"
 
-internal fun allHandsCost(f: AllHandsTrial.Fix): String {
-    val d = f.after - f.before
+/** 要調整の重みの増減の 1 行（[RangeFixView] と共用）。 */
+internal fun trialCostLine(before: Double, after: Double): String {
+    val d = after - before
     if (d.roundToLong() == 0L) return "要調整の重みは変わらない"
-    val pct = if (f.before > 0.0) "約${String.format(Locale.US, "%.1f", abs(d) / f.before * 100)}%" else ""
+    val pct = if (before > 0.0) "約${String.format(Locale.US, "%.1f", abs(d) / before * 100)}%" else ""
     return "要調整の重みが$pct${if (d > 0) "増える" else "減る"}（${if (d > 0) "+" else "−"}${num(abs(d))}）"
+}
+
+/** 増える違反を重みの大きい順に 2 つ。無ければ null（[RangeFixView] と共用）。 */
+internal fun trialGrowLine(diff: Map<String, Int>): String? {
+    val up = diff.filter { it.value > 0 }.entries.sortedByDescending { it.value * ObjectiveWeights.of(it.key) }.ifEmpty { return null }
+    return up.take(2).joinToString("、", prefix = "増える：") { (k, n) -> "${breakdownLabels[k] ?: k} +$n" } + if (up.size > 2) " ほか" else ""
 }
 
 /** 行の 2 行目以降: 点の増減・増える違反（重みの大きい順に 2 つ）・残る不足・変わるマス。 */
 internal fun allHandsRowDetail(f: AllHandsTrial.Fix): String {
-    val up = f.diff.filter { it.value > 0 && it.key != "allHands" }.entries.sortedByDescending { it.value * ObjectiveWeights.of(it.key) }
     val hardDown = -f.diff.filterKeys { it in MirrorKeys.hard }.values.sum()
-    val lines = mutableListOf(allHandsCost(f))
+    val lines = mutableListOf(trialCostLine(f.before, f.after))
     if (hardDown > 0) lines.add(0, "必須違反が${hardDown}件減る")
-    if (up.isNotEmpty()) lines += up.take(2).joinToString("、", prefix = "増える：") { (k, n) -> "${breakdownLabels[k] ?: k} +$n" } + if (up.size > 2) " ほか" else ""
+    trialGrowLine(f.diff - "allHands")?.let { lines += it }
     (f.diff["allHands"] ?: 0).takeIf { it >= 0 }?.let { lines += "ほかの期間で、そろう日が減ります" }
     if (f.shortAfter > 0) lines += "この期間は、まだ ${f.shortAfter}日足りません"
     lines += "変わるマス ${f.changed}"

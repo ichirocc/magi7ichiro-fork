@@ -2409,6 +2409,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var allHandsSeq = 0L
     internal var allHandsCtx: TrialCtx? = null
     internal var allHandsResult: AllHandsView? = null
+    // 上限超過・下限割れを減らす試算（本体は MagiViewModelRangeFix.kt）。
+    internal var rangeFixJob: Job? = null
+    internal var rangeFixSeq = 0L
+    internal var rangeFixCtx: TrialCtx? = null
+    internal var rangeFixResult: RangeFixView? = null
     // [3.643.0] 直し方を当てた結果の文脈。盤面か設定が変わったら出さない（S5 の結果行と同じ鮮度の規則）。
     internal var fixOutcomeCtx: TrialCtx? = null
     /** [3.644.0/仕様 5.4] 勤務表 CSV の保存済みの印（純粋な部分は `CsvSavedMark`）。 */

@@ -33,6 +33,8 @@ object CpsatBridge {
     @JvmStatic external fun nativeCpsatFreeDayFloor(handle: Long, board: IntArray, hardCap: Long, fixedCounts: Boolean, seconds: Double, workers: Int): LongArray
     /** 全員がそろう日の規則 [rule] の窓 [win] をそろえる（`magi_cpsat::allHandsWeek`）。戻り値 [状態, 盤面 S*T]。見つからなければ長さ 1。終わるまで戻らない。 */
     @JvmStatic external fun nativeCpsatAllHandsWeek(handle: Long, start: IntArray, rule: Int, win: Int, maxSeconds: Double, workers: Int, seed: Long): IntArray
+    /** 職員 [staff] のシフト [shift] が個人の下限・上限から外れた回数を 1 回以上減らす（`magi_cpsat::rangeFix`）。戻り値は上と同じ。 */
+    @JvmStatic external fun nativeCpsatRangeFix(handle: Long, start: IntArray, staff: Int, shift: Int, maxSeconds: Double, workers: Int, seed: Long): IntArray
     /** 戻り値 [核の数, 各核: minimal, 件数, 件数×(kind, i, j, k, rule)]。[HardCauses.decode] で読む。 */
     @JvmStatic external fun nativeCpsatExplain(
         problemHandle: Long, input: IntArray, maxCores: Int, secondsPerSolve: Double, workers: Int, totalSeconds: Double,

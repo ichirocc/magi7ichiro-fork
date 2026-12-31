@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.magi.app.v6.AllHandsTrial
+import com.magi.app.v6.RangeFixTrial
 import com.magi.app.v6.V6PortReport
 import com.magi.app.v6.ObjectiveMethod
 import com.magi.app.v6.ObjectiveWeights
@@ -2100,6 +2101,36 @@ internal fun AllHandsCard(ui: UiState, vm: MagiViewModel) {
     }
 }
 
+/** 個人の上限超過・下限割れを 1 か所ずつ減らして試し、代わりに悪くなる分を軽い順に並べる。勤務表は、行の釦を押して確かめたときだけ替わる。 */
+@Composable
+internal fun RangeFixCard(ui: UiState, vm: MagiViewModel) {
+    if (ui.running) return
+    val spots = vm.rangeFixSpots()
+    if (spots.isEmpty()) return
+    val v = vm.rangeFixView()   // 非 State の読み取り＝ui（rangeFixRev）が変われば描き直される
+    // 試している間は順位が入れ替わる＝押し間違えるので、終わってから出す。
+    val found = v?.takeIf { !it.running }?.let { rangeFixFound(it) }.orEmpty()
+    var all by remember(v?.total, v?.running) { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf<RangeFixTrial.Row?>(null) }
+    DayTrialCard(
+        RANGE_FIX_TITLE, rangeFixIntro(spots.size), RANGE_FIX_FOOTER, RANGE_FIX_APPLY, tried = v != null, stale = v?.stale == true, failed = v?.failed == true,
+        progress = v?.takeIf { it.running }?.let { rangeFixProgress(it) },
+        rows = (if (all) found else found.take(RANGE_FIX_SHOW)).map { r -> DayTrialRow(rangeFixHead(r, ui.staffNames, ui.shiftSymbols), rangeFixDetail(r.fix!!)) { confirm = r } },
+        summary = v?.let { rangeFixSummary(it, ui.staffNames, ui.shiftSymbols) },
+        busy = ui.rangeFixBusy, onStart = { vm.startRangeFixTrial() }, onStop = { vm.cancelRangeFixTrial() },
+        more = (found.size - RANGE_FIX_SHOW).takeIf { !all && it > 0 }?.let { "ほかの ${it}か所も見る" }, onMore = { all = true },
+    )
+    confirm?.let { r ->
+        MagiAlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { DialogHeader(rangeFixConfirmTitle(r, ui.staffNames, ui.shiftSymbols), { confirm = null }) },
+            text = { Text(rangeFixConfirmText(r.fix!!)) },
+            confirmButton = { DialogConfirmButton(RANGE_FIX_APPLY, onClick = { confirm = null; vm.applyRangeFix(r) }) },
+            dismissButton = { DialogDismissButton(onClick = { confirm = null }, text = "やめる") },
+        )
+    }
+}
+
 private class DayTrialRow(val head: String, val people: String, val onEdit: () -> Unit)
 
 /** 「指定シフト以外の日」の不足が最少で何日残るかと、その理由。押せる行は、外すと減ると分かった条件だけ。 */
@@ -2149,11 +2180,11 @@ private fun FreeDayFloorRow(base: com.magi.app.v6.FreeDayFloor.Span, r: com.magi
     }
 }
 
-/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]・[WishConsultCard]・[AllHandsCard]）。[progress] は試している間だけ。 */
+/** 日ごとの試算の札の共通の形（[RestCapCard]・[NeedTrialCard]・[WishConsultCard]・[AllHandsCard]・[RangeFixCard]）。[progress] は試している間だけ。[more] は残りの行を出す釦の文。 */
 @Composable
 private fun DayTrialCard(
     title: String, intro: String, footer: String, editLabel: String, tried: Boolean, stale: Boolean, failed: Boolean, progress: String?,
-    rows: List<DayTrialRow>, summary: String?, busy: Boolean, onStart: () -> Unit, onStop: () -> Unit,
+    rows: List<DayTrialRow>, summary: String?, busy: Boolean, onStart: () -> Unit, onStop: () -> Unit, more: String? = null, onMore: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     Card(Modifier.fillMaxWidth(), colors = magiCardColors()) {
@@ -2174,6 +2205,7 @@ private fun DayTrialCard(
                             }
                         }
                     }
+                    more?.let { MagiTextButton(onClick = onMore, modifier = Modifier.heightIn(min = 48.dp)) { Text(it) } }
                     summary?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant) }
                 }
             }

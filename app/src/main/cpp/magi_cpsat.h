@@ -71,6 +71,8 @@ struct Options {
     std::vector<int> capBase;
     // 全員がそろう日の規則 allHandsRule の窓 allHandsWin（0 始まり）だけ、不足を allHandsMax 日までに縛る（[allHandsWeek] 用。-1 は縛らない）。
     int allHandsRule = -1, allHandsWin = -1, allHandsMax = 0;
+    // 個人の下限割れ・上限超過の合計をこの値以下に縛る（[rangeFix] 用。-1 は縛らない）。
+    long long rangeOutMax = -1;
 };
 
 struct Result {
@@ -96,6 +98,7 @@ public:
         if (f & 1u) addC1(); if (f & 2u) addC2(); if (f & 4u) addC41(); if (f & 8u) addC42(); if (f & 16u) addC3All();
         if (f & 32u) addCells();
         addCountsMaybe(f & 64u);
+        if (opt.rangeOutMax >= 0) cp_.AddLessOrEqual(rangeOut_, opt.rangeOutMax);
         addFixedCounts(opt);
         addCountWindows(opt);
         if (f & 128u) addWeekly(); if (f & 256u) addCoverage();
@@ -150,7 +153,7 @@ private:
     std::vector<std::vector<std::pair<int, sat::BoolVar>>> vars_;
     std::vector<int> fixed_;
     bool fullyHinted_ = true;
-    sat::LinearExpr hardCount_, weighted_, fair_, capPlaced_, moved_;
+    sat::LinearExpr hardCount_, weighted_, fair_, capPlaced_, moved_, rangeOut_;   // rangeOut_: 個人の下限割れ＋上限超過の合計
     std::vector<sat::LinearExpr> cnt_;   // S*K: 回数
 
     // セル (i,j) がシフト k か（定数 0/1 または変数）。
@@ -173,6 +176,7 @@ private:
     }
     void addHard(const sat::LinearExpr& e, long long w) { hardCount_ += e; weighted_ += w * e; }
     void addSoft(const sat::LinearExpr& e, long long w) { if (w != 0) weighted_ += w * e; }
+    void addRange(const sat::LinearExpr& e, long long w) { rangeOut_ += e; addSoft(e, w); }
 
     void makeVars(const std::vector<int>& hint, const Options& opt) {
         vars_.assign((size_t)S * T, {});
@@ -549,12 +553,12 @@ private:
             const int lo = p_.rangeLo[(size_t)i * K + k], hi = p_.rangeHi[(size_t)i * K + k], t = p_.apt[(size_t)i * K + k];
             long long cn; const bool cst = isConst(n, cn);
             if (lo != INT32_MIN && lo != 0 && p_.cd(i, k)) {
-                if (cst) addSoft(sat::LinearExpr(std::max(0LL, (long long)lo - cn)), p_.w.low);
-                else { auto d = cp_.NewIntVar({0, lo}); cp_.AddGreaterOrEqual(d + n, lo); addSoft(d, p_.w.low); }
+                if (cst) addRange(sat::LinearExpr(std::max(0LL, (long long)lo - cn)), p_.w.low);
+                else { auto d = cp_.NewIntVar({0, lo}); cp_.AddGreaterOrEqual(d + n, lo); addRange(d, p_.w.low); }
             }
             if (hi != INT32_MAX) {
-                if (cst) addSoft(sat::LinearExpr(std::max(0LL, cn - hi)), p_.w.high);
-                else if (hi < T) { auto d = cp_.NewIntVar({0, T}); cp_.AddGreaterOrEqual(d - n, -(long long)hi); addSoft(d, p_.w.high); }
+                if (cst) addRange(sat::LinearExpr(std::max(0LL, cn - hi)), p_.w.high);
+                else if (hi < T) { auto d = cp_.NewIntVar({0, T}); cp_.AddGreaterOrEqual(d - n, -(long long)hi); addRange(d, p_.w.high); }
             }
             if (t >= 0) {
                 if (cst) addSoft(sat::LinearExpr(std::llabs(cn - t)), p_.w.apt);
@@ -1453,6 +1457,70 @@ inline Result allHandsWeek(const MagiProblem& p, const std::vector<int>& start, 
             }
         }
         if (r.status() != sat::INFEASIBLE) proven = false;
+    }
+    if (out.board.empty() && proven) out.status = (int)sat::INFEASIBLE;
+    out.wallSeconds = base.maxSeconds - left();
+    return out;
+}
+
+// 職員 i のシフト k が個人の下限・上限から外れた回数を 1 回以上減らす盤面を探す（［上限超過・下限割れを減らすと］）。自由にするのは本人と 2 人の全日で、
+//   相手はそのシフトの回数に余裕がある人から順に、時間まで。必須・固定した回数の外れ・全職員の外れの合計は増やさない。いちばん重みの小さい盤面を返し、
+//   無ければ board は空。status=INFEASIBLE なら「どの 3 人の組にも無い」の証明。
+inline Result rangeFix(const MagiProblem& p, const std::vector<int>& start, int i, int k, const Options& base, const HardW& hw = HardW()) {
+    using namespace improve_detail;
+    Result out;
+    const int S = p.S, T = p.T, K = p.K;
+    if (start.size() != (size_t)S * T || i < 0 || i >= S || k < 0 || k >= K) return out;
+    auto count = [&](int a, int s) { int n = 0; for (int j = 0; j < T; j++) if (start[(size_t)a * T + j] == s) n++; return n; };
+    auto over = [&](int a, int s) { const int hi = p.rangeHi[(size_t)a * K + s]; return hi == INT32_MAX ? 0 : std::max(0, count(a, s) - hi); };
+    auto under = [&](int a, int s) { const int lo = p.rangeLo[(size_t)a * K + s]; return lo == INT32_MIN || lo == 0 || !p.cd(a, s) ? 0 : std::max(0, lo - count(a, s)); };
+    const int up = over(i, k), down = under(i, k), now = count(i, k);
+    if (up + down <= 0) return out;
+    long long total = 0;
+    for (int a = 0; a < S; a++) for (int s = 0; s < K; s++) total += over(a, s) + under(a, s);
+    // 相手の順: そのシフトをあと何回受け取れるか・渡せるか（制限なしは 5 回とみなす）。担当できない人は最後。
+    std::vector<std::pair<int, int>> ord;
+    for (int a = 0; a < S; a++) if (a != i) {
+        const int lo = p.rangeLo[(size_t)a * K + k], hi = p.rangeHi[(size_t)a * K + k];
+        const int room = up > 0 ? (hi == INT32_MAX ? 5 : hi - count(a, k)) : (lo == INT32_MIN ? 5 : count(a, k) - lo);
+        ord.push_back({p.cd(a, k) ? -room : T + 1, a});
+    }
+    std::sort(ord.begin(), ord.end());
+    std::vector<std::vector<int>> groups;
+    const int n = (int)ord.size();
+    for (int sum = 1; sum < 2 * n; sum++) for (int a = 0; a < n; a++) { const int b = sum - a; if (b > a && b < n) groups.push_back({i, ord[(size_t)a].second, ord[(size_t)b].second}); }
+    if (groups.empty()) { groups.push_back({i}); for (const auto& o : ord) groups[0].push_back(o.second); }
+    const auto t0 = std::chrono::steady_clock::now();
+    auto left = [&] { return base.maxSeconds - std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count(); };
+    const Score s0 = scoreOf(p, hw, start);
+    Score best{0, 0};
+    bool proven = true;
+    for (const auto& g : groups) {
+        if (left() <= 0.05 || (base.stop && base.stop->load())) { proven = false; break; }
+        Options o = base;
+        o.rangeOutMax = total - 1;
+        o.force = start;
+        for (int a : g) for (int j = 0; j < T; j++) o.force[(size_t)a * T + j] = -1;
+        pinWindow(p, start, o.countMin, o.countMax);
+        const size_t c = (size_t)i * K + k;
+        if (up > 0) o.countMax[c] = o.countMax[c] < 0 ? now - 1 : std::min(o.countMax[c], now - 1);
+        else o.countMin[c] = std::max(o.countMin[c], now + 1);
+        Model m(p, hw);
+        m.build(start, o);
+        m.cp().AddLessOrEqual(m.hardCount(), s0.hard);
+        m.cp().Minimize(m.objective());
+        const auto proto = m.cp().Build();
+        sat::Model env;
+        env.Add(sat::NewSatParameters(params(o, std::min(3.0, left()))));
+        std::atomic<bool> phaseStop{false};
+        const auto relay = linkStop(env, phaseStop, o);
+        const auto r = sat::SolveCpModel(proto, &env);
+        if (r.status() != sat::INFEASIBLE) proven = false;
+        if (r.status() != sat::OPTIMAL && r.status() != sat::FEASIBLE) continue;
+        auto nb = m.boardFrom(r);
+        const Score ns = scoreOf(p, hw, nb);
+        if (ns.hard > s0.hard || !pinsKept(p, start, nb) || (!out.board.empty() && !better(ns, best))) continue;
+        best = ns; out.status = (int)r.status(); out.hard = ns.hard; out.weighted = ns.w; out.board = std::move(nb);
     }
     if (out.board.empty() && proven) out.status = (int)sat::INFEASIBLE;
     out.wallSeconds = base.maxSeconds - left();
