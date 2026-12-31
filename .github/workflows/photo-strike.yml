@@ -58,15 +58,24 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash tools/probe/photo_strike.sh out
-      - name: Save results to the branch
+      - name: Show results as a notice
         if: always()
         run: |
+          f=out/photo_strike.txt; [ -f "$f" ] || f=out/instrument.txt
+          [ -f "$f" ] && { printf '::notice title=photo-strike::'; head -c 20000 "$f" | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g'; echo; } || echo "::notice title=photo-strike::no output"
+          [ -f out/instrument.txt ] && { printf '::notice title=instrument::'; tail -c 4000 out/instrument.txt | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g'; echo; } || true
+      - name: Save results to the branch
+        if: always()
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
           R=tools/loop/results/photo-strike-2026-12-31
-          mkdir -p "$R"
-          if [ -d out ]; then cp out/* "$R"/; else echo "no output" > "$R/instrument.txt"; fi
-          [ -f build.log ] && grep -n -E "^e:|error:|What went wrong" -A3 build.log | head -80 > "$R/build-errors.txt" || true
+          git clone -q --depth 1 -b "${GITHUB_REF_NAME}" "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/r
+          mkdir -p "/tmp/r/$R"
+          if [ -d out ]; then cp out/* "/tmp/r/$R"/; fi
+          cd /tmp/r
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "$R"
-          git commit -m "測定の結果: 線で消したマス（${GITHUB_SHA::7}）" || exit 0
-          for i in 1 2 3; do git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break; sleep 5; done
+          git commit -q -m "測定の結果: 線で消したマス（${GITHUB_SHA::7}）" || exit 0
+          git push origin "HEAD:${GITHUB_REF_NAME}"
