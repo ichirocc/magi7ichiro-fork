@@ -288,6 +288,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** アプリが画面から外れた（ON_STOP）。構成変更（回転など）による再生成は数えない。1 実行あたり 5 回まで記録。 */
     fun onAppBackgrounded(changingConfigurations: Boolean) {
+        if (!changingConfigurations) appVisible = false
         val kind = fgRunKind ?: return
         if (changingConfigurations || fgRunLeftAt > 0L || fgRunLeaves >= 5) return
         fgRunLeftAt = System.currentTimeMillis(); fgRunLeaves++
@@ -297,6 +298,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     }
     /** 画面に戻った（ON_START）。外れていた秒数を残す。 */
     fun onAppForegrounded() {
+        appVisible = true
         val kind = fgRunKind ?: return
         val left = fgRunLeftAt
         if (left <= 0L) return
@@ -394,7 +396,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
      *  [logOp] は main のほか最適化の進捗コールバック（Default）からも呼ばれる＝2 つの deque の更新はモニタで原子化する。 */
     private var opLogLines: List<String> = emptyList()
 
-    private var hardCauseJob: Job? = null
+    internal var hardCauseJob: Job? = null
 
     /** 必須違反の原因（互いに素な最小の組）を CP-SAT で求めて操作ログと今月タブの札へ（最大 15 秒・結果は表示済み＝待たせない）。日またぎの原因も名指しする。 */
     private fun explainHardCauses(st: com.magi.app.model.MagiState, board: Array<IntArray>, hard: Int) {
@@ -923,6 +925,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 val saved = persistNow()
                 if (!saved) logOp("W", "背景結果: 維持した勤務表を保存できなかったため、復元元のファイルを残しました")
                 discardBgResult("背景結果: 前回を維持", keepFiles = !saved)
+                startAutoTrials()
                 return
             }
         }
@@ -952,6 +955,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
         // 消費したらクリア（再生成時の二重適用を防ぐ）
         OptimizationRepository.request = null
         OptimizationRepository.publishResult(null)
+        startAutoTrials()
     }
 
     /** 1.2秒デバウンスで状態をアプリ専用領域に保存。失敗は黙殺（次回操作で再試行）。 */
@@ -1542,7 +1546,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     fun setV6Algorithm(a: V6Algorithm) { if (structuralEditBlocked()) return; _ui.update { it.copy(v6Algorithm = a) }; logOp("I", "設定変更: 方式 → $a") }
     fun setAgentAuto(b: Boolean) { _ui.update { it.copy(agentAuto = b) }; logOp("I", "設定変更: 作成のあと代行で仕上げる → ${if (b) "ON" else "OFF"}") }
 
-    private var agentJob: Job? = null
+    internal var agentJob: Job? = null
     private val agentSeen = HashSet<Long>()   // 代行が一度見た盤面×設定（元に戻した盤面・同じ結果で輪を回し直さない）
     private var agentResume = false           // 判断待ちを承認した＝次の検査のあと、作成を待たずに代行が続きを回す
     private var agentWasRunning = false       // 直前に見た作成の実行中フラグ（作成が終わった瞬間を捉える）
@@ -2009,6 +2013,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
             //   投げうる）の**後ろ**にあるため。そこが落ちると finally は何も残さず実行が消える。
             //   3.271.0 の「サイレント死の防止」と同じ狙いを、原因に依存しない形で閉じる。
             var terminalLogged = false
+            var madeResult = false   // 最後まで終わった（採用でも維持でも）＝自動の試算へ進む
             try {
                 // [再実行 keep-best] 実行開始時の入力解(sched0)の違反を評価し、完了時の採用判定の基準にする。
                 //   sched0 はデータ編集直後なら新データの初期解なので、編集をまたいでも公平な基準になる。
@@ -2253,6 +2258,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                         ?.let { logOp("W", "予算超過の内訳(後処理): ${it.message}") }
                 }
                 terminalLogged = true
+                madeResult = true
                 // HF63 検出: 50秒改善のない制約族＝データ上満たせない可能性が高い（業務担当者へ提示）。
                 // [実機ログ起因] 探索中の一時盤面でしか違反が無かった族（最終盤面で0）は「充足できている」ので
                 //   警告から除外する（旧: 破棄された探索トラックの covO/LimMax まで列挙され誤解を招いた）。
@@ -2368,6 +2374,7 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
                 //   （原因不明の終了）が、どの実行のものか分からない形で残っていた。
                 endBoardJob(boardToken)   // [3.328.0/3.404.0] 盤面を差し替えるジョブの終了（正常・停止・失敗すべて）
                 if (_ui.value.running) _ui.update { it.copy(running = false) }
+                if (madeResult) startAutoTrials()
             }
         }
     }
@@ -2384,6 +2391,11 @@ class MagiViewModel(app: Application) : AndroidViewModel(app) {
     internal var trialControl: WishTrial.Outcome? = null
     internal val trialResults = HashMap<String, WishTrial.Outcome>()   // "i,j,k"
     internal var cancelOutcomeCtx: TrialCtx? = null
+    // つくり終わったあとの自動の試算（本体は MagiViewModelAutoTrials.kt）。
+    internal var autoTrialJob: Job? = null
+    internal var startingAutoTrial = false
+    internal var appVisible = true
+        private set
     // 休の上限の試算（本体は MagiViewModelRestCap.kt）。
     internal var restCapJob: Job? = null
     internal var restCapSeq = 0L

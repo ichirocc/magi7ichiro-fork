@@ -2036,7 +2036,7 @@ internal fun RestCapCard(ui: UiState, vm: MagiViewModel, onEditDay: (rest: Int, 
         progress = v?.takeIf { it.running }?.let { restCapProgress(it) },
         rows = v?.rows.orEmpty().filter { it.helps }.map { r -> DayTrialRow(restCapRowHead(r, ui.startDate), restCapRowPeople(r)) { onEditDay(rest, r.day) } },
         summary = v?.let { restCapSummary(it, ui.startDate) },
-        busy = ui.restCapBusy, onStart = { vm.startRestCapTrial() }, onStop = { vm.cancelRestCapTrial() },
+        busy = ui.restCapBusy, onStart = { vm.startRestCapTrial() }, onStop = { vm.cancelDayTrials() },
     )
 }
 
@@ -2050,7 +2050,7 @@ internal fun NeedTrialCard(ui: UiState, vm: MagiViewModel, onEditDay: (shift: In
         progress = v?.takeIf { it.running }?.let { needTrialProgress(it) },
         rows = v?.rows.orEmpty().filter { it.helps }.map { r -> DayTrialRow(needTrialRowHead(r, ui.startDate, ui.shiftSymbols), needTrialRowPeople(r, ui.shiftSymbols)) { onEditDay(r.spot.shift, r.spot.day) } },
         summary = v?.let { needTrialSummary(it, ui.startDate, ui.shiftSymbols) },
-        busy = ui.needTrialBusy, onStart = { vm.startNeedTrial() }, onStop = { vm.cancelNeedTrial() },
+        busy = ui.needTrialBusy, onStart = { vm.startNeedTrial() }, onStop = { vm.cancelDayTrials() },
     )
 }
 
@@ -2069,7 +2069,7 @@ internal fun WishConsultCard(ui: UiState, vm: MagiViewModel, onEditWish: (staff:
         rows = v?.takeIf { !it.running }?.let { wishConsultGroups(it.rows) }.orEmpty().take(WISH_CONSULT_SHOW)
             .map { g -> DayTrialRow(wishConsultHead(g, ui.startDate), wishConsultPeople(g, ui.staffNames, ui.shiftSymbols)) { onEditWish(g.best.cell.staff, g.day) } },
         summary = v?.let { wishConsultSummary(it) },
-        busy = ui.wishConsultBusy, onStart = { vm.startWishConsult() }, onStop = { vm.cancelWishConsult() },
+        busy = ui.wishConsultBusy, onStart = { vm.startWishConsult() }, onStop = { vm.cancelDayTrials() },
     )
 }
 
@@ -2088,7 +2088,7 @@ internal fun AllHandsCard(ui: UiState, vm: MagiViewModel) {
         progress = v?.takeIf { it.running }?.let { allHandsProgress(it) },
         rows = v?.rows.orEmpty().mapNotNull { r -> r.fix?.let { DayTrialRow(allHandsRowHead(r, ui.startDate, groups, named), allHandsRowDetail(it)) { confirm = r } } },
         summary = v?.let { allHandsSummary(it, ui.startDate) },
-        busy = ui.allHandsBusy, onStart = { vm.startAllHandsTrial() }, onStop = { vm.cancelAllHandsTrial() },
+        busy = ui.allHandsBusy, onStart = { vm.startAllHandsTrial() }, onStop = { vm.cancelDayTrials() },
     )
     confirm?.let { r ->
         MagiAlertDialog(
@@ -2117,7 +2117,7 @@ internal fun RangeFixCard(ui: UiState, vm: MagiViewModel) {
         progress = v?.takeIf { it.running }?.let { rangeFixProgress(it) },
         rows = (if (all) found else found.take(RANGE_FIX_SHOW)).map { r -> DayTrialRow(rangeFixHead(r, ui.staffNames, ui.shiftSymbols), rangeFixDetail(r.fix!!)) { confirm = r } },
         summary = v?.let { rangeFixSummary(it, ui.staffNames, ui.shiftSymbols) },
-        busy = ui.rangeFixBusy, onStart = { vm.startRangeFixTrial() }, onStop = { vm.cancelRangeFixTrial() },
+        busy = ui.rangeFixBusy, onStart = { vm.startRangeFixTrial() }, onStop = { vm.cancelDayTrials() },
         more = (found.size - RANGE_FIX_SHOW).takeIf { !all && it > 0 }?.let { "ほかの ${it}か所も見る" }, onMore = { all = true },
     )
     confirm?.let { r ->
@@ -2158,7 +2158,7 @@ internal fun FreeDayFloorCard(ui: UiState, vm: MagiViewModel, onOpen: (EditLandi
                 if (v.failed) Text(FREE_FLOOR_FAILED, style = MaterialTheme.typography.bodyMedium, color = cs.error)
                 if (v.stopped) Text(FREE_FLOOR_STOPPED, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             }
-            if (ui.freeFloorBusy) MagiOutlinedButton(onClick = { vm.cancelFreeFloor() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
+            if (ui.freeFloorBusy) MagiOutlinedButton(onClick = { vm.cancelDayTrials() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("止める") }
             else MagiOutlinedButton(onClick = { vm.startFreeFloor() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (v == null) FREE_FLOOR_START else FREE_FLOOR_RETRY) }
             Text(FREE_FLOOR_FOOTER, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
         }
