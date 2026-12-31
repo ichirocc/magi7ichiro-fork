@@ -1,5 +1,6 @@
 package com.magi.app.ui
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -26,12 +27,52 @@ object PhotoCells {
             val ground = t.sortedArray()[t.size * 7 / 10].coerceAtLeast(1f)
             return FloatArray(t.size) { (1f - t[it] / ground).coerceIn(0f, 1f) }
         }
-        fun top(v: FloatArray) = v.sortedArray()[v.size * 97 / 100]
+        // 画素の縞を字の濃さと見ないように、縞のあるマスはならしてからくらべる
+        fun top(v: FloatArray) = Ink(v, w, h).let { k -> smooth(k).takeIf { rough(k, it) >= ROUGH } ?: k }.v.sortedArray()[v.size * 97 / 100]
         val plain = dark { c -> (((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF)) / 3f }
         // 緑や赤のマスの赤い字は明るさが地と同じになる＝赤・緑・青のうち、はっきり濃く写る色で見る
         val best = if (top(plain) >= PALE) plain else intArrayOf(16, 8, 0).map { s -> dark { c -> ((c shr s) and 0xFF).toFloat() } }.maxBy { top(it) }.takeIf { top(it) > 1.5f * top(plain) } ?: plain
-        return withoutRules(Ink(best, w, h))
+        return withoutRules(withoutTexture(withoutEdgeRules(Ink(best, w, h))))
     }
+
+    /**
+     * 画面を撮った写真の画素の縞や紙のざらつきを落とす: まわり 3×3 画素をならし、字でない所（薄い方から [GROUND] まで）の濃さの上限より下を 0 にする。
+     * ならす前と後の差（細かいざらつき）が小さいマスはそのまま＝影や、となりの色がかかっただけのマスの薄い字を消さない。
+     */
+    private fun withoutTexture(k: Ink): Ink {
+        val s = smooth(k)
+        if (rough(k, s) < ROUGH) return k
+        val floor = 1.2f * s.v.sortedArray()[(s.v.size * GROUND).toInt()]; val top = s.v.max()
+        // ならすと字も薄くなるので、縞よりはっきり濃い字があるマスだけ元の濃さへ戻す
+        val full = if (top > 3 * floor) k.v.max() else top
+        return Ink(FloatArray(s.v.size) { ((s.v[it] - floor) / (top - floor).coerceAtLeast(0.05f) * full).coerceIn(0f, 1f) }, k.w, k.h)
+    }
+
+    private fun rough(k: Ink, smooth: Ink): Float = FloatArray(k.v.size) { abs(k.v[it] - smooth.v[it]) }.sortedArray()[k.v.size / 2]
+
+    private fun smooth(k: Ink): Ink = Ink(FloatArray(k.v.size) { i ->
+        val x = i % k.w; val y = i / k.w; var s = 0f; var n = 0f
+        for (yy in max(0, y - 1)..min(k.h - 1, y + 1)) for (xx in max(0, x - 1)..min(k.w - 1, x + 1)) { val u = (if (xx == x) 2f else 1f) * if (yy == y) 2f else 1f; s += u * k.v[yy * k.w + xx]; n += u }
+        s / n
+    }, k.w, k.h)
+
+    /** 端の近く（[NEAR_EDGE] まで）を端から端まで通る線（太い罫線、少しずれた罫線）と、その外側を消す。 */
+    private fun withoutEdgeRules(k: Ink): Ink {
+        val top = k.v.max(); if (top <= 0f) return k
+        fun full(n: Int, at: (Int) -> Float) = (0 until n).count { at(it) > 0.35f * top } >= 0.8f * n
+        val dx = (k.w * NEAR_EDGE).toInt(); val dy = (k.h * NEAR_EDGE).toInt()
+        fun line(x: Int) = full(k.h) { k.v[it * k.w + x] }
+        fun row(y: Int) = full(k.w) { k.v[y * k.w + it] }
+        val l = (0..dx).lastOrNull { line(it) }?.plus(2) ?: 0; val r = (k.w - 1 - dx until k.w).firstOrNull { line(it) }?.minus(2) ?: (k.w - 1)
+        val t = (0..dy).lastOrNull { row(it) }?.plus(2) ?: 0; val b = (k.h - 1 - dy until k.h).firstOrNull { row(it) }?.minus(2) ?: (k.h - 1)
+        for (i in k.v.indices) if (i % k.w !in l..r || i / k.w !in t..b) k.v[i] = 0f
+        return k
+    }
+
+    private const val GROUND = 0.7f
+    /** 細かいざらつきの境: 紙の写真のマスは 0.007 以下、画面を撮った写真は 0.012 以上（実測）。 */
+    private const val ROUGH = 0.011f
+    private const val NEAR_EDGE = 0.2f
 
     /** 端からつながった濃い画素のうち、端から [RULE] 画素より内へ届かないもの（残った罫線）を消す。内へ届くもの（端に触れた字）は残す。 */
     private fun withoutRules(k: Ink): Ink {
@@ -66,9 +107,9 @@ object PhotoCells {
     fun heads(grid: PhotoGrid.Grid, blocks: List<PhotoGrid.Block?>): List<Sheet> =
         listOf(sheet(grid, blocks, 1..31, 3, 8, HEAD_ROWS, sharpen = true), sheet(grid, blocks, 1..31, 2, 2, HEAD_ROWS))
 
-    /** 題名のある所＝いちばん上の表より上。無ければ null。 */
-    fun title(grid: PhotoGrid.Grid): PhotoGrid.Picture? {
-        val h = grid.blocks.minOf { it.rows[0] }
+    /** 題名のある所＝いちばん上の表（[blocks]、[PhotoRead.tables] で分けたあと）より上。無ければ null。 */
+    fun title(grid: PhotoGrid.Grid, blocks: List<PhotoGrid.Block?>): PhotoGrid.Picture? {
+        val h = blocks.filterNotNull().minOf { it.rows[0] }.coerceIn(0, grid.flat.h)
         return if (h < 24) grid.above else PhotoGrid.Picture(grid.flat.px.copyOf(grid.flat.w * h), grid.flat.w, h)
     }
 
@@ -170,8 +211,55 @@ object PhotoCells {
         return s
     }
 
-    /** 同じ形の字のまとまり。[of]＝マス（渡した順）ごとのまとまりの番号（空のマスは -1）、[sure]＝そのまとまりとの似かた。 */
-    class Groups(val of: IntArray, val sure: FloatArray, val count: Int)
+    /**
+     * 線で消したマス（手で書き直した表）か: 字を横切る線＝字の幅の中央値 [glyph] の [STRUCK] 倍より長く続き、その上にも下にも字がある、傾き 0.3 までの線。
+     * 横棒だけの記号（「－」）は線の上下に字が無いので当たらない。
+     */
+    internal fun struck(k: Ink, glyph: Float): Boolean {
+        val th = max(0.12f, 0.35f * k.v.max()); val need = STRUCK * glyph
+        fun dark(x: Int, y: Int) = (max(0, y - 1)..min(k.h - 1, y + 1)).any { k.v[it * k.w + x] > th }
+        // 上か下の少し離れた所より濃い＝線。縦棒と交わる所と、影で広く暗い所は当たらない
+        fun ridge(x: Int, y: Int) = (max(0, y - 1)..min(k.h - 1, y + 1)).any { k.v[it * k.w + x].let { v -> v > th && v - min(k.v[max(0, it - 4) * k.w + x], k.v[min(k.h - 1, it + 4) * k.w + x]) > 0.6f * th } }
+        for (tilt in -3..3) for (y0 in k.h / 4..k.h * 3 / 4) {
+            var from = 0; var end = -1; var miss = 0; var thin = 0; var best = 0; var bestFrom = 0
+            for (x in 0 until k.w) {
+                val y = y0 + (tilt * 0.1f * (x - k.w / 2)).toInt()
+                if (y in 0 until k.h && dark(x, y)) {
+                    if (end < 0) { from = x; thin = 0 }
+                    end = x; miss = 0; if (ridge(x, y)) thin++
+                    if (end - from + 1 > best && thin >= THIN * (end - from + 1)) { best = end - from + 1; bestFrom = from }
+                } else if (end >= 0 && ++miss > 2) { end = -1; miss = 0 }
+            }
+            if (best < need) continue
+            var up = 0; var down = 0
+            for (x in bestFrom until bestFrom + best) { val y = y0 + (tilt * 0.1f * (x - k.w / 2)).toInt(); for (yy in 0 until k.h) if (k.v[yy * k.w + x] > th) { if (yy < y - 3) up++ else if (yy > y + 3) down++ } }
+            if (min(up, down) >= 0.15f * glyph) return true
+        }
+        return false
+    }
+
+    /** 字の幅（濃い画素のある左右の端まで）。空のマスは null。 */
+    internal fun wide(k: Ink): Int? {
+        if (centre(k) == null) return null
+        val th = max(0.12f, 0.35f * k.v.max()); val xs = (0 until k.w).filter { x -> (0 until k.h).count { k.v[it * k.w + x] > th } >= 2 }
+        return if (xs.isEmpty()) null else xs.last() - xs.first() + 1
+    }
+
+    private const val STRUCK = 1.15f
+    private const val THIN = 0.7f
+
+    /** 同じ形の字のまとまり。[of]＝マス（渡した順）ごとのまとまりの番号（空のマスは -1）、[sure]＝そのまとまりとの似かた。[struck]＝線で消したマスのまとまり（1 マスずつ）。 */
+    class Groups(val of: IntArray, val sure: FloatArray, val count: Int, val struck: Set<Int> = emptySet())
+
+    /** [groups] のうち、同じ形の仲間がほとんど無く、線で消してある（[struck]）マスを 1 マスずつのまとまりに分ける。同じ形がいくつもあるなら、横棒の長い記号と見る。 */
+    fun marked(p: PhotoGrid.Picture, cells: List<IntArray>, q: Groups): Groups {
+        val inks = cells.indices.map { if (q.of[it] < 0) null else ink(p, cells[it]) }
+        val glyph = inks.mapNotNull { k -> k?.let { wide(it) } }.sorted().let { it.getOrNull(it.size / 2) ?: return q }.toFloat()
+        val n = q.of.toList().groupingBy { it }.eachCount()
+        val hit = cells.indices.filter { i -> inks[i] != null && n.getValue(q.of[i]) < FEW && struck(inks[i]!!, glyph) }
+        val of = q.of.copyOf(); hit.forEachIndexed { k, i -> of[i] = q.count + k }
+        return Groups(of, q.sure, q.count + hit.size, (q.count until q.count + hit.size).toSet())
+    }
 
     fun groups(p: PhotoGrid.Picture, cells: List<IntArray>, same: Float = SAME): Groups {
         val unit = cells.map { min(it[2] - it[0], it[3] - it[1]).toFloat() }.sorted()[cells.size / 2]
@@ -279,7 +367,7 @@ object PhotoCells {
     /** 見本の余白を、いちばん大きい字に合わせて同じだけ落とす（字の間が空きすぎると、文字の読み取りの部品が文字の行と見ない）。端まで届くもの（残った罫線）は大きさに数えない。 */
     private fun trim(samples: List<Ink>): List<Ink> {
         val side = samples.firstOrNull()?.w ?: return samples
-        val reach = samples.map { k -> k.v.indices.filter { k.v[it] > FAINT }.maxOfOrNull { max(kotlin.math.abs(it % side - side / 2), kotlin.math.abs(it / side - side / 2)) } ?: 0 }
+        val reach = samples.map { k -> k.v.indices.filter { k.v[it] > FAINT }.maxOfOrNull { max(abs(it % side - side / 2), abs(it / side - side / 2)) } ?: 0 }
         val half = min(side / 2, (reach.filter { it < side * 2 / 5 }.maxOrNull() ?: (side / 2)) + side / 10)
         val from = side / 2 - half; val w = 2 * half
         return samples.map { k -> Ink(FloatArray(w * w) { k.v[(from + it / w) * side + from + it % w] }, w, w) }

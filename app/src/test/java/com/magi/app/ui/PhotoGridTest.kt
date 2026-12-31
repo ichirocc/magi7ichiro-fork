@@ -194,4 +194,13 @@ class PhotoGridTest {
         val off = whole.copyOf().also { it[12] += 6 }
         assertEquals(whole[12], PhotoGrid.fit(PhotoGrid.Block(rows, off), days)!!.cols[12])
     }
+
+    /** 氏名の列の左の線が写真の外にあっても、写真の端までを氏名の列と見る。 */
+    @Test fun aNameColumnCutByTheEdgeOfThePhotoIsKept() {
+        val plan = 40; val first = 180
+        val b = PhotoGrid.Block(IntArray(8) { it * 26 }, intArrayOf(first - plan) + IntArray(days + 1) { first + it * 30 })
+        val f = PhotoGrid.fit(b, days)!!
+        assertEquals(first - plan, f.cols[0])
+        assertEquals(listOf(0, first - plan), f.labels.single().cols.toList())
+    }
 }

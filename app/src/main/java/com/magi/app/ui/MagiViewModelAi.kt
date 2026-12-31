@@ -151,13 +151,14 @@ private suspend fun MagiViewModel.uprightTable(picture: PhotoGrid.Picture, turn:
     suspend fun <T> work(block: () -> T): T? = withContext(Dispatchers.Default) { aiGuard(block) }
     val grid = work { PhotoGrid.find(PhotoGrid.turn(picture, turn)) } ?: return null
     // 今のデータの日数の表が無ければ、短い月の表として探す
-    val (days, blocks) = work { (st.dayCount downTo minOf(28, st.dayCount)).firstNotNullOfOrNull { d -> PhotoGrid.fitAll(grid.blocks, d).takeIf { b -> b.any { it != null } }?.let { d to it } } } ?: return null
+    val (days, fitted) = work { (st.dayCount downTo minOf(28, st.dayCount)).firstNotNullOfOrNull { d -> PhotoGrid.fitAll(grid.blocks, d).takeIf { b -> b.any { it != null } }?.let { d to it } } } ?: return null
     suspend fun words(sheets: () -> List<PhotoCells.Sheet>): List<Map<Triple<Int, Int, Int>, String>> = work(sheets).orEmpty().map { PhotoRead.words(it, PhotoText.chars(it.pic)) }
-    val names = words { PhotoCells.names(grid, blocks) }
-    if (names.all { it.isEmpty() }) return null
+    val seen = words { PhotoCells.names(grid, fitted) }
+    if (seen.all { it.isEmpty() }) return null
+    val (blocks, names) = PhotoRead.tables(fitted, seen)
     val heads = words { PhotoCells.heads(grid, blocks) }
     val plan = work { PhotoRead.plan(grid, blocks, days, st.staff.map { it.name }, skip, names, heads) } ?: return null
-    val title = work { PhotoCells.title(grid) }?.let { PhotoText.lines(it) }.orEmpty()
+    val title = work { PhotoCells.title(grid, blocks) }?.let { PhotoText.lines(it) }.orEmpty()
     val samples = words { plan.sheets() }
     return work { PhotoTable(plan.read(samples, st.shifts.map { it.kigou }), PhotoRead.month(blocks, days, PhotoRead.titleLines(title), heads), turn) }
 }

@@ -55,6 +55,9 @@ class PhotoReadTest {
         val apart = listOf("月" to 300, "令和9年" to 20, "1" to 200).map { (t, x) -> PhotoGrid.Text(t, x, 10) }
         val friday = (1..31).associate { Triple(0, 1, it) to "金土日月火水木"[(it - 1) % 7].toString() }
         assertEquals(YearMonth.of(2027, 1), PhotoRead.month(listOf(b), 31, PhotoRead.titleLines(apart), listOf(friday)))
+        // 31 日ぶんの枠に書いた 11 月（1 日は日曜）
+        val sunday = (1..30).associate { Triple(0, 1, it) to "日月火水木金土"[(it - 1) % 7].toString() }
+        assertEquals(YearMonth.of(2026, 11), PhotoRead.month(listOf(b), 31, listOf("令和8年 11 月"), listOf(sunday)))
         // 曜日が合わない年月・2 通り書かれた年月は使わない
         assertNull(PhotoRead.month(listOf(b), 31, listOf("2026年10月 勤務表"), listOf(heads(0))))
         assertNull(PhotoRead.month(listOf(b), 31, listOf("2026年12月", "作成 2026年11月"), listOf(heads(0))))
@@ -100,5 +103,62 @@ class PhotoReadTest {
         }
         val q = PhotoCells.groups(PhotoGrid.Picture(px, n * side, side), truth.indices.map { intArrayOf(it * side, 0, it * side + side, side) })
         for ((_, same) in truth.indices.groupBy { q.of[it] }) assertEquals(1, same.map { truth[it] }.distinct().size)
+    }
+
+    /** 横棒と縦棒の簡単な字（[kind] 0〜3、-1 は空）を並べたマス。[stripe]＝画面の画素の縞、[strike]＝線で消すマス、[red]＝濃い緑の地に、同じ明るさの赤い字。 */
+    private fun sheet(truth: List<Int>, stripe: Double, strike: Set<Int> = emptySet(), red: Boolean = false): Pair<PhotoGrid.Picture, List<IntArray>> {
+        val rnd = java.util.Random(5); val side = 44; val w = truth.size * side; val px = IntArray(w * side)
+        for (i in truth.indices) for (y in 0 until side) for (x in 0 until side) {
+            fun bar(a: Int, b: Int, c: Int, d: Int) = x in a..b && y in c..d
+            var dark = when (truth[i]) { 0 -> bar(12, 14, 10, 34) || bar(12, 30, 10, 12) || bar(12, 30, 32, 34); 1 -> bar(20, 22, 10, 34) || bar(12, 30, 32, 34); 2 -> bar(12, 30, 10, 12) || bar(28, 30, 10, 34); 3 -> bar(12, 14, 10, 34) || bar(28, 30, 10, 34); else -> false }
+            if (i in strike && x in 7..36 && (y in 18..19 || y in 25..26)) dark = true
+            // 縞の山の位置はマスごとに違う
+            val f = 1 + stripe * (Math.cos(2 * Math.PI * (x + i * 1.3) / 3.4) + Math.cos(2 * Math.PI * (y + i * 0.7) / 3.7)) + rnd.nextGaussian() * 0.01
+            val c = if (!red) (if (dark) 0x505050 else 0xC8C8C8) else if (dark) 0x960A0A else 0x185A32
+            fun ch(s: Int) = (((c shr s) and 0xFF) * f).toInt().coerceIn(0, 255)
+            px[y * w + i * side + x] = (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+        }
+        return PhotoGrid.Picture(px, w, side) to truth.indices.map { intArrayOf(it * side, 0, it * side + side, side) }
+    }
+
+    /** 画面を撮った写真の縞が字に重なっても、同じ字は同じまとまりになり、空のマスは空のまま。 */
+    @Test fun screenStripesDoNotSplitTheSameSymbol() {
+        val truth = List(60) { it % 5 - 1 }
+        val (p, cells) = sheet(truth, 0.12)
+        val q = PhotoCells.groups(p, cells)
+        for (i in truth.indices) assertEquals("マス $i", truth[i] < 0, q.of[i] < 0)
+        for ((_, same) in truth.indices.filter { q.of[it] >= 0 }.groupBy { q.of[it] }) assertEquals(1, same.map { truth[it] }.distinct().size)
+        assertTrue("まとまり ${q.count}", q.count <= 12)
+    }
+
+    /** 濃い緑のマスの赤い字は、画面の縞があっても空と見ない。 */
+    @Test fun redOnDarkGreenIsSeenThroughScreenStripes() {
+        val truth = List(40) { it % 5 - 1 }
+        val (p, cells) = sheet(truth, 0.12, red = true)
+        val q = PhotoCells.groups(p, cells)
+        for (i in truth.indices) assertEquals("マス $i", truth[i] < 0, q.of[i] < 0)
+    }
+
+    /** 線で消したマスは 1 マスずつのまとまりにし、読めた字を記号にしない。線の無いマスは当たらない。 */
+    @Test fun struckCellsAreLeftUnread() {
+        val truth = List(40) { it % 4 }; val strike = setOf(5, 18)
+        val (p, cells) = sheet(truth, 0.0, strike)
+        val q = PhotoCells.marked(p, cells, PhotoCells.groups(p, cells))
+        assertEquals(strike, cells.indices.filter { q.of[it] in q.struck }.toSet())
+        assertEquals(2, q.struck.size)
+        val (clean, c) = sheet(truth, 0.0)
+        assertTrue(PhotoCells.marked(clean, c, PhotoCells.groups(clean, c)).struck.isEmpty())
+    }
+
+    /** 線がつながって 1 つに見えた 2 つの表は「氏名」の行で分け、題名の行は外す。 */
+    @Test fun joinedTablesAreSplitAtTheNameHeadings() {
+        val b = PhotoGrid.Block(IntArray(13) { it * 20 }, intArrayOf(0, 90, 120, 150))
+        val words = mapOf(Triple(0, 0, 0) to "令和9年", Triple(0, 1, 0) to "梅", Triple(0, 2, 0) to "氏 名", Triple(0, 3, 0) to "青木", Triple(0, 7, 0) to "竹", Triple(0, 8, 0) to "氏名", Triple(0, 9, 0) to "加納")
+        val (tables, names) = PhotoRead.tables(listOf(b), listOf(words))
+        assertEquals(listOf(20, 140), tables.map { it!!.rows[0] })
+        assertEquals(listOf(6, 5), tables.map { it!!.rows.size - 1 })
+        assertEquals(mapOf(Triple(0, 0, 0) to "梅", Triple(0, 1, 0) to "氏 名", Triple(0, 2, 0) to "青木", Triple(1, 0, 0) to "竹", Triple(1, 1, 0) to "氏名", Triple(1, 2, 0) to "加納"), names.single())
+        // 「氏名」が読めなければ、そのまま
+        assertEquals(listOf(b), PhotoRead.tables(listOf(b), listOf(emptyMap())).first)
     }
 }

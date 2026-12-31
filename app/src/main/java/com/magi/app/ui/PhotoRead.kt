@@ -48,14 +48,15 @@ object PhotoRead {
      */
     class Plan internal constructor(private val grid: PhotoGrid.Grid, private val blocks: List<PhotoGrid.Block?>, private val days: Int, private val lines: List<Pair<Line, Int>>, private val units: Map<Int, String>, private val dated: Boolean) {
         private val cells = lines.flatMap { (l, r) -> (1..days).map { blocks[l.block]!!.cell(r, it) } }
-        internal val groups = PhotoCells.groups(grid.flat, cells)
+        internal val groups = PhotoCells.marked(grid.flat, cells, PhotoCells.groups(grid.flat, cells))
         private val samples = PhotoCells.samples(grid.flat, cells, groups)
 
         fun sheets(): List<PhotoCells.Sheet> = PhotoCells.sampleSheets(samples)
 
         fun read(sampleWords: List<Map<Triple<Int, Int, Int>, String>>, symbols: List<String>): Photo {
             val seen = sampleWords.flatMap { it.entries }.groupBy({ it.key.first }, { it.value })
-            val read = List(groups.count) { seen[it].orEmpty() }
+            // 線で消したマスは、下の記号が読めても使わない
+            val read = List(groups.count) { if (it in groups.struck) emptyList() else seen[it].orEmpty() }
             val (shift, sure) = decide(read, symbols)
             // 職員に当たらなかった行のうち、登録した記号が少ない行（集計などの行）は職員の行と見ない
             val kept = lines.indices.filter { n ->
@@ -81,6 +82,23 @@ object PhotoRead {
         return if (best.size >= LEAST && best.size * 2 >= v.size) best.groupingBy { it }.eachCount().maxBy { it.value }.key.let { Normalizer.normalize(it, Normalizer.Form.NFKC) } else ""
     }
     private const val ROW_KNOWN = 0.3
+
+    /**
+     * 線がつながって 1 つに見えた表（[blocks]、表計算の画面では表の間や題名の行にも線がある）を、氏名の列で読めた語 [nameWords] の「氏名」の行ごとに分ける。
+     * 見出しは「氏名」のひとつ上の行（日付）から。いちばん上の見出しより上の行（題名など）は外す。2 つ目の答え＝分けた表に合わせた [nameWords]。
+     */
+    fun tables(blocks: List<PhotoGrid.Block?>, nameWords: List<Map<Triple<Int, Int, Int>, String>>): Pair<List<PhotoGrid.Block?>, List<Map<Triple<Int, Int, Int>, String>>> {
+        val out = ArrayList<PhotoGrid.Block?>(); val from = ArrayList<Pair<Int, Int>>()
+        for ((bi, b) in blocks.withIndex()) {
+            val n = (b?.rows?.size ?: 1) - 1
+            val heads = (0 until n).filter { r -> nameWords.any { w -> (-PhotoGrid.LABELS..0).any { key(w[Triple(bi, r, it)].orEmpty()) in NAME_HEADS } } }.map { max(0, it - 1) }
+                .fold(emptyList<Int>()) { a, r -> if (a.isNotEmpty() && r - a.last() < PhotoCells.HEAD_ROWS) a else a + r }
+            if (b == null || heads.isEmpty()) { out += b; from += bi to 0 } else for ((k, r) in heads.withIndex()) { out += b.part(r until (heads.getOrNull(k + 1) ?: n)); from += bi to r }
+        }
+        return out to nameWords.map { w -> from.flatMapIndexed { i, (bi, r) -> val n = (out[i]?.rows?.size ?: 1) - 1; w.entries.filter { it.key.first == bi && it.key.second - r in 0 until n }.map { Triple(i, it.key.second - r, it.key.third) to it.value } }.toMap() }
+    }
+
+    private val NAME_HEADS = setOf("氏名", "名前", "職員名", "職員")
 
     /**
      * 氏名の列で読めた語 [nameWords] から職員の行を決める。[blocks]＝[PhotoGrid.fit] のあとの表。職員が 1 人も見つからなければ null。
@@ -129,12 +147,13 @@ object PhotoRead {
         val m = lines.flatMap { l -> written.findAll(Normalizer.normalize(l, Normalizer.Form.NFKC)).toList() }
             .mapNotNull { r -> r.groupValues[2].toInt().takeIf { it in 1..12 }?.let { YearMonth.of(year(r.groupValues[1]), it) } }.distinct().singleOrNull() ?: return null
         val first = HashMap<Int, Int>()
-        for ((bi, b) in blocks.withIndex()) if (b != null) for (r in 0 until min(PhotoCells.HEAD_ROWS, b.rows.size - 1)) for (c in 1..days) for (read in words) {
+        for ((bi, b) in blocks.withIndex()) if (b != null) for (r in 0 until min(PhotoCells.HEAD_ROWS, b.rows.size - 1)) for (c in 1..min(days, m.lengthOfMonth())) for (read in words) {
             val w = WEEKDAYS.indexOf(read[Triple(bi, r, c)]?.trim()?.singleOrNull() ?: continue)
             if (w >= 0) first.merge(Math.floorMod(w - (c - 1), 7), 1, Int::plus)
         }
         val best = first.maxByOrNull { it.value } ?: return null
-        return m.takeIf { m.lengthOfMonth() >= days && best.value >= 4 && best.value * 2 > first.values.sum() && best.key == m.atDay(1).dayOfWeek.value - 1 }
+        // 31 日ぶんの枠に 30 日の月を書いた表もある（余った列は空）
+        return m.takeIf { best.value >= 4 && best.value * 2 > first.values.sum() && best.key == m.atDay(1).dayOfWeek.value - 1 }
     }
 
     /** 見出し（上の 3 行まで）で読めた日付が列の位置と合うか（ずれの大きさごとに数えて、ずれ 0 がいちばん多い）。日付が 5 つ読めなければ確かめようがないので null。 */

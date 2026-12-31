@@ -4,6 +4,7 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /**
@@ -22,6 +23,9 @@ object PhotoGrid {
     class Block(val rows: IntArray, val cols: IntArray, val xs: Array<FloatArray>, val ys: Array<FloatArray>, val labels: List<Block> = emptyList()) {
         constructor(rows: IntArray, cols: IntArray) : this(rows, cols,
             Array(rows.size) { FloatArray(cols.size) { c -> cols[c].toFloat() } }, Array(rows.size) { r -> FloatArray(cols.size) { rows[r].toFloat() } })
+
+        /** 行 [rs] だけの表。 */
+        fun part(rs: IntRange): Block = Block(rows.copyOfRange(rs.first, rs.last + 2), cols, xs.copyOfRange(rs.first, rs.last + 2), ys.copyOfRange(rs.first, rs.last + 2), labels.map { it.part(rs) })
 
         /** セル（行 [r]・列 [c]）の四角（左・上・右・下）。 */
         fun cell(r: Int, c: Int): IntArray = intArrayOf(
@@ -50,6 +54,8 @@ object PhotoGrid {
     private const val GREY_BESIDE = 0.905
     private const val SMOOTH = 4
     private const val DARK = 0.955
+    /** 縞の境: 紙の写真は 0.013 以下、画面を撮った写真は 0.027 以上（実測）。 */
+    private const val STRIPES = 0.02
 
     /**
      * 台形の直し方を、紙の縁まで入れた四隅・表の罫線の四隅・直さない、の順に試し、日の列の幅がそろったものを採る
@@ -295,6 +301,28 @@ object PhotoGrid {
 
     private const val SAME_COLUMN = 0.06f
 
+    /**
+     * 1 行の縦の線の場所 [x]（0＝氏名の列の左、1〜＝日の線）のうち、日の並び（なめらかに変わる幅＝2 次の曲線）から列の幅の [STRAY] 倍より外れた線を、並びの上へ戻す
+     * （斜めの写真で途切れた線を、傾きだけで延ばして字に食い込んだもの）。外れた線が 1/4 を超えるなら、幅のそろわない行と見てそのまま。
+     */
+    private fun even(x: FloatArray): FloatArray {
+        val n = x.size - 1; val pitch = (x[n] - x[1]) / (n - 1); val keep = (0 until n).toMutableList()
+        fun t(d: Int) = d.toDouble() / n
+        while (true) {
+            // 最小二乗（正規方程式を消去で解く）
+            val m = Array(3) { i -> DoubleArray(4) { j -> keep.sumOf { d -> t(d).pow(i) * if (j < 3) t(d).pow(j) else x[d + 1].toDouble() } } }
+            for (i in 0 until 3) for (k in i + 1 until 3) { val f = m[k][i] / m[i][i]; for (j in i until 4) m[k][j] -= f * m[i][j] }
+            val c = DoubleArray(3); for (i in 2 downTo 0) c[i] = (m[i][3] - (i + 1 until 3).sumOf { m[i][it] * c[it] }) / m[i][i]
+            fun at(d: Int) = (c[0] + c[1] * t(d) + c[2] * t(d) * t(d)).toFloat()
+            val worst = keep.maxBy { abs(x[it + 1] - at(it)) }
+            if (abs(x[worst + 1] - at(worst)) <= STRAY * pitch) return FloatArray(x.size) { i -> if (i == 0 || i - 1 in keep) x[i] else at(i - 1) }
+            keep -= worst
+            if (keep.size * 4 < n * 3) return x
+        }
+    }
+
+    private const val STRAY = 0.12f
+
     /** 氏名の列と、日の列の線 [pick]（線の番号、無い線は -1）だけの表にする。無い線は前後から補う（[like]＝列の幅の手本にする表、無ければ等しい幅）。 */
     private fun align(b: Block, pick: IntArray, days: Int, like: Block? = null): Block {
         val nr = b.rows.size
@@ -310,13 +338,15 @@ object PhotoGrid {
         val width = (at({ b.cols[it].toFloat() }, days, true) - first) / days
         val left = b.cols.indices.lastOrNull { first - b.cols[it] > 1.2 * width } ?: 0
         fun row(across: Boolean, line: (Int) -> Float) = FloatArray(days + 2) { c -> if (c == 0) line(left) else at(line, c - 1, across) }
-        val xs = Array(nr) { r -> row(true) { c -> b.xs[r][c] } }; val ys = Array(nr) { r -> row(false) { c -> b.ys[r][c] } }
+        val xs = Array(nr) { r -> even(row(true) { c -> b.xs[r][c] }) }; val ys = Array(nr) { r -> row(false) { c -> b.ys[r][c] } }
         val labels = ArrayList<Block>(); var right = left
         while (labels.size < LABELS) {
             val l = (right - 1 downTo 0).firstOrNull { b.cols[right] - b.cols[it] > 1.2 * width } ?: break
             labels += Block(b.rows, intArrayOf(b.cols[l], b.cols[right]), Array(nr) { floatArrayOf(b.xs[it][l], b.xs[it][right]) }, Array(nr) { floatArrayOf(b.ys[it][l], b.ys[it][right]) })
             right = l
         }
+        // 左に縦の線が無ければ、表の左端が写真の外にある（氏名の途中から写っている）と見て、写真の端までを氏名の列に足す
+        if (labels.isEmpty() && left == 0 && b.cols[0] > 1.2 * width) labels += Block(b.rows, intArrayOf(0, b.cols[0]), Array(nr) { floatArrayOf(0f, b.xs[it][0]) }, Array(nr) { floatArrayOf(b.ys[it][0], b.ys[it][0]) })
         return Block(b.rows, IntArray(days + 2) { c -> xs[nr / 2][c].roundToInt() }, xs, ys, labels)
     }
 
@@ -403,11 +433,14 @@ object PhotoGrid {
             val x0 = max(0, x - rx); val y0 = max(0, y - ry); val x1 = min(w, x + rx + 1); val y1 = min(h, y + ry + 1)
             return (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]).toDouble() / ((x1 - x0) * (y1 - y0))
         }
+        // 画面を撮った写真の画素の縞は、線と直角の向きにも 3 画素ならして消す（紙の細い線は薄めない）
+        val rough = (0 until h - 2 step 7).flatMap { y -> (1 until w - 2 step 7).map { x -> abs(lum(p.px[(y + 1) * w + x]) - mean(x, y + 1, 1, 1)) / mean(x, y + 1, 1, 1).coerceAtLeast(1.0) } }.sorted().let { it[it.size / 2] }
+        val side = if (rough > STRIPES) 1 else 0
         val hi = BooleanArray(w * h); val vi = BooleanArray(w * h)
         for (y in 0 until h) for (x in 0 until w) {
             val th = mean(x, y, 15, 15) * DARK
-            hi[y * w + x] = mean(x, y, SMOOTH, 0) < th
-            vi[y * w + x] = mean(x, y, 0, SMOOTH) < th
+            hi[y * w + x] = mean(x, y, SMOOTH, side) < th
+            vi[y * w + x] = mean(x, y, side, SMOOTH) < th
         }
         return hi to vi
     }
