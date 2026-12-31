@@ -27,7 +27,8 @@ object PhotoCells {
             val ground = t.sortedArray()[t.size * 7 / 10].coerceAtLeast(1f)
             return FloatArray(t.size) { (1f - t[it] / ground).coerceIn(0f, 1f) }
         }
-        fun top(v: FloatArray) = v.sortedArray()[v.size * 97 / 100]
+        // 画素の縞を字の濃さと見ないように、縞のあるマスはならしてからくらべる
+        fun top(v: FloatArray) = Ink(v, w, h).let { k -> smooth(k).takeIf { rough(k, it) >= ROUGH } ?: k }.v.sortedArray()[v.size * 97 / 100]
         val plain = dark { c -> (((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF)) / 3f }
         // 緑や赤のマスの赤い字は明るさが地と同じになる＝赤・緑・青のうち、はっきり濃く写る色で見る
         val best = if (top(plain) >= PALE) plain else intArrayOf(16, 8, 0).map { s -> dark { c -> ((c shr s) and 0xFF).toFloat() } }.maxBy { top(it) }.takeIf { top(it) > 1.5f * top(plain) } ?: plain
@@ -40,13 +41,14 @@ object PhotoCells {
      */
     private fun withoutTexture(k: Ink): Ink {
         val s = smooth(k)
-        val rough = FloatArray(k.v.size) { abs(k.v[it] - s.v[it]) }.sortedArray()[k.v.size / 2]
-        if (rough < ROUGH) return k
+        if (rough(k, s) < ROUGH) return k
         val floor = 1.2f * s.v.sortedArray()[(s.v.size * GROUND).toInt()]; val top = s.v.max()
         // ならすと字も薄くなるので、縞よりはっきり濃い字があるマスだけ元の濃さへ戻す
         val full = if (top > 3 * floor) k.v.max() else top
         return Ink(FloatArray(s.v.size) { ((s.v[it] - floor) / (top - floor).coerceAtLeast(0.05f) * full).coerceIn(0f, 1f) }, k.w, k.h)
     }
+
+    private fun rough(k: Ink, smooth: Ink): Float = FloatArray(k.v.size) { abs(k.v[it] - smooth.v[it]) }.sortedArray()[k.v.size / 2]
 
     private fun smooth(k: Ink): Ink = Ink(FloatArray(k.v.size) { i ->
         val x = i % k.w; val y = i / k.w; var s = 0f; var n = 0f
