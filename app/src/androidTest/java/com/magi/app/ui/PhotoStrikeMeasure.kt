@@ -93,10 +93,14 @@ class PhotoStrikeMeasure {
     }
 
     /** アプリと同じ順（MagiViewModelAi.uprightTable の向き 0）。途中で止まれば理由を出して null。 */
+    private var lastGrid: PhotoGrid.Grid? = null
+    private var lastBlocks: List<PhotoGrid.Block?> = emptyList()
+
     private suspend fun read(bmp: Bitmap): PhotoRead.Photo? {
         val px = IntArray(bmp.width * bmp.height).also { bmp.getPixels(it, 0, bmp.width, 0, 0, bmp.width, bmp.height) }
         val grid = PhotoGrid.find(PhotoGrid.Picture(px, bmp.width, bmp.height)) ?: run { say("  罫線の表が見つからない"); return null }
         val blocks = PhotoGrid.fitAll(grid.blocks, days)
+        lastGrid = grid; lastBlocks = blocks
         say("  表 ${grid.blocks.size}・合った表 ${blocks.count { it != null }}")
         if (blocks.all { it == null }) return null
         suspend fun words(sheets: List<PhotoCells.Sheet>) = sheets.map { PhotoRead.words(it, PhotoText.chars(it.pic)) }
@@ -105,6 +109,21 @@ class PhotoStrikeMeasure {
         val heads = words(PhotoCells.heads(grid, blocks))
         val plan = PhotoRead.plan(grid, blocks, days, names, emptySet(), nameWords, heads) ?: run { say("  職員の行が見つからない"); return null }
         return plan.read(words(plan.sheets()), symbols)
+    }
+
+    private val feats = ArrayList<Pair<String, Pair<Float, Float>>>()
+
+    /** 罫線のマスの線の長さを、表の中の空でないマスの横の線の中央値で割る（[PhotoCells.lines]）。 */
+    private fun lineStats(dr: Drawn) {
+        val grid = lastGrid ?: return; val b = lastBlocks.firstOrNull { it != null } ?: return
+        if (b.rows.size - 1 != 2 + names.size) { say("  行の数が違う ${b.rows.size - 1}"); return }
+        val raw = HashMap<Pair<Int, Int>, Pair<Float, Float>>()
+        for (s in names.indices) for (d in 0 until days) {
+            val k = PhotoCells.ink(grid.flat, b.cell(s + 2, d + 1))
+            raw[s to d] = PhotoCells.lines(k)
+        }
+        val m = raw.values.map { it.first }.filter { it > 0f }.sorted().let { it[it.size / 2] }
+        for ((at, v) in raw) feats += (dr.struck[at]?.how?.name ?: "消していない") to (v.first / m to v.second / m)
     }
 
     @Test fun measure() = runBlocking {
@@ -138,6 +157,18 @@ class PhotoStrikeMeasure {
                 }
             }
             count.toSortedMap().forEach { (k, v) -> say("  $k $v") }
+            lineStats(dr)
+        }
+        say("線の長さ（表の中央値に対する比）")
+        for ((k, v) in feats.groupBy({ it.first }, { it.second }).toSortedMap()) {
+            fun q(l: List<Float>, f: Double) = l.sorted().let { if (it.isEmpty()) 0f else it[(f * (it.size - 1)).toInt()] }
+            val fl = v.map { it.first }; val sl = v.map { it.second }
+            say("  $k ${v.size} 横: 最小 ${"%.2f".format(q(fl, 0.0))} 10% ${"%.2f".format(q(fl, .1))} 中 ${"%.2f".format(q(fl, .5))} 90% ${"%.2f".format(q(fl, .9))} 最大 ${"%.2f".format(q(fl, 1.0))}" +
+                " / 斜め: 最小 ${"%.2f".format(q(sl, 0.0))} 10% ${"%.2f".format(q(sl, .1))} 中 ${"%.2f".format(q(sl, .5))} 90% ${"%.2f".format(q(sl, .9))} 最大 ${"%.2f".format(q(sl, 1.0))}")
+        }
+        for (tf in listOf(1.15f, 1.25f, 1.35f, 1.5f)) for (ts in listOf(0.8f, 1.0f, 1.2f)) {
+            val hit = feats.groupBy { it.first }.mapValues { (_, v) -> v.count { it.second.first >= tf || it.second.second >= ts } }
+            say("  横≧$tf または 斜め≧$ts: " + hit.entries.joinToString("、") { "${it.key} ${it.value}" })
         }
         say("合計"); total.toSortedMap().forEach { (k, v) -> say("  $k $v") }
         File(dir, "photo_strike.txt").writeText(out.toString())

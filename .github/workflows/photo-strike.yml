@@ -1,7 +1,7 @@
 name: Photo strike measure
 
 # 測定（合否なし）: 仮想のスマホで架空の勤務表の写真を読み、線で消したマスの取り込まれ方を数える。
-# 結果は同じ枝の tools/loop/results/photo-strike-2026-12-31/ へ書き戻す。main では走らない。
+# 結果はジョブの注記（check-run の annotations）に出す。main では走らない。
 on:
   workflow_dispatch:
   push:
@@ -9,7 +9,7 @@ on:
     paths: [ "app/src/androidTest/**", "tools/probe/photo_strike.sh", ".github/workflows/photo-strike.yml" ]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: photo-strike-${{ github.ref }}
@@ -64,18 +64,3 @@ jobs:
           f=out/photo_strike.txt; [ -f "$f" ] || f=out/instrument.txt
           [ -f "$f" ] && { printf '::notice title=photo-strike::'; head -c 20000 "$f" | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g'; echo; } || echo "::notice title=photo-strike::no output"
           [ -f out/instrument.txt ] && { printf '::notice title=instrument::'; tail -c 4000 out/instrument.txt | sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g'; echo; } || true
-      - name: Save results to the branch
-        if: always()
-        env:
-          TOKEN: ${{ github.token }}
-        run: |
-          R=tools/loop/results/photo-strike-2026-12-31
-          git clone -q --depth 1 -b "${GITHUB_REF_NAME}" "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/r
-          mkdir -p "/tmp/r/$R"
-          if [ -d out ]; then cp out/* "/tmp/r/$R"/; fi
-          cd /tmp/r
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$R"
-          git commit -q -m "測定の結果: 線で消したマス（${GITHUB_SHA::7}）" || exit 0
-          git push origin "HEAD:${GITHUB_REF_NAME}"

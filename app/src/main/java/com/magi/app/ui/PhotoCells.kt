@@ -128,6 +128,38 @@ object PhotoCells {
     private const val SAMPLE_CELLS = 40
     private const val FAINT = 0.25f
 
+    /**
+     * マスの中のいちばん長いまっすぐな線（画素）: first＝横に近い線（±[FLAT_DEG] 度）、second＝斜めの線（それより急で [SLANT_DEG] 度まで）。
+     * 線で消したマス（二重線・斜線）は、字の画より長い線を持つ。
+     */
+    fun lines(k: Ink): Pair<Float, Float> {
+        var flat = 0f; var slant = 0f
+        val reach = kotlin.math.hypot(k.w.toDouble(), k.h.toDouble()).toFloat()
+        for (deg in -SLANT_DEG..SLANT_DEG step 5) {
+            val a = Math.toRadians(deg.toDouble()); val dx = kotlin.math.cos(a).toFloat(); val dy = kotlin.math.sin(a).toFloat()
+            var best = 0f
+            var off = -reach / 2
+            while (off <= reach / 2) {
+                // 中心を通る向き (dx, dy) の線を、垂直に off だけずらしたもの
+                val ox = k.w / 2f - dy * off; val oy = k.h / 2f + dx * off
+                var run = 0; var gap = 0; var t = -reach / 2
+                while (t <= reach / 2) {
+                    val x = ox + dx * t; val y = oy + dy * t
+                    if (x >= 0 && y >= 0 && x <= k.w - 1 && y <= k.h - 1 && k.at(x, y) > LINE_INK) { run += 1 + gap; gap = 0; best = max(best, run.toFloat()) }
+                    else if (run > 0 && gap < 1) gap++ else { run = 0; gap = 0 }
+                    t += 1f
+                }
+                off += 1f
+            }
+            if (kotlin.math.abs(deg) <= FLAT_DEG) flat = max(flat, best) else slant = max(slant, best)
+        }
+        return flat to slant
+    }
+
+    private const val LINE_INK = 0.35f
+    private const val FLAT_DEG = 10
+    private const val SLANT_DEG = 60
+
     /** 濃さの重心。空のマスは null。 */
     private fun centre(k: Ink): Pair<Float, Float>? {
         var s = 0f; var sx = 0f; var sy = 0f; var dark = 0
