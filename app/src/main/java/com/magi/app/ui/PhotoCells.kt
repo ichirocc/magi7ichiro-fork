@@ -245,18 +245,64 @@ object PhotoCells {
         return if (xs.isEmpty()) null else xs.last() - xs.first() + 1
     }
 
+    /**
+     * マスの中のいちばん長いまっすぐな線（画素）: first＝横に近い線（±[FLAT_DEG] 度）、second＝斜めの線（それより急で [SLANT_DEG] 度まで）。
+     * 線で消したマス（二重線・斜線）は、字の画より長い線を持つ。
+     */
+    fun lines(k: Ink): Pair<Float, Float> {
+        var flat = 0f; var slant = 0f
+        val reach = kotlin.math.hypot(k.w.toDouble(), k.h.toDouble()).toFloat()
+        for (deg in -SLANT_DEG..SLANT_DEG step 5) {
+            val a = Math.toRadians(deg.toDouble()); val dx = kotlin.math.cos(a).toFloat(); val dy = kotlin.math.sin(a).toFloat()
+            var best = 0f
+            var off = -reach / 2
+            while (off <= reach / 2) {
+                // 中心を通る向き (dx, dy) の線を、垂直に off だけずらしたもの
+                val ox = k.w / 2f - dy * off; val oy = k.h / 2f + dx * off
+                var run = 0; var gap = 0; var t = -reach / 2
+                while (t <= reach / 2) {
+                    val x = ox + dx * t; val y = oy + dy * t
+                    if (x >= 0 && y >= 0 && x <= k.w - 1 && y <= k.h - 1 && k.at(x, y) > LINE_INK) { run += 1 + gap; gap = 0; best = max(best, run.toFloat()) }
+                    else if (run > 0 && gap < 1) gap++ else { run = 0; gap = 0 }
+                    t += 1f
+                }
+                off += 1f
+            }
+            if (kotlin.math.abs(deg) <= FLAT_DEG) flat = max(flat, best) else slant = max(slant, best)
+        }
+        return flat to slant
+    }
+
+    /**
+     * [lines] で消し線と見る長さ（表の中の横の線の中央値の何倍か）。架空の写真 3 枚で、消していないマスは横 1.10 倍・斜め 1.35 倍まで、
+     * 二重線は横 1.30 倍から、斜線は斜め 1.80 倍から。
+     */
+    private const val LONG_FLAT = 1.2f
+    private const val COMMON = 0.05f
+    private const val LONG_SLANT = 1.6f
+    private const val LINE_INK = 0.35f
+    private const val FLAT_DEG = 10
+    private const val SLANT_DEG = 60
     private const val STRUCK = 1.15f
     private const val THIN = 0.7f
 
     /** 同じ形の字のまとまり。[of]＝マス（渡した順）ごとのまとまりの番号（空のマスは -1）、[sure]＝そのまとまりとの似かた。[struck]＝線で消したマスのまとまり（1 マスずつ）。 */
     class Groups(val of: IntArray, val sure: FloatArray, val count: Int, val struck: Set<Int> = emptySet())
 
-    /** [groups] のうち、同じ形の仲間がほとんど無く、線で消してある（[struck]）マスを 1 マスずつのまとまりに分ける。同じ形がいくつもあるなら、横棒の長い記号と見る。 */
+    /** [groups] のうち、線で消してある（[struck]）マスを 1 マスずつのまとまりに分ける。よく出る記号で、同じ形の仲間の半分以上に同じ線があるなら、横棒の長い記号と見る。 */
     fun marked(p: PhotoGrid.Picture, cells: List<IntArray>, q: Groups): Groups {
         val inks = cells.indices.map { if (q.of[it] < 0) null else ink(p, cells[it]) }
         val glyph = inks.mapNotNull { k -> k?.let { wide(it) } }.sorted().let { it.getOrNull(it.size / 2) ?: return q }.toFloat()
         val n = q.of.toList().groupingBy { it }.eachCount()
-        val hit = cells.indices.filter { i -> inks[i] != null && n.getValue(q.of[i]) < FEW && struck(inks[i]!!, glyph) }
+        // 字の画より長いまっすぐな線（斜めも）。長さは、表の中の空でないマスの横の線の中央値とくらべる
+        val long = inks.map { k -> k?.let { lines(it) } }
+        val flat = long.mapNotNull { it?.first }.filter { it > 0f }.sorted().let { it.getOrNull(it.size / 2) ?: 0f }
+        val crossed = BooleanArray(cells.size) { i -> inks[i]?.let { k -> struck(k, glyph) || long[i]!!.let { flat > 0f && (it.first >= LONG_FLAT * flat || it.second >= LONG_SLANT * flat) } } ?: false }
+        val crossedIn = cells.indices.filter { crossed[it] }.groupingBy { q.of[it] }.eachCount()
+        // 横棒の長い記号と見るのは、表のよく出る記号（字のあるマスの [COMMON] 以上）で、仲間の半分以上に同じ線があるときだけ。
+        //   消し線のマスは、消していない同じ記号のまとまりにも、消し線のマスどうしの小さなまとまりにも入る
+        val common = COMMON * inks.count { it != null }
+        val hit = cells.indices.filter { i -> crossed[i] && (n.getValue(q.of[i]) < max(FEW.toFloat(), common) || 2 * crossedIn.getValue(q.of[i]) < n.getValue(q.of[i])) }
         val of = q.of.copyOf(); hit.forEachIndexed { k, i -> of[i] = q.count + k }
         return Groups(of, q.sure, q.count + hit.size, (q.count until q.count + hit.size).toSet())
     }
