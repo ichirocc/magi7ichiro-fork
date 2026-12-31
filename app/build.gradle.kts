@@ -27,7 +27,9 @@ android {
         versionName = "3.727.205"
         // [ネイティブ加速] minSdk 36（Android 16+）の実機は arm64 のみ対象で十分。
         //   .so が無い環境でも NativeBridge が false を返し Kotlin パスで全機能が動く。
-        ndk { abiFilters += listOf("arm64-v8a") }
+        //   MAGI_ABI＝測定用に仮想のスマホ（x86_64）向けに組むときだけ（tools/probe/photo_strike.sh）。
+        ndk { abiFilters += listOf(System.getenv("MAGI_ABI")?.takeIf { it.isNotBlank() } ?: "arm64-v8a") }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // [CP-SAT] OR-Tools を ABI ごとに組んだ置き場（<dir>/arm64-v8a）。CI の android-sdk.yml・release-build.yml が作って渡す。無ければ CP-SAT なしで組む。
         System.getenv("MAGI_ORTOOLS_ANDROID")?.takeIf { it.isNotBlank() && file(it).exists() }?.let { dir ->
             externalNativeBuild { cmake { arguments += "-DMAGI_ORTOOLS_PREFIX=$dir/arm64-v8a" } }
@@ -127,6 +129,9 @@ dependencies {
     // Real org.json on the unit-test classpath so StateParser (org.json) runs in JVM tests
     // (android.jar ships only throwing stubs). Used by the Web-golden parity test.
     testImplementation("org.json:json:20240303")
+    // 仮想のスマホで写真の読み取りを測る（app/src/androidTest、合否なし）
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
 // Surface test stdout (the Web-golden breakdown comparison) in CI console logs.
