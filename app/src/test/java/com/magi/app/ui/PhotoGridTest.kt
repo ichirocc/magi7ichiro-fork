@@ -123,8 +123,37 @@ class PhotoGridTest {
     private fun colours(grid: PhotoGrid.Grid, nameAt: List<Pair<Int, Int>>): Map<Int, BooleanArray> {
         val blocks = grid.blocks.map { PhotoGrid.fit(it, days) }
         return nameAt.withIndex().mapNotNull { (i, at) ->
-            blocks.firstNotNullOfOrNull { b -> b?.at(at.first, at.second)?.takeIf { it.second == 0 }?.let { i to PhotoGrid.colours(grid.flat, b)[it.first] } }
+            blocks.firstNotNullOfOrNull { b -> b?.at(at.first, at.second)?.takeIf { it.second == 0 }?.let { i to PhotoGrid.hues(grid.flat, b)[it.first].map { h -> h != null }.toBooleanArray() } }
         }.toMap()
+    }
+
+    /** 色の仲間は、暗い緑も明るい緑も緑、少し赤みや青みのかかった黄色も黄色。薄い影は紙の色。 */
+    @Test fun coloursFallIntoWideFamilies() {
+        fun hue(r: Int, g: Int, b: Int) = PhotoGrid.hue(r / 255.0, g / 255.0, b / 255.0)
+        assertEquals(List(4) { PhotoGrid.Hue.YELLOW }, listOf(hue(255, 235, 60), hue(255, 200, 40), hue(235, 240, 70), hue(255, 245, 200)))
+        assertEquals(List(3) { PhotoGrid.Hue.GREEN }, listOf(hue(30, 110, 70), hue(120, 190, 80), hue(60, 160, 90)))
+        assertEquals(List(3) { PhotoGrid.Hue.RED }, listOf(hue(210, 40, 50), hue(240, 150, 160), hue(200, 60, 130)))
+        assertEquals(PhotoGrid.Hue.BLUE, hue(50, 100, 200))
+        assertEquals(PhotoGrid.Hue.GREY, hue(150, 150, 155))
+        assertNull(hue(250, 246, 240))
+    }
+
+    /** 横向き・逆さの写真は、回して元の並びに戻る。 */
+    @Test fun turningAPictureFourTimesGivesItBack() {
+        val p = PhotoGrid.Picture(IntArray(6) { it }, 3, 2)
+        val once = PhotoGrid.turn(p, 1)
+        assertEquals(listOf(2, 3) to listOf(3, 0, 4, 1, 5, 2), listOf(once.w, once.h) to once.px.toList())
+        assertEquals(PhotoGrid.turn(once, 1).px.toList(), PhotoGrid.turn(p, 2).px.toList())
+        assertEquals(p.px.toList(), PhotoGrid.turn(once, 3).px.toList())
+    }
+
+    /** 遠近が残って列の幅が左から右へ狭くなる表と、氏名と 1 日の間に別の列がある表。 */
+    @Test fun columnsThatNarrowAcrossThePageStillFit() {
+        val start = 300.0; val cols = intArrayOf(20, 60, 240) + IntArray(days + 1) { d -> (start + 47.0 * d * 1.1 / (1 + 0.1 * d / days)).roundToInt() }
+        val fit = PhotoGrid.fit(PhotoGrid.Block(intArrayOf(0, 40, 80, 120), cols), days)!!
+        assertEquals(cols.drop(3), fit.cols.drop(1))
+        assertEquals(240, fit.cols[0])
+        assertEquals(listOf(60 to 240), fit.labels.take(1).map { it.cols[0] to it.cols[1] })
     }
 
     @Test fun aPictureWithoutRulesHasNoGrid() {
@@ -155,8 +184,12 @@ class PhotoGridTest {
         assertNull(PhotoGrid.fit(PhotoGrid.Block(rows, broken), days))
         val fit = PhotoGrid.fitAll(listOf(PhotoGrid.Block(rows, whole), PhotoGrid.Block(rows, broken)), days)[1]!!
         for (d in 0..days) assertEquals("日の線 $d", 131.0 + d * 30, fit.cols[d + 1].toDouble(), 1.0)
-        // 列の場所が合わない表は、そろえずに落とす
-        assertNull(PhotoGrid.fitAll(listOf(PhotoGrid.Block(rows, whole), PhotoGrid.Block(rows, broken.map { it + 15 }.toIntArray())), days)[1])
+        // 下の表ほど広がって 1 列近くずれても、左の列の線が合えば同じ並びと見る
+        val wider = broken.map { (it * 1.02).roundToInt() + 12 }.toIntArray()
+        val drift = PhotoGrid.fitAll(listOf(PhotoGrid.Block(rows, whole), PhotoGrid.Block(rows, wider)), days)[1]!!
+        for (d in 0..days) assertEquals("広がった表の日の線 $d", (131.0 + d * 30) * 1.02 + 12, drift.cols[d + 1].toDouble(), 2.0)
+        // 日の列の場所だけが合わない表は、そろえずに落とす
+        assertNull(PhotoGrid.fitAll(listOf(PhotoGrid.Block(rows, whole), PhotoGrid.Block(rows, broken.map { if (it > 100) it + 15 else it }.toIntArray())), days)[1])
         // 1 つの表の中でも、前後の真ん中からずれた線は字の画と見て補う
         val off = whole.copyOf().also { it[12] += 6 }
         assertEquals(whole[12], PhotoGrid.fit(PhotoGrid.Block(rows, off), days)!!.cols[12])

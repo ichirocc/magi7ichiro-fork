@@ -318,33 +318,8 @@ class AiImageTest {
         assertTrue(apply, "applyAiWishes(" !in apply && "applyStructure(" !in apply && "runCsvImport(" in apply)
         // 希望を入れた設定で勤務表を差し替え、同じ所で保存の印を立てる（立てないと保存から希望が落ちる）。元に戻すの段はその前に 1 つ
         val run = body("MagiViewModelCsv.kt", "internal fun MagiViewModel.runCsvImport(")
-        val commit = run.indexOf("commitCsvBoard(next, sched, res)")
+        val commit = run.indexOf("commitCsvBoard(next, board, res)")
         assertTrue(commit >= 0 && run.indexOf("structureEdited = true", commit) in commit..commit + 400)
         assertTrue(run.indexOf("pushUndo(word)") in 0 until commit)
-    }
-
-    @Test fun aRowReadFromThePhotoKeepsItsCellsAndTakesOnlyTheGapsFromTheAi() {
-        val shifts = st.shifts.map { it.kigou }
-        fun at(vararg k: String) = IntArray(k.size) { when (k[it]) { "" -> PhotoRead.EMPTY; "?" -> PhotoRead.UNKNOWN; else -> shifts.indexOf(k[it]) } }
-        val colours = booleanArrayOf(false, true, true, true, false)
-        val photo = PhotoRead.Row(at("休", "Dﾃ", "?", "Aｱ", ""), colours)
-        // AI の答えが写真で読めたマスと合えば、読めなかったマスだけを埋める。AI の * は使わない
-        val filled = AiImage.fromPhoto(st, 0, photo, ok(0, "休*,Dﾃ,休,Aｱ,休"))
-        assertEquals(at("休", "Dﾃ", "休", "Aｱ", "").toList(), filled.cells.map { it.shift })
-        assertEquals(listOf(false, true, true, true, false), filled.cells.map { it.wish })
-        // 1 日ずれた答え・答えなしは使わない＝「読めない」のまま、希望にもしない
-        for (ai in listOf(ok(0, "Dﾃ,休,Aｱ,休,休"), null)) {
-            val kept = AiImage.fromPhoto(st, 0, photo, ai)
-            assertEquals(AiImage.Cell(-1, false, "?"), kept.cells[2])
-            assertEquals(at("休", "Dﾃ").toList(), kept.cells.take(2).map { it.shift })
-        }
-        // 拡張希望の指定日の色は希望にしない
-        val ext = st.copy(extWishes = listOf(ExtWish(0, listOf("2026-12-04"), listOf("Dﾃ"))))
-        val got = AiImage.fromPhoto(ext, 0, photo, null)
-        assertEquals(listOf(false, true, false, false, false), got.cells.map { it.wish })
-        assertEquals(1, got.blockedWishes)
-        val read = AiImage.Read(listOf(got), emptyList(), emptyList(), photoRows = 1)
-        assertTrue(AiImage.summary(st, read).contains("記号と色は、写真のマスごとに読みました"))
-        assertEquals("写真のマスを読んでいます", AiImage.progressText(AiImage.CELLS, 11))
     }
 }

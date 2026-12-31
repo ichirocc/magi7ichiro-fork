@@ -23,8 +23,8 @@ android {
         applicationId = "com.magi.app"
         minSdk = 36
         targetSdk = 36
-        versionCode = 1172
-        versionName = "3.727.203"
+        versionCode = 1173
+        versionName = "3.727.204"
         // [ネイティブ加速] minSdk 36（Android 16+）の実機は arm64 のみ対象で十分。
         //   .so が無い環境でも NativeBridge が false を返し Kotlin パスで全機能が動く。
         ndk { abiFilters += listOf("arm64-v8a") }
@@ -110,8 +110,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     // 端末内の生成 AI（AICore の Gemini Nano）。希望・ルールの文と勤務表の画像の読み取り、ログの要約だけに使う（3.727.141・157、最適化の計算には使わない）
     implementation("com.google.mlkit:genai-prompt:1.0.0-beta5")
-    // 端末内の文字の読み取り（日本語）。勤務表の写真で氏名の位置を探し、色つきのセルを画素で判定するためだけ（部品は Play 開発者サービスが入れる＝アプリは大きくならない）
-    implementation("com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.2")
+    // 端末内の文字の読み取り（日本語）。勤務表の写真の氏名と記号を読む。部品をアプリに入れておく版（Play 開発者サービスが入れる版は、入るまで写真を 1 枚も読めない）
+    implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")

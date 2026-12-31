@@ -11,10 +11,19 @@ import kotlin.math.min
  * 決められないまとまりは決めない（呼び出し側が AI の答えか「読めない」にする）。Android に依存しない。
  */
 object PhotoRead {
-    /** 写真で見つけた職員の行: [shifts]＝日ごとのシフトの番号（空のマスは [EMPTY]、決められないマスは [UNKNOWN]）、[colours]＝色つき（希望）。 */
-    class Row(val shifts: IntArray, val colours: BooleanArray)
-    const val EMPTY = -1
     const val UNKNOWN = -2
+
+    /** 写真の 1 行: [block]＝表の番号、[name]＝読めた氏名、[staff]＝当てた職員（-1＝決められない）、[exact]＝氏名がデータと同じ（false＝似ているので推定）、[picture]＝氏名のマス。 */
+    class Line(val block: Int, val name: String, val staff: Int, val exact: Boolean, val picture: PhotoGrid.Picture)
+
+    /**
+     * 同じと見た記号: [shift]＝シフトの番号（決められなければ -1）、[sure]＝読めた字がそのまま記号と同じ（false＝推定）、[word]＝読めた字（読めなければ空）、
+     * [picture]＝字の絵、[cells]＝マスの数。
+     */
+    class Mark(val shift: Int, val sure: Boolean, val word: String, val picture: PhotoGrid.Picture, val cells: Int)
+
+    /** 写真から読めたもの: [marks] の番号を行 × 日に並べたもの [cells]（-1＝空のマス）と、地の色 [hues]、表ごとの名前 [units]（読めなければ空）、[dated]＝日付の見出しで列の位置を確かめられた。 */
+    class Photo(val lines: List<Line>, val marks: List<Mark>, val cells: List<IntArray>, val hues: List<List<PhotoGrid.Hue?>>, val units: Map<Int, String>, val days: Int, val dated: Boolean)
 
     /** 見た目がほとんど同じ字を 1 つにそろえる（どちらの向きの読み違いも同じ字になる）。 */
     private val twins = mapOf('才' to 'オ', 'ォ' to 'オ', 'ァ' to 'ア', 'ョ' to 'ヨ', 'ッ' to 'ツ', 'ャ' to 'ヤ', 'ュ' to 'ユ', '丿' to '/', 'ノ' to '/', '曰' to '日', '○' to 'o', '〇' to 'o', '0' to 'o', '1' to 'l', 'i' to 'l', '|' to 'l',
@@ -34,47 +43,91 @@ object PhotoRead {
     }
 
     /**
-     * 読む順の途中: 職員の行（[staff]＝職員 → 表と行）、そのマス（職員 × 日）、同じ形の字のまとまりと見本。
-     * [sheets] を文字の読み取りの部品へ渡し、読めた語（[words]）を [rows] へ渡す。
+     * 読む順の途中: 職員の行と、そのマス（行 × 日）、同じ形の字のまとまりと見本。
+     * [sheets] を文字の読み取りの部品へ渡し、読めた語（[words]）を [read] へ渡す。
      */
-    class Plan internal constructor(private val grid: PhotoGrid.Grid, private val blocks: List<PhotoGrid.Block?>, private val days: Int, val staff: Map<Int, Pair<Int, Int>>) {
-        private val order = staff.keys.sorted()
-        private val cells = order.flatMap { i -> val (b, r) = staff.getValue(i); (1..days).map { blocks[b]!!.cell(r, it) } }
+    class Plan internal constructor(private val grid: PhotoGrid.Grid, private val blocks: List<PhotoGrid.Block?>, private val days: Int, private val lines: List<Pair<Line, Int>>, private val units: Map<Int, String>, private val dated: Boolean) {
+        private val cells = lines.flatMap { (l, r) -> (1..days).map { blocks[l.block]!!.cell(r, it) } }
         internal val groups = PhotoCells.groups(grid.flat, cells)
+        private val samples = PhotoCells.samples(grid.flat, cells, groups)
 
-        fun sheets(): List<PhotoCells.Sheet> = PhotoCells.sampleSheets(PhotoCells.samples(grid.flat, cells, groups))
+        fun sheets(): List<PhotoCells.Sheet> = PhotoCells.sampleSheets(samples)
 
-        fun rows(sampleWords: List<Map<Triple<Int, Int, Int>, String>>, symbols: List<String>): Map<Int, Row> {
-            val read = sampleWords.flatMap { it.entries }.groupBy({ it.key.first }, { it.value })
-            val symbolOf = symbolsOf(List(groups.count) { read[it].orEmpty() }, symbols)
-            val colours = blocks.map { b -> b?.let { PhotoGrid.colours(grid.flat, it) } }
-            return order.withIndex().associate { (n, i) ->
-                val (b, r) = staff.getValue(i)
-                i to Row(IntArray(days) { d -> groups.of[n * days + d].let { if (it < 0) EMPTY else symbolOf[it] } }, colours[b]!![r].copyOf(days))
+        fun read(sampleWords: List<Map<Triple<Int, Int, Int>, String>>, symbols: List<String>): Photo {
+            val seen = sampleWords.flatMap { it.entries }.groupBy({ it.key.first }, { it.value })
+            val read = List(groups.count) { seen[it].orEmpty() }
+            val (shift, sure) = decide(read, symbols)
+            // 職員に当たらなかった行のうち、登録した記号が少ない行（集計などの行）は職員の行と見ない
+            val kept = lines.indices.filter { n ->
+                val on = (0 until days).map { groups.of[n * days + it] }.filter { it >= 0 }
+                lines[n].first.staff >= 0 || on.size >= LEAST && on.count { shift[it] >= 0 } >= ROW_KNOWN * on.size
             }
+            val used = kept.flatMap { n -> (0 until days).map { groups.of[n * days + it] } }.filter { it >= 0 }.groupingBy { it }.eachCount()
+            val word = read.map { clearWord(it) }
+            // 決まった記号は記号ごと、推定と未登録は読めた字ごとに 1 つにする。字が読めないまとまりは分けたまま
+            val same = used.keys.sortedByDescending { used[it] }.groupBy { c -> if (shift[c] >= 0 && sure[c]) "s${shift[c]}" else if (word[c].isNotEmpty()) "w${shift[c]},${key(word[c])}" else "c$c" }.values.toList()
+            val marks = same.map { g -> val c = g[0]; Mark(max(shift[c], -1), sure[c], word[c], PhotoCells.picture(samples[c]), g.sumOf { used.getValue(it) }) }
+            val markOf = HashMap<Int, Int>(); same.forEachIndexed { m, g -> g.forEach { markOf[it] = m } }
+            val hues = blocks.map { b -> b?.let { PhotoGrid.hues(grid.flat, it) } }
+            return Photo(kept.map { lines[it].first }, marks, kept.map { n -> IntArray(days) { d -> groups.of[n * days + d].let { if (it < 0) -1 else markOf.getValue(it) } } },
+                kept.map { n -> hues[lines[n].first.block]!![lines[n].second].take(days) }, units, days, dated)
         }
     }
 
+    /** 見本から読めた語のうち、はっきり多いもの（半分以上）。無ければ空。 */
+    private fun clearWord(read: List<String>): String {
+        val v = read.map { it.trim() }.filter { key(it).isNotEmpty() }
+        val best = v.groupBy { key(it) }.values.maxByOrNull { it.size } ?: return ""
+        return if (best.size >= LEAST && best.size * 2 >= v.size) best.groupingBy { it }.eachCount().maxBy { it.value }.key.let { Normalizer.normalize(it, Normalizer.Form.NFKC) } else ""
+    }
+    private const val ROW_KNOWN = 0.3
+
     /**
      * 氏名の列で読めた語 [nameWords] から職員の行を決める。[blocks]＝[PhotoGrid.fit] のあとの表。職員が 1 人も見つからなければ null。
-     * 見出しの日付（[headWords]）が列の位置と合わない表は使わない（日がずれたまま取り込まない）。
+     * 見出しの日付（[headWords]）が列の位置と合わない表は使わない（日がずれたまま取り込まない）。職員に当たらなかった行も、氏名が読めれば残す
+     * （職員のいる表と、日付の見出しが読めた表だけ＝集計の表は見ない）。
      */
     fun plan(
         grid: PhotoGrid.Grid, blocks: List<PhotoGrid.Block?>, days: Int, names: List<String>, skip: Set<Int>,
         nameWords: List<Map<Triple<Int, Int, Int>, String>>, headWords: List<Map<Triple<Int, Int, Int>, String>>,
     ): Plan? {
-        val places = blocks.withIndex().filter { (bi, b) -> b != null && datesFit(b, bi, days, headWords) }.flatMap { (bi, b) -> (0 until b!!.rows.size - 1).map { bi to it } }
-        val found = rowsOf(places.map { (b, r) -> nameWords.mapNotNull { it[Triple(b, r, 0)] } }, names, skip)
-        return if (found.isEmpty()) null else Plan(grid, blocks, days, found.mapValues { places[it.value] })
+        val dated = blocks.mapIndexed { bi, b -> b?.let { datesSeen(it, bi, days, headWords) } }
+        fun nameAt(b: Int, r: Int) = nameWords.flatMap { w -> (-PhotoGrid.LABELS..0).mapNotNull { w[Triple(b, r, it)] } }
+        // 横の罫線が途切れて何人かが 1 行になった、背の高い行は読まない
+        fun tall(b: PhotoGrid.Block, r: Int): Boolean { val h = (1 until b.rows.size).map { b.rows[it] - b.rows[it - 1] }; return h[r] > 1.6 * h.sorted()[h.size / 2] }
+        val places = blocks.withIndex().filter { (bi, b) -> b != null && dated[bi] != false }.flatMap { (bi, b) -> (0 until b!!.rows.size - 1).filter { !tall(b, it) }.map { bi to it } }
+        val found = rowsOf(places.map { (b, r) -> nameAt(b, r) }, names, skip)
+        if (found.isEmpty()) return null
+        val staffAt = found.entries.associate { (i, p) -> places[p] to i }
+        val live = staffAt.keys.map { it.first }.toSet()
+        fun head(b: Int, r: Int) = r < PhotoCells.HEAD_ROWS && (1..days).count { c -> headWords.any { w -> w[Triple(b, r, c)]?.trim()?.let { it.toIntOrNull() != null || it.length == 1 && it[0] in WEEKDAYS } == true } } >= 5
+        val lines = places.mapNotNull { (b, r) ->
+            val i = staffAt[b to r]; val read = nameAt(b, r).map { it.trim() }.filter { key(it).length >= 2 && key(it) != "予定" }
+            if (i == null && (read.isEmpty() || head(b, r) || b !in live && dated[b] != true)) return@mapNotNull null
+            val exact = i != null && nameAt(b, r).any { key(it) == key(names[i]) }
+            val name = if (exact) names[i!!] else read.maxByOrNull { w -> read.count { key(it) == key(w) } * 100 + w.length }.orEmpty()
+            Line(b, name, i ?: -1, exact, PhotoCells.crop(grid.flat, blocks[b]!!.let { t -> if (t.labels.isNotEmpty() && nameWords.none { it[Triple(b, r, 0)].orEmpty().let { w -> key(w).length >= 2 && key(w) != "予定" } }) t.labels[0].cell(r, 0) else t.cell(r, 0) })) to r
+        }
+        val units = lines.map { it.first.block }.distinct().associateWith { b ->
+            (0 until PhotoCells.HEAD_ROWS).firstNotNullOfOrNull { r -> nameAt(b, r).map { Normalizer.normalize(it, Normalizer.Form.NFKC).trim() }.firstOrNull { w -> w.isNotEmpty() && w.none { it.isDigit() } && NOT_UNITS.none { it in w } } }.orEmpty()
+        }
+        return Plan(grid, blocks, days, lines, units, live.all { dated[it] == true })
     }
 
-    private val written = Regex("(20\\d{2})\\s*[年/.-]\\s*(\\d{1,2})(?:\\s*月)?")
+    /** 表の名前のマスにあっても、表の名前ではない語。 */
+    private val NOT_UNITS = listOf("氏名", "氏", "名前", "職員", "予定", "日付", "曜日")
+
+    private val written = Regex("(20\\d{2}|令和\\s*(?:\\d{1,2}|元))\\s*[年/.-]\\s*(\\d{1,2})(?:\\s*月)?(?!\\d)")
+    private fun year(s: String): Int = if (s.startsWith("令和")) 2018 + (s.drop(2).trim().toIntOrNull() ?: 1) else s.toInt()
     private const val WEEKDAYS = "月火水木金土日"
+
+    /** 題名の所で読めた行 [read] と、それを左から全部つないだもの（「令和9年」「1」「月」と離れて書かれた題名）。 */
+    fun titleLines(read: List<PhotoGrid.Text>): List<String> = read.map { it.text } + read.sortedBy { it.x }.joinToString(" ") { it.text }
 
     /** 写真に書かれた年月。題名などの行 [lines] の「2026年12月」が 1 通りだけで、見出しの曜日（4 つ以上）と 1 日の曜日が合うときだけ。 */
     fun month(blocks: List<PhotoGrid.Block?>, days: Int, lines: List<String>, words: List<Map<Triple<Int, Int, Int>, String>>): YearMonth? {
         val m = lines.flatMap { l -> written.findAll(Normalizer.normalize(l, Normalizer.Form.NFKC)).toList() }
-            .mapNotNull { r -> r.groupValues[2].toInt().takeIf { it in 1..12 }?.let { YearMonth.of(r.groupValues[1].toInt(), it) } }.distinct().singleOrNull() ?: return null
+            .mapNotNull { r -> r.groupValues[2].toInt().takeIf { it in 1..12 }?.let { YearMonth.of(year(r.groupValues[1]), it) } }.distinct().singleOrNull() ?: return null
         val first = HashMap<Int, Int>()
         for ((bi, b) in blocks.withIndex()) if (b != null) for (r in 0 until min(PhotoCells.HEAD_ROWS, b.rows.size - 1)) for (c in 1..days) for (read in words) {
             val w = WEEKDAYS.indexOf(read[Triple(bi, r, c)]?.trim()?.singleOrNull() ?: continue)
@@ -84,22 +137,23 @@ object PhotoRead {
         return m.takeIf { m.lengthOfMonth() >= days && best.value >= 4 && best.value * 2 > first.values.sum() && best.key == m.atDay(1).dayOfWeek.value - 1 }
     }
 
-    /** 見出し（上の 3 行まで）で読めた日付が列の位置と合うか（ずれの大きさごとに数えて、ずれ 0 がいちばん多い）。日付が 5 つ読めなければ確かめようがないので合うと見る。 */
-    internal fun datesFit(b: PhotoGrid.Block, bi: Int, days: Int, words: List<Map<Triple<Int, Int, Int>, String>>): Boolean {
+    /** 見出し（上の 3 行まで）で読めた日付が列の位置と合うか（ずれの大きさごとに数えて、ずれ 0 がいちばん多い）。日付が 5 つ読めなければ確かめようがないので null。 */
+    internal fun datesSeen(b: PhotoGrid.Block, bi: Int, days: Int, words: List<Map<Triple<Int, Int, Int>, String>>): Boolean? {
         for (r in 0 until min(PhotoCells.HEAD_ROWS, b.rows.size - 1)) {
             val seen = (1..days).flatMap { c -> words.mapNotNull { it[Triple(bi, r, c)] }.map { c to it } }.mapNotNull { (c, w) -> Normalizer.normalize(w, Normalizer.Form.NFKC).trim().toIntOrNull()?.takeIf { it in 1..31 }?.let { it - c } }
             if (seen.size >= 5) return seen.groupingBy { it }.eachCount().let { n -> (n[0] ?: 0) > (n.filterKeys { it != 0 }.values.maxOrNull() ?: 0) }
         }
-        return true
+        return null
     }
 
     /**
      * まとまりごとの記号（[symbols] の番号、決められなければ [UNKNOWN]）。[read]＝まとまりごとに、見本から読めた語（並べた数だけある）。
      * ①読めた語が記号と同じものを数え、いちばん多い記号に決める（[LEAST] 以上、2 番目の 2 倍以上）。
      * ②残ったまとまりは、半角カナを読み違えた語（「A7」＝Aｱ）を、[loose] で同じになる記号が 1 つだけのときに数える（読めた語の [ROUGH] 以上）。
-     * ③それでも残れば、頭の字が同じで、まだどのまとまりにも決まっていない記号がちょうど 1 つなら、それに決める（「Cｵ」を「Ct」と読むなど。同じく [ROUGH] 以上）。
+     * ③それでも残れば、読めた字に数字が無く、頭の字が同じで、まだどのまとまりにも決まっていない記号がちょうど 1 つなら、それに決める（「Cｵ」を「Ct」と読むなど。同じく [ROUGH] 以上。数字は読み違えにくいので、「A4」を別の A の記号にしない）。
+     * 2 つ目の答え＝①で決まったか（②③は推定なので、取り込む前に見てもらう）。
      */
-    internal fun symbolsOf(read: List<List<String>>, symbols: List<String>): IntArray {
+    internal fun decide(read: List<List<String>>, symbols: List<String>): Pair<IntArray, BooleanArray> {
         val keys = symbols.map { key(it) }
         val rough = keys.map { loose(it) }
         val words = read.map { w -> w.map { key(it) }.filter { it.isNotEmpty() } }
@@ -118,10 +172,11 @@ object PhotoRead {
         // となりの字や罫線の影を縦棒と読んで付けた語は、縦棒を外して見る
         fun bare(w: String) = if (w.length > 1) w.trim('l') else w
         pass(0.0) { w -> one(keys, w) ?: one(keys, bare(w)) }
+        val sure = BooleanArray(out.size) { out[it] >= 0 }
         pass(ROUGH) { w -> one(rough, loose(w)) ?: one(rough, loose(bare(w))) }
         val rest = keys.indices.filter { k -> keys[k].length > 1 && out.none { it == k } }
-        pass(ROUGH) { w -> rest.filter { keys[it][0] == w[0] }.singleOrNull() }
-        return out
+        pass(ROUGH) { w -> if (w.drop(1).any { it.isDigit() }) null else rest.filter { keys[it][0] == w[0] }.singleOrNull() }
+        return out to sure
     }
 
     /** 見本から読めた語のうち、同じ記号と読めた数の下限。 */

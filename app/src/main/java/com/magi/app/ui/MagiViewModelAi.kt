@@ -3,6 +3,7 @@ package com.magi.app.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.graphics.Matrix
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.magi.app.ai.OnDeviceAi
@@ -108,7 +109,12 @@ fun MagiViewModel.startAiImage(uri: Uri) {
             aiImage.value = AiImage.Session(null, error = AI_IMAGE_LOAD_FAILED)
             return@launch
         }
-        val (read, error) = aiReadImage(bitmap, uri) { done, total -> aiImage.update { it?.copy(progress = AiImage.progressText(done, total)) } }
+        val onProgress = { done: Int, total: Int -> aiImage.update { it?.copy(progress = AiImage.progressText(done, total)) } }
+        val st = state
+        val stop = if (st == null) AI_FAILED else AiImage.periodProblem(st)
+        if (st == null || stop != null) { aiImage.value = AiImage.Session(null, error = stop); return@launch }
+        readPhoto(bitmap, uri, st, onProgress)?.let { aiImage.value = it; return@launch }
+        val (read, error) = aiReadImage(bitmap, st, onProgress)
         aiImage.value = AiImage.Session(null, read, error ?: AI_IMAGE_NOTHING.takeIf { read != null && read.rows.isEmpty() && read.bad.isEmpty() })
     }
 }
@@ -120,8 +126,8 @@ fun MagiViewModel.closeAiImage() {
     aiImage.value = null
 }
 
-/** 写真のマスから読めたもの（AI は使わない）: [rows]＝職員 → 行、[month]＝写真に書かれた年月、[days]＝表の日数（今のデータの日数まで）。 */
-private class PhotoTable(val rows: Map<Int, PhotoRead.Row>, val month: YearMonth?, val days: Int)
+/** 写真のマスから読めたもの（AI は使わない）: [month]＝写真に書かれた年月、[turn]＝正しい向きにするために右へ回した 90 度の数。 */
+private class PhotoTable(val photo: PhotoRead.Photo, val month: YearMonth?, val turn: Int)
 
 /** 写真の罫線から升目を出し、氏名と記号を文字の読み取り（[PhotoText]）と字の形（[PhotoRead]）で決める。罫線が無い・部品が使えないときは null。 */
 private suspend fun MagiViewModel.photoTable(uri: Uri, st: MagiState, skip: Set<Int>): PhotoTable? = try {
@@ -131,90 +137,128 @@ private suspend fun MagiViewModel.photoTable(uri: Uri, st: MagiState, skip: Set<
     null
 }
 
+/** 横向き・逆さの写真も読めるように、職員の氏名が見つかる向きを探す（そのまま、左右の横向き、逆さの順）。 */
 private suspend fun MagiViewModel.photoTableOrThrow(uri: Uri, st: MagiState, skip: Set<Int>): PhotoTable? {
     val (photo, _) = loadBitmap(getApplication(), uri, longMax = PhotoGrid.FLAT_MAX)
     photo ?: return null
     val px = IntArray(photo.width * photo.height).also { photo.getPixels(it, 0, photo.width, 0, 0, photo.width, photo.height) }
     val picture = PhotoGrid.Picture(px, photo.width, photo.height)
     photo.recycle()
+    return listOf(0, 1, 3, 2).firstNotNullOfOrNull { turn -> uprightTable(picture, turn, st, skip) }
+}
+
+private suspend fun MagiViewModel.uprightTable(picture: PhotoGrid.Picture, turn: Int, st: MagiState, skip: Set<Int>): PhotoTable? {
     suspend fun <T> work(block: () -> T): T? = withContext(Dispatchers.Default) { aiGuard(block) }
-    val grid = work { PhotoGrid.find(picture) } ?: return null
+    val grid = work { PhotoGrid.find(PhotoGrid.turn(picture, turn)) } ?: return null
     // 今のデータの日数の表が無ければ、短い月の表として探す
     val (days, blocks) = work { (st.dayCount downTo minOf(28, st.dayCount)).firstNotNullOfOrNull { d -> PhotoGrid.fitAll(grid.blocks, d).takeIf { b -> b.any { it != null } }?.let { d to it } } } ?: return null
     suspend fun words(sheets: () -> List<PhotoCells.Sheet>): List<Map<Triple<Int, Int, Int>, String>> = work(sheets).orEmpty().map { PhotoRead.words(it, PhotoText.chars(it.pic)) }
     val names = words { PhotoCells.names(grid, blocks) }
+    if (names.all { it.isEmpty() }) return null
     val heads = words { PhotoCells.heads(grid, blocks) }
-    val title = work { PhotoCells.title(grid) }?.let { t -> PhotoText.lines(t).map { it.text } }.orEmpty()
-    val plan = work { PhotoRead.plan(grid, blocks, days, st.staff.map { it.name }, skip, names, heads) }
-    val samples = if (plan == null) emptyList() else words { plan.sheets() }
-    return work { PhotoTable(plan?.rows(samples, st.shifts.map { it.kigou }).orEmpty(), PhotoRead.month(blocks, days, title, heads), days) }
+    val plan = work { PhotoRead.plan(grid, blocks, days, st.staff.map { it.name }, skip, names, heads) } ?: return null
+    val title = work { PhotoCells.title(grid) }?.let { PhotoText.lines(it) }.orEmpty()
+    val samples = words { plan.sheets() }
+    return work { PhotoTable(plan.read(samples, st.shifts.map { it.kigou }), PhotoRead.month(blocks, days, PhotoRead.titleLines(title), heads), turn) }
+}
+
+private fun turned(image: Bitmap, quarters: Int): Bitmap =
+    if (quarters == 0) image else Bitmap.createBitmap(image, 0, 0, image.width, image.height, Matrix().apply { postRotate(90f * quarters) }, true)
+
+/** 画像の年月を AI に聞く。 */
+private suspend fun MagiViewModel.aiMonth(st: MagiState, image: Bitmap): AiImage.MonthRead {
+    val answer = OnDeviceAi.generate(AiImage.monthPrompt(), image = image)
+    return if (answer is OnDeviceAi.Result.Ok) AiImage.readMonth(st, answer.text) else { aiFailure(answer, image = true); AiImage.MonthRead(null, null) }
 }
 
 /**
- * 勤務表の画像を読む（3.727.157）。まず写真のマスから読み（[photoTable]）、全部の日が決まった職員は AI に聞かない。残りの職員は 1 名ずつ
- * AI に聞き、写真で決まらなかったマスだけを答えで埋める（[AiImage.fromPhoto]）。AI の 1 回の答えは 1 行に収めて、端末の上限（入力＋出力で約 4,000 トークン）で切れないようにする。
- * AI が使えない・途中で止まったときも、写真のマスから読めた職員は返す。答えなし・方針検査は 1 人だけならその職員を飛ばして続け、[AI_IMAGE_SILENT_STOP] 人続いたら聞くのを止める。
- * 同じ名前の職員は読まない。期間が月の 1 日から始まらないデータでは読まない（[AiImage.periodProblem]）。
+ * 写真のマスから読む（[photoTable]）。字を読めなかった記号だけを、そのマスのある職員の行を AI に聞いて推定する（[PhotoMerge.guessed]）。
+ * AI が使えなければ、読めなかったままにする（確認の画面で選べる）。職員の行が 1 つも見つからなければ null＝呼び出し側が AI だけで読む。
  */
-private suspend fun MagiViewModel.aiReadImage(image: Bitmap, uri: Uri, onProgress: (Int, Int) -> Unit): Pair<AiImage.Read?, String?> {
-    val st = state ?: return null to AI_FAILED
-    AiImage.periodProblem(st)?.let { return null to it }
-    val sameNamed = AiImage.sameNamed(st)
+private suspend fun MagiViewModel.readPhoto(image: Bitmap, uri: Uri, st: MagiState, onProgress: (Int, Int) -> Unit): AiImage.Session? {
     onProgress(AiImage.CELLS, st.staff.size)
-    val photo = photoTable(uri, st, sameNamed)
-    val whole = photo?.rows.orEmpty().filterValues { PhotoRead.UNKNOWN !in it.shifts }
-    /** AI に聞くのを止めた理由（null＝聞ける）。 */
-    var stopped: String? = null
-    if (photo?.month == null || st.staff.indices.any { it !in sameNamed && it !in whole }) {
-        onProgress(AiImage.PREPARING, st.staff.size)
-        stopped = notReadyMessage(OnDeviceAi.ensureReady())
-        if (stopped != null && photo?.rows.isNullOrEmpty()) return null to stopped
-    }
-    val rows = ArrayList<AiImage.Row>(); val bad = ArrayList<Pair<Int, String>>(); val absent = ArrayList<Int>()
-    val month = when {
-        photo?.month != null -> AiImage.MonthRead(photo.month, photo.month)
-        stopped != null -> AiImage.MonthRead(null, null)
-        else -> {
-            onProgress(AiImage.READING_MONTH, st.staff.size)
-            val answer = OnDeviceAi.generate(AiImage.monthPrompt(), image = image)
-            if (answer is OnDeviceAi.Result.Ok) AiImage.readMonth(st, answer.text) else { aiFailure(answer, image = true); AiImage.MonthRead(null, null) }
+    val table = photoTable(uri, st, AiImage.sameNamed(st)) ?: return null
+    val asks = PhotoMerge.rowsForAi(table.photo)
+    var month = AiImage.MonthRead(table.month, table.month); val answers = HashMap<Int, AiImage.Row>()
+    if (asks.isNotEmpty() || month.month == null) {
+        onProgress(AiImage.PREPARING, asks.size)
+        if (notReadyMessage(OnDeviceAi.ensureReady()) == null) {
+            val upright = turned(image, table.turn); var silent = 0
+            if (month.month == null) { onProgress(AiImage.READING_MONTH, asks.size); month = aiMonth(st, upright) }
+            for ((n, l) in asks.withIndex()) {
+                onProgress(n, asks.size)
+                val r = OnDeviceAi.generate(AiImage.rowPrompt(st, table.photo.lines[l].staff, table.photo.days), image = upright)
+                if (r is OnDeviceAi.Result.Ok) { silent = 0; (AiImage.parseRow(st, table.photo.lines[l].staff, r.text, table.photo.days) as? AiImage.RowRead.Ok)?.let { answers[l] = it.row } }
+                else { aiFailure(r, image = true); if (++silent >= AI_IMAGE_SILENT_STOP) break }
+            }
         }
     }
-    val days = if (month.month == null && photo != null) photo.days else AiImage.askDays(st, month.month)
-    var silent = 0; var asked = 0
+    val photo = PhotoMerge.guessed(table.photo, answers)
+    logOp("I", "画像の読み取り: 写真のマスから ${photo.lines.size}行（職員に当たった ${photo.lines.count { it.staff >= 0 }}行）・記号 ${photo.marks.size}種（そのまま決まった ${photo.marks.count { it.sure }}・推定 ${photo.marks.count { !it.sure && it.shift >= 0 }}・決められない ${photo.marks.count { it.shift < 0 }}）・AI に聞いた ${asks.size}行・向き ${table.turn * 90}度・年月 ${month.month ?: "不明"}（表記 ${month.written ?: "なし"}）・日数 ${photo.days}")
+    return AiImage.Session(null, photo = photo, month = month)
+}
+
+/**
+ * 勤務表の画像を AI だけで読む（3.727.157）。写真のマスから職員の行が 1 つも読めなかったとき（[readPhoto]）に使う。職員 1 名ずつ聞き、
+ * AI の 1 回の答えは 1 行に収めて、端末の上限（入力＋出力で約 4,000 トークン）で切れないようにする。
+ * 答えなし・方針検査は 1 人だけならその職員を飛ばして続け、[AI_IMAGE_SILENT_STOP] 人続いたら聞くのを止める。同じ名前の職員は読まない。
+ */
+private suspend fun MagiViewModel.aiReadImage(image: Bitmap, st: MagiState, onProgress: (Int, Int) -> Unit): Pair<AiImage.Read?, String?> {
+    val sameNamed = AiImage.sameNamed(st)
+    onProgress(AiImage.PREPARING, st.staff.size)
+    // 写真のマスからも読めなかった後なので、AI が無いことより撮り直しを伝える
+    notReadyMessage(OnDeviceAi.ensureReady())?.let { logOp("W", "AI 画像: $it"); return null to AI_IMAGE_NOTHING }
+    val rows = ArrayList<AiImage.Row>(); val bad = ArrayList<Pair<Int, String>>(); val absent = ArrayList<Int>()
+    onProgress(AiImage.READING_MONTH, st.staff.size)
+    val month = aiMonth(st, image)
+    val days = AiImage.askDays(st, month.month)
+    var stopped: String? = null; var silent = 0
     for (i in st.staff.indices) {
         onProgress(i, st.staff.size)
         if (i in sameNamed) { bad += i to AI_IMAGE_SAME_NAME; continue }
-        val seen = photo?.rows?.get(i)
-        if (i in whole || (stopped != null && seen != null)) { rows += AiImage.fromPhoto(st, i, seen!!, null); continue }
         if (stopped != null) continue
-        asked++
         val r = OnDeviceAi.generate(AiImage.rowPrompt(st, i, days), image = image)
         if (r !is OnDeviceAi.Result.Ok) {
             val reason = aiFailure(r, image = true)
             val onlyThisStaff = r is OnDeviceAi.Result.NoAnswer || (r is OnDeviceAi.Result.Failed && AiInput.failsThisInputOnly(r.code))
             // 止めるときも、聞いて答えが無かったこの職員は「取り込まない」に入れる（入れないと、読む前に止まった人数に数えられる）
-            if (seen != null) rows += AiImage.fromPhoto(st, i, seen, null) else if (onlyThisStaff) bad += i to AI_IMAGE_NO_ANSWER
+            if (onlyThisStaff) bad += i to AI_IMAGE_NO_ANSWER
             if (!onlyThisStaff || ++silent >= AI_IMAGE_SILENT_STOP) stopped = reason
             continue
         }
         silent = 0
-        val row = AiImage.parseRow(st, i, r.text, days)
-        when {
-            seen != null -> rows += AiImage.fromPhoto(st, i, seen, (row as? AiImage.RowRead.Ok)?.row)
-            row is AiImage.RowRead.Ok -> rows += row.row
-            row is AiImage.RowRead.Bad -> { bad += i to row.reason; logOp("W", "AI 画像: ${st.staff[i].name} は取り込まない（${row.reason}）: ${r.text.trim().take(120)}") }
-            else -> absent += i
+        when (val row = AiImage.parseRow(st, i, r.text, days)) {
+            is AiImage.RowRead.Ok -> rows += row.row
+            is AiImage.RowRead.Bad -> { bad += i to row.reason; logOp("W", "AI 画像: ${st.staff[i].name} は取り込まない（${row.reason}）: ${r.text.trim().take(120)}") }
+            AiImage.RowRead.Absent -> absent += i
         }
     }
-    val fromCells = rows.count { it.staff in photo?.rows.orEmpty() }
-    logOp("I", "画像の読み取り: ${rows.size}/${st.staff.size}名（写真のマスから ${fromCells}名・AI に聞いた ${asked}名）・行なし ${absent.size}名・取り込まない ${bad.size}名・年月 ${month.month ?: "不明"}（表記 ${month.written ?: "なし"}）・読む日数 $days")
+    logOp("I", "画像の読み取り: AI だけで ${rows.size}/${st.staff.size}名・行なし ${absent.size}名・取り込まない ${bad.size}名・年月 ${month.month ?: "不明"}（表記 ${month.written ?: "なし"}）・読む日数 $days")
     // 止まった理由は、読めていない職員が残ったときだけ出す
     val error = stopped.takeIf { rows.size + bad.size + absent.size < st.staff.size }
-    return (if (rows.isEmpty() && bad.isEmpty() && error != null) null else AiImage.Read(rows, bad, absent, month.month, month.written, fromCells)) to error
+    return (if (rows.isEmpty() && bad.isEmpty() && error != null) null else AiImage.Read(rows, bad, absent, month.month, month.written)) to error
 }
 
-/** 画像から読んだ行を入れる: 勤務表は CSV（重ね合わせ）と同じ経路＝同じ確認を通る。希望（[withWishes]）はその確認で［取り込む］を押したときに勤務表と同じ段で入る（先に入れると、確認でやめても希望だけが残る）。 */
+/** 選んだとおりに重ねたときの、読めた量・変わるもの・取り込めない理由。 */
+internal fun MagiViewModel.photoSummary(now: AiImage.Session): AiImage.PhotoSummary? =
+    state?.let { st -> currentSchedule?.let { AiImage.photoSummary(st, it, now) } }
+
+/** 確認の画面での選択を変える（画面を回しても残るよう、読み取りの今に持つ）。 */
+fun MagiViewModel.chooseAiImage(choice: PhotoMerge.Choice) = aiImage.update { it?.copy(choice = choice) }
+
+/** 写真から読めた勤務表を、選んだとおりに入れる。職員・グループ・記号の追加も、勤務表・希望と同じ確認・同じ元に戻すの段に入る。 */
+fun MagiViewModel.applyPhoto(photo: PhotoRead.Photo, choice: PhotoMerge.Choice) {
+    if (runBlockedByInFlight(importWord(true))) return
+    val st = state ?: return
+    val sched = currentSchedule ?: return
+    val m = PhotoMerge.merge(st, sched, photo, choice)
+    if (m.problem != null) return
+    aiImage.update { it?.copy(asking = true) }
+    val base = m.base?.state ?: st; val board = m.base?.schedule ?: sched
+    runCsvImport(st, sched, image = ImageImport(AiImage.wishes(m.rows).associate { "${it.staff},${it.day}" to it.shift }, m.base, m.changes)) { parseCsv(base, board, AiImage.csv(base, m.rows)) }
+}
+
+/** AI だけで読んだ行を入れる: 勤務表は CSV（重ね合わせ）と同じ経路＝同じ確認を通る。希望（[withWishes]）はその確認で［取り込む］を押したときに勤務表と同じ段で入る（先に入れると、確認でやめても希望だけが残る）。 */
 fun MagiViewModel.applyAiImage(read: AiImage.Read, withWishes: Boolean) {
     if (read.rows.isEmpty() || runBlockedByInFlight(importWord(true))) return
     val st = state ?: return

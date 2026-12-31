@@ -8,14 +8,14 @@ internal const val CSV_PREVIEW_PARTIAL_TITLE = "読める部分だけ取り込�
 internal const val CSV_PREVIEW_CONFIRM = "取り込む"
 internal const val CSV_PREVIEW_CANCEL = "取り込まない"
 
-/** 画像（端末内 AI で読んだ勤務表）からの取込に付くもの: 勤務表と同じ確認・同じ元に戻すの段で入れる希望（鍵 "職員,日"）。 */
-internal class ImageImport(val wishes: Map<String, Int>)
+/** 画像（端末内 AI で読んだ勤務表）からの取込に付くもの: 勤務表と同じ確認・同じ元に戻すの段で入れる希望（鍵 "職員,日"）と、職員・グループ・記号の追加と変更 [base]（[changes]＝その説明）。 */
+internal class ImageImport(val wishes: Map<String, Int>, val base: com.magi.app.v6.Ws1Result? = null, val changes: List<String> = emptyList())
 
 /** 取込元の語（画面の文・ログ・元に戻すの段の名前）。 */
 internal fun importWord(fromImage: Boolean): String = if (fromImage) "画像の取込" else "CSV取込"
 
-/** 確認の行（3 点まで＝`CONFIRM_MAX_POINTS`）: 取り込む人数と変わるセル／必須違反の前後／注意（あれば 1 行にまとめる）。[wishes]＝一緒に入れる希望の件数。[fromImage]＝画像は読んだ職員だけを取り込む（残りを氏名の不一致とは言わない）。[brokenAfter]＝引用符が閉じておらず、ここまでしか読めない行。 */
-internal fun csvImportPreviewLines(res: ScheduleRunResult, total: Int, base: Array<IntArray>, hardNow: Int, wishes: Int = 0, fromImage: Boolean = false, brokenAfter: Int? = null): List<String> {
+/** 確認の行（3 点まで＝`CONFIRM_MAX_POINTS`）: 取り込む人数と変わるセル（画像の取込で職員・グループ・記号も変えるときは [changes] を続ける）／必須違反の前後／注意（あれば 1 行にまとめる）。[wishes]＝一緒に入れる希望の件数。[fromImage]＝画像は読んだ職員だけを取り込む（残りを氏名の不一致とは言わない）。[brokenAfter]＝引用符が閉じておらず、ここまでしか読めない行。 */
+internal fun csvImportPreviewLines(res: ScheduleRunResult, total: Int, base: Array<IntArray>, hardNow: Int, wishes: Int = 0, fromImage: Boolean = false, brokenAfter: Int? = null, changes: List<String> = emptyList()): List<String> {
     val changed = base.indices.sumOf { i -> base[i].indices.count { j -> res.schedule.getOrNull(i)?.getOrNull(j)?.let { it != base[i][j] } == true } }
     val notes = listOfNotNull(brokenAfter?.let { com.magi.app.v6.CsvPartialImport.promptText(it) }, if (fromImage || brokenAfter != null) null else csvSkipNote(res, total)) + csvLostNotes(res, "取り込まない") + listOfNotNull(
         if (res.unknownCells > 0) "読めない記号 ${res.unknownCells}セル（${res.unknownSymbols.joinToString("・")}）は取り込まない" else null,
@@ -24,7 +24,7 @@ internal fun csvImportPreviewLines(res: ScheduleRunResult, total: Int, base: Arr
         if (res.duplicateRowNames.isNotEmpty()) "同じ職員の行が複数ある（後の行で上書き）: ${res.duplicateRowNames.joinToString("・")}" else null,
     )
     return listOfNotNull(
-        "${res.matched}/${total}名の勤務を取り込みます（変わるセル ${changed}）" + if (wishes > 0) "。希望も ${wishes}件入れます" else "",
+        "${res.matched}/${total}名の勤務を取り込みます（変わるセル ${changed}）" + (if (wishes > 0) "。希望も ${wishes}件入れます" else "") + changes.joinToString("") { "。$it" },
         "必須違反：$hardNow → ${res.report.hard}",
         notes.takeIf { it.isNotEmpty() }?.joinToString("／", prefix = "⚠ "),
     )

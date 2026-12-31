@@ -1017,7 +1017,8 @@ fun MagiApp(vm: MagiViewModel = viewModel()) {
                                 AiImageImportRow(asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                     now = imageNow, start = { vm.startAiImage(it) }, close = { vm.closeAiImage() },
                                     summary = { r -> vm.state?.let { AiImage.summaryParts(it, r) } },
-                                    apply = { r, withWishes -> vm.applyAiImage(r, withWishes) })
+                                    apply = { r, withWishes -> vm.applyAiImage(r, withWishes) },
+                                    st = vm.state, photoSummary = { vm.photoSummary(it) }, choose = { vm.chooseAiImage(it) }, applyPhoto = { p, c -> vm.applyPhoto(p, c) })
                                 AiAskRow(AI_ASK_BUTTON, AI_ASK_HINT, asRow = true, enabled = !ui.running && ui.staffNames.isNotEmpty(),
                                     read = { vm.aiReadQuery(it) }, reparse = { l, h -> vm.aiRereadQuery(l, h) },
                                     find = { vm.aiFindDays(it) }, vocabulary = { vm.state?.let { AiInput.vocabulary(it) }.orEmpty() }, answers = voiceAnswers)

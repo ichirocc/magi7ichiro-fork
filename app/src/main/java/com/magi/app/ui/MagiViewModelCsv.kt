@@ -37,6 +37,7 @@ internal fun MagiViewModel.dropCsvImport() {
 fun MagiViewModel.confirmCsvImport() {
     val pending = csvImportPending ?: run { dropCsvImport(); return }
     dropCsvImport()
+    if (pending.image != null) closeAiImage()
     if (runBlockedByInFlight(importWord(pending.image != null))) return
     val st = state; val sched = currentSchedule
     if (st == null || sched == null || stateKey(st) != pending.stateKey || boardKey(sched) != pending.boardKey) { notify(CsvPartialImport.STALE, "W"); return }
@@ -46,6 +47,7 @@ fun MagiViewModel.confirmCsvImport() {
 fun MagiViewModel.cancelCsvImport() {
     val had = csvImportPending != null
     dropCsvImport()
+    aiImage.update { it?.copy(asking = false) }
     if (had) notify(CsvPartialImport.CANCELLED)
 }
 
@@ -85,6 +87,8 @@ internal fun MagiViewModel.runCsvImport(
     job = viewModelScope.launch {
         try {
             val parsed = produce() ?: return@launch
+            // 画像の取込は、職員やグループを足したデータの上に重ねることがある（元に戻す先は今のデータのまま）
+            val from = image?.base?.state ?: st; val board = image?.base?.schedule ?: sched
             val res0 = parsed.result; val partial = parsed.brokenAfter != null
             // 取込失敗の明示: 氏名が1件も一致しなければ適用せず、オペレーターに原因を表示する。
             if (res0.matched == 0) {
@@ -98,8 +102,8 @@ internal fun MagiViewModel.runCsvImport(
                 return@launch
             }
             // 一緒に入れる希望は取り込んだあとの勤務表と同じ値のマスだけ。検査は希望を入れた設定でやり直す（確認の「必須違反」と結果が同じ数になる）。
-            val add = wishesOnBoard(image?.wishes.orEmpty(), res0.schedule, st.wishes)
-            val next = if (add.isEmpty()) st else st.copy(wishes = st.wishes + add)
+            val add = wishesOnBoard(image?.wishes.orEmpty(), res0.schedule, from.wishes)
+            val next = if (add.isEmpty()) from else from.copy(wishes = from.wishes + add)
             val res = if (add.isEmpty()) res0 else withContext(Dispatchers.Default) {
                 val rep = UnifiedViolationChecker.check(next, res0.schedule.copy2D())
                 res0.copy(report = rep.copy(logs = res0.report.logs.take(1) + rep.logs))
@@ -108,19 +112,19 @@ internal fun MagiViewModel.runCsvImport(
             if (!confirmed) {
                 val hardNow = withContext(Dispatchers.Default) { UnifiedViolationChecker.check(st, sched.copy2D()).hard }
                 csvImportPending = MagiViewModel.CsvImportPending(parsed, stateKey(st), boardKey(sched), image)
-                _ui.update { it.copy(running = false, messageIsError = false, message = null, csvImportPrompt = csvImportPreviewLines(res, st.staff.size, sched, hardNow, add.size, image != null, parsed.brokenAfter), csvImportPartial = partial) }
-                logOp("I", "$word 確認待ち: ${res.matched}/${st.staff.size}名一致 必須=${res.report.hard}" + if (add.isNotEmpty()) " 希望 ${add.size}件" else "" +
+                _ui.update { it.copy(running = false, messageIsError = false, message = null, csvImportPrompt = csvImportPreviewLines(res, from.staff.size, board, hardNow, add.size, image != null, parsed.brokenAfter, image?.changes.orEmpty()), csvImportPartial = partial) }
+                logOp("I", "$word 確認待ち: ${res.matched}/${from.staff.size}名一致 必須=${res.report.hard}" + if (add.isNotEmpty()) " 希望 ${add.size}件" else "" +
                     (parsed.brokenAfter?.let { " 引用符が閉じていません（${it}行目まで）" }.orEmpty()))
                 return@launch
             }
             ui0 = _ui.value; result0 = resultSchedule
             pushUndo(word)
             pushedUndo = true
-            val pinsMoved = commitCsvBoard(next, sched, res)
+            val pinsMoved = commitCsvBoard(next, board, res)
             // 希望は設定の変更。保存が設定ごと書き出すように、勤務表の差し替えと同じ所で印を立てる（立てないと保存は勤務表と手動固定だけを書き、希望が落ちる）。
-            if (add.isNotEmpty()) _ui.update { it.copy(structureEdited = true, editRev = it.editRev + 1) }
+            if (add.isNotEmpty() || image?.base != null) _ui.update { it.copy(structureEdited = true, editRev = it.editRev + 1) }
             val pinNote = if (pinsMoved > 0) "｜手動固定 ${pinsMoved} 件を取り込んだ値に合わせました" else ""
-            val total = st.staff.size
+            val total = from.staff.size
             // [3.410.0/I-01] シフト一覧に無い記号は取り込めない。旧: 黙って読み飛ばしていたため、
             //   誤字や凡例漏れが「休のまま」「元のまま」として静かに混入した。件数と記号を必ず出す。
             // [3.413.0/I-08] 引用符が閉じないCSVは残りの行が丸ごと消える＝「氏名不一致でスキップ」と

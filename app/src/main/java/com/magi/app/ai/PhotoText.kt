@@ -13,7 +13,7 @@ import kotlin.coroutines.resume
 
 /**
  * 端末内の文字の読み取り（ML Kit、日本語）。勤務表の写真の題名と、マスの中の字を読む（[com.magi.app.ui.PhotoRead] が使う）。
- * 読み取りの部品は Google Play 開発者サービスが入れる（初回は入るまで使えない）。使えないときは空＝AI の答えだけで読む。
+ * 読み取りの部品はアプリに入っている。読めなかったときは空。
  */
 object PhotoText {
     /** 1 行ずつ。 */
