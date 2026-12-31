@@ -1,0 +1,6 @@
+602 boost W=500 dev 34->26 dw=1091 (w0=99942) hard 9->9 pins=1 | c1+6 c42+1 c42s-3 high-2 apt-8 fair+10 weekly-9
+605 boost W=500 dev 35->27 dw=1187 (w0=100461) hard 9->9 pins=1 | c1+7 c42+1 c42s-3 high-2 apt-8 fair+8 weekly-13
+608 boost W=500 dev 31->26 dw=401 (w0=100326) hard 9->9 pins=1 | apt-5 fair+10 weekly+1
+614 boost W=500 dev 31->23 dw=417 (w0=100455) hard 9->9 pins=1 | c1+1 c42s-1 apt-8 fair+8 weekly-3
+617 boost W=500 dev 29->24 dw=1077 (w0=100501) hard 9->9 pins=1 | c1+5 c42s-1 high-1 apt-5 fair+8 weekly-3
+620 boost W=500 dev 36->25 dw=748 (w0=100213) hard 9->9 pins=1 | c1+5 c42+1 c42s-2 apt-11 weekly-12
