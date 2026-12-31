@@ -1,0 +1,178 @@
+diff --git a/app/src/main/cpp/magi_cpsat.h b/app/src/main/cpp/magi_cpsat.h
+index 75f0f75..55da4e1 100644
+--- a/app/src/main/cpp/magi_cpsat.h
++++ b/app/src/main/cpp/magi_cpsat.h
+@@ -1407,6 +1407,36 @@ inline ImproveResult solveDays(const MagiProblem& p, const std::vector<int>& sta
+     return res;
+ }
+ 
++// 作成の途中の下書き（MultiStart の 2 回目の出発点）: 必須・期間の制約・個人の下限と上限・グループのレンジ・指定シフト以外の日・全員がそろう日だけを
++//   見て表全体を解く。ほかの族の重みは 0＝あとの探索が整える。start は出発点の盤面。見つからなければ board は空。
++inline Result backboneDraft(const MagiProblem& p, const std::vector<int>& start, const Options& base) {
++    using namespace improve_detail;
++    Result out;
++    if (start.size() != (size_t)p.S * p.T) return out;
++    const auto t0 = std::chrono::steady_clock::now();
++    MagiProblem q = p;
++    auto& w = q.w;
++    w.c2 = w.c3 = w.c3m = w.c3mn = w.c42 = w.c42s = w.gap = w.covO = w.fair = w.apt = w.weekly = 0;
++    Options o = base;
++    o.families = ~(2u | 8u | 128u | 512u | 1024u);
++    const HardW hw;
++    Model m(q, hw);
++    m.build(start, o);
++    m.cp().AddLessOrEqual(m.hardCount(), scoreOf(p, hw, start).hard);
++    m.cp().Minimize(m.objective());
++    auto proto = m.cp().Build();
++    completeHint(proto, o, std::min(1.0, o.maxSeconds));
++    sat::Model env;
++    const double left = o.maxSeconds - std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
++    env.Add(sat::NewSatParameters(params(o, std::max(0.1, left))));
++    std::atomic<bool> phaseStop{false};
++    const auto relay = linkStop(env, phaseStop, o);
++    const auto r = sat::SolveCpModel(proto, &env);
++    out.status = r.status();
++    if (r.status() == sat::OPTIMAL || r.status() == sat::FEASIBLE) out.board = m.boardFrom(r);
++    return out;
++}
++
+ // 全員がそろう日の規則 rule の窓 win を、必須を増やさずにそろえる盤面を探す（［全員がそろう日を増やすと］）。自由にするのはグループ全員の全日と
+ //   全職員のその窓。不足 0 の解が無ければ、いまより 1 日少ない不足で探す。無ければ board は空、status=INFEASIBLE なら「この範囲には無い」の証明。
+ inline Result allHandsWeek(const MagiProblem& p, const std::vector<int>& start, int rule, int win, const Options& base, const HardW& hw = HardW()) {
+diff --git a/app/src/main/cpp/magi_cpsat_jni.inc b/app/src/main/cpp/magi_cpsat_jni.inc
+index cf5b800..00b3aef 100644
+--- a/app/src/main/cpp/magi_cpsat_jni.inc
++++ b/app/src/main/cpp/magi_cpsat_jni.inc
+@@ -263,5 +263,27 @@ Java_com_magi_app_v6_CpsatBridge_nativeCpsatAllHandsWeek(JNIEnv* env, jclass, jl
+     return out;
+ }
+ 
++// 作成の途中の下書き（magi_cpsat::backboneDraft）。戻り値 [状態, 盤面 S*T]。見つからなければ長さ 1。
++extern "C" JNIEXPORT jintArray JNICALL
++Java_com_magi_app_v6_CpsatBridge_nativeCpsatBackbone(JNIEnv* env, jclass, jlong h, jintArray startArr, jdouble maxSeconds, jint workers, jlong seed) {
++    std::vector<jint> flat{0};
++    if (h != 0 && startArr != nullptr) {
++        auto* job = reinterpret_cast<CpsatJob*>(h);
++        const MagiProblem& p = *job->p;
++        std::vector<int> start((size_t)p.S * p.T, -1);
++        if (env->GetArrayLength(startArr) == (jsize)start.size()) {
++            env->GetIntArrayRegion(startArr, 0, (jsize)start.size(), start.data());
++            magi_cpsat::Options o;
++            o.maxSeconds = maxSeconds; o.workers = workers; o.randomSeed = seed; o.stop = &job->stop;
++            const auto r = magi_cpsat::backboneDraft(p, start, o);
++            flat[0] = r.status;
++            flat.insert(flat.end(), r.board.begin(), r.board.end());
++        }
++    }
++    jintArray out = env->NewIntArray((jsize)flat.size());
++    if (out != nullptr) env->SetIntArrayRegion(out, 0, (jsize)flat.size(), flat.data());
++    return out;
++}
++
+ extern "C" JNIEXPORT jboolean JNICALL
+ Java_com_magi_app_v6_CpsatBridge_nativeCpsatAvailable(JNIEnv*, jclass) { return JNI_TRUE; }
+diff --git a/app/src/main/java/com/magi/app/v6/BackboneDraft.kt b/app/src/main/java/com/magi/app/v6/BackboneDraft.kt
+new file mode 100644
+index 0000000..68568b3
+--- /dev/null
++++ b/app/src/main/java/com/magi/app/v6/BackboneDraft.kt
+@@ -0,0 +1,30 @@
++package com.magi.app.v6
++
++/**
++ * 作成の途中の下書き（`magi_cpsat::backboneDraft`）: 必須と、点の大きい制約（期間の制約・個人の下限と上限・グループのレンジなど）だけを見て、
++ * 表全体を CP-SAT で短く解く。[MultiStart] が 2 回目の作成の出発点に使う。勤務表としては仕上げ前＝そのまま利用者へ出さない。
++ */
++object BackboneDraft {
++    /** [start] から解いた盤面。使えないビルド・見つからない・止められたときは null。 */
++    fun solve(p: Problem, start: Array<IntArray>, seconds: Double, seed: Long, shouldStop: () -> Boolean): Array<IntArray>? {
++        if (!CpsatBridge.available) return null
++        val problemHandle = runCatching { NativeEval.createHandle(p) }.getOrDefault(0L)
++        if (problemHandle == 0L) return null
++        val job = CpsatBridge.nativeCpsatCreate(problemHandle)
++        if (job == 0L) { NativeBridge.nativeDestroyProblem(problemHandle); return null }
++        var flat: IntArray? = null
++        val workers = Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
++        val thread = Thread({
++            flat = runCatching { CpsatBridge.nativeCpsatBackbone(job, NativeEval.flatten(start), seconds, workers, seed) }.getOrNull()
++        }, "magi-cpsat-draft").also { it.isDaemon = true; it.start() }
++        var stopped = false
++        while (thread.isAlive) {
++            if (shouldStop()) { stopped = true; CpsatBridge.nativeCpsatStop(job) }
++            thread.join(200L)
++        }
++        CpsatBridge.nativeCpsatDestroy(job)
++        NativeBridge.nativeDestroyProblem(problemHandle)
++        val f = flat?.takeIf { !stopped && it.size == 1 + p.S * p.T } ?: return null
++        return NativeEval.unflatten(f.copyOfRange(1, f.size), p.S, p.T)
++    }
++}
+diff --git a/app/src/main/java/com/magi/app/v6/CpsatBridge.kt b/app/src/main/java/com/magi/app/v6/CpsatBridge.kt
+index ebee6fb..6e20e0a 100644
+--- a/app/src/main/java/com/magi/app/v6/CpsatBridge.kt
++++ b/app/src/main/java/com/magi/app/v6/CpsatBridge.kt
+@@ -33,6 +33,8 @@ object CpsatBridge {
+     @JvmStatic external fun nativeCpsatFreeDayFloor(handle: Long, board: IntArray, hardCap: Long, fixedCounts: Boolean, seconds: Double, workers: Int): LongArray
+     /** 全員がそろう日の規則 [rule] の窓 [win] をそろえる（`magi_cpsat::allHandsWeek`）。戻り値 [状態, 盤面 S*T]。見つからなければ長さ 1。終わるまで戻らない。 */
+     @JvmStatic external fun nativeCpsatAllHandsWeek(handle: Long, start: IntArray, rule: Int, win: Int, maxSeconds: Double, workers: Int, seed: Long): IntArray
++    /** 作成の途中の下書き（`magi_cpsat::backboneDraft`）。戻り値 [状態, 盤面 S*T]。見つからなければ長さ 1。終わるまで戻らない。 */
++    @JvmStatic external fun nativeCpsatBackbone(handle: Long, start: IntArray, maxSeconds: Double, workers: Int, seed: Long): IntArray
+     /** 戻り値 [核の数, 各核: minimal, 件数, 件数×(kind, i, j, k, rule)]。[HardCauses.decode] で読む。 */
+     @JvmStatic external fun nativeCpsatExplain(
+         problemHandle: Long, input: IntArray, maxCores: Int, secondsPerSolve: Double, workers: Int, totalSeconds: Double,
+diff --git a/app/src/main/java/com/magi/app/v6/MultiStart.kt b/app/src/main/java/com/magi/app/v6/MultiStart.kt
+index 45dbbf8..90fef1f 100644
+--- a/app/src/main/java/com/magi/app/v6/MultiStart.kt
++++ b/app/src/main/java/com/magi/app/v6/MultiStart.kt
+@@ -23,6 +23,12 @@ object MultiStart {
+     const val PHASE_STALL_MS = 4_000L
+     /** 2 回目からは、それまでの一番良い表のこの割合のマスを崩した表から始める（毎回元の表から始めるより良い。測定は同じ所）。 */
+     const val KICK_PERCENT = 15
++    /** 測定用: 2 回目の出発点。0＝今の形、1＝自動の下書きから、2＝崩した表から、[BackboneDraft] を挟む。 */
++    @JvmField var draftMode = 0
++    @JvmField var pre: V6FinalPort.ActionResult? = null
++    @JvmField var preMs = 0L
++    @JvmField var firstOnly = false
++    const val DRAFT_SEC = 15
+ 
+     /** 1 回あたりの探索の秒数。全体（制限時間＋後処理＋玉突き）の 8 割を [RUNS] 回で分け、2 割を最後の解き直しに残す。解き直しが使えないときは全部を回に使う。 */
+     fun searchSec(seconds: Int, polish: Boolean): Int {
+@@ -37,7 +43,7 @@ object MultiStart {
+         onProgress: (String, ViolationReport?, Long, Long) -> Unit,
+         once: suspend (Int, Long?, Array<IntArray>?, (String, ViolationReport?, Long, Long) -> Unit) -> V6FinalPort.ActionResult,
+     ): V6FinalPort.ActionResult = withContext(Dispatchers.Default) {
+-        val startMs = EngineClock.nowMs()
++        val startMs = EngineClock.nowMs() - (if (pre != null) preMs else 0L)
+         val endMs = startMs + (seconds + POST_RESERVE_SEC + CHAIN_RESERVE_SEC) * 1000L
+         val canPolish = config.cpsatCohortPolish && CpsatBridge.available
+         val results = ArrayList<V6FinalPort.ActionResult>()
+@@ -45,6 +51,7 @@ object MultiStart {
+         val each = searchSec(seconds, canPolish)
+         val runsEndMs = startMs + (each + POST_RESERVE_SEC + CHAIN_RESERVE_SEC) * 1000L * RUNS
+         var n = 0
++        pre?.let { best = it; results += it; n = 1 }
+         while (n < MAX_RUNS) {
+             // 早く終わった回があれば、残りに収まる長さでもう 1 回つくる（[EngineConfig.phaseStallMs]）。
+             val sec = if (n < RUNS) each else minOf(each.toLong(), (runsEndMs - EngineClock.nowMs()) / 1000 - POST_RESERVE_SEC - CHAIN_RESERVE_SEC).toInt()
+@@ -52,11 +59,20 @@ object MultiStart {
+             val kept = best
+             val from = if (kept == null || KICK_PERCENT <= 0) null else
+                 DestroyRepairOperators.perturb(state, kept.schedule, java.util.Random((seed ?: startMs) + 1000L * n), KICK_PERCENT / 100.0)
+-            val r = once(sec, seed?.let { it + 1000L * n }, from) { phase, rep, iters, ms ->
++            val useDraft = n == 1 && draftMode > 0 && canPolish && from != null
++            val ctx0 = currentCoroutineContext()
++            val drafted = if (!useDraft) null else {
++                val dStart = if (draftMode == 1) SmartInitialScheduler.generate(state).schedule else from!!
++                val d = BackboneDraft.solve(cachedProblem(state), dStart, DRAFT_SEC - 1.0, (seed ?: startMs) and 0x7fffffffL) { !ctx0.isActive }
++                d?.let { b -> val u = UnifiedViolationChecker.check(state, b); println("LINE draft mode=$draftMode hard=${u.hard} w=${u.weightedScore.toLong()} ${EngineClock.nowMs() - startMs}ms") }
++                d
++            }
++            val r = once(if (useDraft) sec - DRAFT_SEC else sec, seed?.let { it + 1000L * n }, drafted ?: from) { phase, rep, iters, ms ->
+                 onProgress(phase, if (rep != null && kept != null && !betterReport(rep, kept.report)) kept.report else rep, iters, ms)
+             }
+             results += r
+             if (kept == null || betterReport(r.report, kept.report)) { best = r; OptimizerRuntime.keepBest(r) }
++            if (firstOnly) return@withContext r
+             // 違反が無い、または証明された下限に届いた表は、もう一度つくっても良くならない。
+             if (r.report.total == 0 || r.bound?.stoppedByGap == true) break
+             n++
