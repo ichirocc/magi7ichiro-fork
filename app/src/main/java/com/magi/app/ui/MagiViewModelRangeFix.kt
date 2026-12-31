@@ -88,5 +88,5 @@ internal fun MagiViewModel.applyRangeFix(row: RangeFixTrial.Row) {
     if (optimizeInFlight()) { _ui.update { it.copy(message = busyEditMessage(), messageIsError = true) }; return }
     if (!ctxMatches(rangeFixCtx)) { _ui.update { it.copy(message = REST_CAP_STALE, messageIsError = true) }; return }
     cancelDayTrials()
-    replaceBoard(st, fix.board.copy2D(), "回数を減らした表（${rangeFixWho(row.spot, _ui.value.staffNames, _ui.value.shiftSymbols)}）")
+    replaceBoard(st, fix.board.copy2D(), "回数を直した表（${rangeFixWho(row.spot, _ui.value.staffNames, _ui.value.shiftSymbols)}）")
 }

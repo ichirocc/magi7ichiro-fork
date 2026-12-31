@@ -36,16 +36,20 @@ class RangeFixTrialTest {
         assertNull(RangeFixTrial.trySpot(st, p, board, before, s) { _, _, _ -> RangeFixTrial.Solved(null) }!!.fix)
         assertNull("外れが減らない盤面は採らない", RangeFixTrial.trySpot(st, p, board, before, s) { _, b, _ -> RangeFixTrial.Solved(b.copy2D()) }!!.fix)
 
-        // 1 マス替えた盤面を総当たりし、採る・採らないを別に数えた条件と突き合わせる。
+        // 1 マス替えた盤面を総当たりし、採る・採らないを別に数えた条件と突き合わせる。1 マスでは必須が必ず増えるので、必須を問わない場合も見る。
         var taken = 0
+        val loose = before.copy(hard = Int.MAX_VALUE)
         for (spot in RangeFixTrial.spots(p, board)) for (j in 0 until p.T) for (k in 0 until p.K) {
             if ((board[spot.staff][j] == spot.shift) != spot.over || (k == spot.shift) == spot.over) continue
             val b = board.copy2D().also { it[spot.staff][j] = k }
             val after = UnifiedViolationChecker.check(st, b)
             val out = { r: ViolationReport -> (r.breakdown["low"] ?: 0) + (r.breakdown["high"] ?: 0) }
             val keeps = p.holdsManualPins(b) && p.keepsWishPins(board, b) && p.keepsExtBan(board, b) && !exactPinRegression(p, board, b)
-            val f = RangeFixTrial.trySpot(st, p, board, before, spot) { _, _, _ -> RangeFixTrial.Solved(b) }!!.fix
-            assertEquals(after.hard <= before.hard && out(after) < out(before) && keeps, f != null)
+            fun fix(than: ViolationReport) = RangeFixTrial.trySpot(st, p, board, than, spot) { _, _, _ -> RangeFixTrial.Solved(b) }!!.fix
+            val good = out(after) < out(before) && keeps
+            assertEquals(good && after.hard <= before.hard, fix(before) != null)
+            val f = fix(loose)
+            assertEquals(good, f != null)
             if (f != null) { taken++; assertEquals(1, f.changed); assertEquals(1, kotlin.math.abs(f.count - spot.count)) }
         }
         assertTrue("採る場合も通っている", taken > 0)
