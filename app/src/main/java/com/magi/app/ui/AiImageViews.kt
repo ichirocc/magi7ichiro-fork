@@ -29,22 +29,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.magi.app.model.MagiState
 
 /**
  * 勤務表の画像を選び、端末内の AI で読み取って確かめてから取り込む（3.727.157）。選ぶと [start] が職員 1 名ずつ読み始め、進み具合と結果は [now] に届く（ViewModel が持つ＝画面を回しても消えない）。
  * [apply] の先で勤務表 CSV（重ね合わせ）と同じ確認が出て、勤務表も希望もそこで［取り込む］を押すまで入らない。閉じる（[close]）と読み取りは取り消される。
+ * 写真のマスから読めたときは、[choose] で希望にする色・記号・グループ・職員を選んでから [applyPhoto] へ進む。
  * 読み取りの間は画面を消さない（AI は前面にいる間だけ使える。設定する所は `MagiApp` の 1 か所）。
  */
 @Composable
 internal fun AiImageImportRow(
     asRow: Boolean = false, enabled: Boolean, now: AiImage.Session?, start: (Uri) -> Unit, close: () -> Unit,
     summary: (AiImage.Read) -> AiImage.Summary?, apply: (AiImage.Read, Boolean) -> Unit,
+    st: MagiState?, photoSummary: (AiImage.Session) -> AiImage.PhotoSummary?, choose: (PhotoMerge.Choice) -> Unit, applyPhoto: (PhotoRead.Photo, PhotoMerge.Choice) -> Unit,
 ) {
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { it?.let(start) }
     val open = { pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
     if (asRow) MagiGroupRow(AI_IMAGE_BUTTON, enabled = enabled, onClick = open)
     else MagiOutlinedButton(onClick = open, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(AI_IMAGE_BUTTON) }
-    val session = now ?: return
+    val session = now?.takeIf { !it.asking } ?: return
     val busy = session.progress != null
     val error = session.error
     val result = session.read
@@ -52,17 +55,22 @@ internal fun AiImageImportRow(
     val cs = MaterialTheme.colorScheme
     val wishCount = result?.let { AiImage.wishes(it.rows).size } ?: 0
     val parts = remember(result) { result?.let(summary) }
+    val photo = session.photo
+    val seen = remember(photo, session.choice, st) { if (photo == null) null else photoSummary(session) }
     MagiAlertDialog(
         onDismissRequest = close,
+        keepOpen = photo != null,
         title = { Text(AI_IMAGE_BUTTON) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(AI_IMAGE_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                if (photo == null) Text(AI_IMAGE_NOTE, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                 if (busy) Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.padding(end = 8.dp).size(18.dp), strokeWidth = 2.dp)
                     Text("読み取り中… ${session.progress}", style = MaterialTheme.typography.bodyMedium)
                 }
                 error?.let { Text(it, color = cs.error, style = MaterialTheme.typography.bodySmall) }
+                if (photo != null && st != null) PhotoImportChoices(st, photo, session.choice, seen?.lines.orEmpty(), choose)
+                seen?.problem?.let { DisabledReason(it) }
                 parts?.let { p ->
                     p.main.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     if (wishCount > 0) Row(
@@ -79,7 +87,8 @@ internal fun AiImageImportRow(
             }
         },
         confirmButton = {
-            TextButton(onClick = { result?.let { apply(it, withWishes) }; close() }, enabled = !busy && result != null && result.rows.isNotEmpty()) { Text(AI_IMAGE_NEXT) }
+            TextButton(onClick = { if (photo != null) applyPhoto(photo, session.choice) else { result?.let { apply(it, withWishes) }; close() } },
+                enabled = !busy && (result?.rows?.isNotEmpty() == true || seen != null && seen.problem == null)) { Text(AI_IMAGE_NEXT) }
         },
         dismissButton = { TextButton(onClick = close) { Text("やめる") } },
     )

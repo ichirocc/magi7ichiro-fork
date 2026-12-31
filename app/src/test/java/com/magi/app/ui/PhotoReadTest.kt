@@ -13,7 +13,7 @@ import java.time.YearMonth
 /** 写真のマスの字を記号に決める所（[PhotoCells]・[PhotoRead]）。文字の読み取りの部品は端末にしか無いので、読めた語は仮想のスマホで測った読み違いの形で渡す。 */
 class PhotoReadTest {
     private val symbols = listOf("休", "Pｼ", "Dﾃ", "A4", "Aｱ", "Pﾅ", "Cｵ", "Cｱ", "B4", "有")
-    private fun decide(vararg read: List<String>, of: List<String> = symbols): List<String?> = PhotoRead.symbolsOf(read.toList(), of).map { of.getOrNull(it) }
+    private fun decide(vararg read: List<String>, of: List<String> = symbols): List<String?> = PhotoRead.decide(read.toList(), of).first.map { of.getOrNull(it) }
 
     @Test fun theMostReadSymbolNamesTheWholeGroup() {
         assertEquals(listOf("休", "B4", "Pｼ"), decide(List(14) { "休" } + List(4) { "体" }, List(9) { "B4" }, List(5) { "Pシ" } + listOf("P", "Pッ")))
@@ -26,6 +26,10 @@ class PhotoReadTest {
         assertEquals(listOf("Aｱ", "Cｱ", "Pﾅ", "Dﾃ", "Cｵ"), decide(List(9) { "A7" }, List(9) { "C7" }, List(6) { "Pけ" }, List(6) { "DF" }, List(6) { "Ct" }))
         // 「A7」という記号があるデータでは、そのとおりに読む
         assertEquals(listOf("A7"), decide(List(9) { "A7" }, of = listOf("A7", "Aｱ")))
+        // 読み違えた字から決めた記号は推定、そのまま読めた記号は確か
+        assertEquals(listOf(false, true), PhotoRead.decide(listOf(List(9) { "A7" }, List(9) { "A4" }), symbols).second.toList())
+        // 登録に無い「A4」を、残った 1 つの A の記号（Aｱ）にしない
+        assertEquals(listOf<String?>(null), decide(List(9) { "A4" }, of = listOf("休", "Aｱ")))
         // 頭の字が同じ記号が 2 つ残っていれば決めない
         assertEquals(listOf<String?>(null), decide(List(9) { "P?" }))
     }
@@ -43,9 +47,14 @@ class PhotoReadTest {
     @Test fun theDatesAndTheMonthAreCheckedAgainstTheColumns() {
         val b = PhotoGrid.Block(IntArray(6) { it * 20 }, IntArray(33) { it * 30 })
         fun heads(shift: Int) = (1..31).associate { Triple(0, 0, it) to "${it + shift}" } + (1..31).associate { Triple(0, 1, it) to "火水木金土日月"[(it - 1) % 7].toString() }
-        assertTrue(PhotoRead.datesFit(b, 0, 31, listOf(heads(0))))
-        assertFalse(PhotoRead.datesFit(b, 0, 31, listOf(heads(1))))
+        assertEquals(true, PhotoRead.datesSeen(b, 0, 31, listOf(heads(0))))
+        assertEquals(false, PhotoRead.datesSeen(b, 0, 31, listOf(heads(1))))
+        assertNull(PhotoRead.datesSeen(b, 0, 31, emptyList()))
         assertEquals(YearMonth.of(2026, 12), PhotoRead.month(listOf(b), 31, listOf("2026年12月 勤務表"), listOf(heads(0))))
+        // 離れて書かれた題名（令和9年 1 月＝2027年1月、1 日は金曜）
+        val apart = listOf("月" to 300, "令和9年" to 20, "1" to 200).map { (t, x) -> PhotoGrid.Text(t, x, 10) }
+        val friday = (1..31).associate { Triple(0, 1, it) to "金土日月火水木"[(it - 1) % 7].toString() }
+        assertEquals(YearMonth.of(2027, 1), PhotoRead.month(listOf(b), 31, PhotoRead.titleLines(apart), listOf(friday)))
         // 曜日が合わない年月・2 通り書かれた年月は使わない
         assertNull(PhotoRead.month(listOf(b), 31, listOf("2026年10月 勤務表"), listOf(heads(0))))
         assertNull(PhotoRead.month(listOf(b), 31, listOf("2026年12月", "作成 2026年11月"), listOf(heads(0))))

@@ -24,11 +24,14 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,6 +48,7 @@ import androidx.compose.ui.unit.dp
  * 確認・入力・知らせのダイアログを、画面の下端から出る札にする（iOS のアクションシート・シートに寄せる。3.727.82）。
  * 引数は Material の AlertDialog と同じ＝呼び出し側は名前を替えるだけ。ボタンは全幅の行で縦に並べ、確定を上、取り消しを
  * いちばん下に置く（親指が届く下端に確定がある）。中身が長いときは中身の側だけが縮む（ボタンは常に見える）。
+ * [keepOpen]＝引き下げ・外側タップでは閉じない（作り直しに時間のかかる中身を、上へ戻る指の動きで消さない）。
  * 影・半透明は使わない（DESIGN.md）。[containerColor] は指定が無ければシートの既定の地。
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -59,8 +63,10 @@ internal fun MagiAlertDialog(
     text: (@Composable () -> Unit)? = null,
     containerColor: Color = Color.Unspecified,
     @Suppress("UNUSED_PARAMETER") tonalElevation: Dp = 0.dp,
+    keepOpen: Boolean = false,
 ) {
-    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val held = rememberUpdatedState(keepOpen)
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = remember { { v -> v != SheetValue.Hidden || !held.value } })
     val cs = MaterialTheme.colorScheme
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,

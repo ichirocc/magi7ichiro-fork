@@ -5,7 +5,7 @@ import kotlin.math.min
 
 /** 勤務表の写真のマスを 1 つずつ切り出す（[PhotoGrid] の升目）。Android に依存しない。 */
 object PhotoCells {
-    /** 切り出したマスの置き場所: [block]・[row]・[col]（0＝氏名、1〜＝日）と、並べ直した画像の中の四角。 */
+    /** 切り出したマスの置き場所: [block]・[row]・[col]（0＝氏名、1〜＝日、負＝氏名の左の列 [PhotoGrid.Block.labels]）と、並べ直した画像の中の四角。 */
     class Spot(val block: Int, val row: Int, val col: Int, val left: Int, val top: Int, val right: Int, val bottom: Int)
     class Sheet(val pic: PhotoGrid.Picture, val spots: List<Spot>)
 
@@ -21,9 +21,16 @@ object PhotoCells {
     fun ink(p: PhotoGrid.Picture, q: IntArray, inset: Int = 3): Ink {
         val x0 = max(0, q[0] + inset); val y0 = max(0, q[1] + inset); val x1 = min(p.w, q[2] - inset + 1); val y1 = min(p.h, q[3] - inset + 1)
         val w = max(1, x1 - x0); val h = max(1, y1 - y0)
-        val lum = FloatArray(w * h) { i -> val c = p.px[min(p.h - 1, y0 + i / w) * p.w + min(p.w - 1, x0 + i % w)]; (((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF)) / 3f }
-        val ground = lum.sortedArray()[lum.size * 7 / 10].coerceAtLeast(1f)
-        return withoutRules(Ink(FloatArray(lum.size) { (1f - lum[it] / ground).coerceIn(0f, 1f) }, w, h))
+        fun dark(tone: (Int) -> Float): FloatArray {
+            val t = FloatArray(w * h) { i -> tone(p.px[min(p.h - 1, y0 + i / w) * p.w + min(p.w - 1, x0 + i % w)]) }
+            val ground = t.sortedArray()[t.size * 7 / 10].coerceAtLeast(1f)
+            return FloatArray(t.size) { (1f - t[it] / ground).coerceIn(0f, 1f) }
+        }
+        fun top(v: FloatArray) = v.sortedArray()[v.size * 97 / 100]
+        val plain = dark { c -> (((c shr 16) and 0xFF) + ((c shr 8) and 0xFF) + (c and 0xFF)) / 3f }
+        // 緑や赤のマスの赤い字は明るさが地と同じになる＝赤・緑・青のうち、はっきり濃く写る色で見る
+        val best = if (top(plain) >= PALE) plain else intArrayOf(16, 8, 0).map { s -> dark { c -> ((c shr s) and 0xFF).toFloat() } }.maxBy { top(it) }.takeIf { top(it) > 1.5f * top(plain) } ?: plain
+        return withoutRules(Ink(best, w, h))
     }
 
     /** 端からつながった濃い画素のうち、端から [RULE] 画素より内へ届かないもの（残った罫線）を消す。内へ届くもの（端に触れた字）は残す。 */
@@ -47,12 +54,13 @@ object PhotoCells {
         return k
     }
 
+    private const val PALE = 0.25f
     private const val RULE = 4
     private const val RULE_INK = 0.08f
 
-    /** 氏名の列。大きさと間隔を変えて 2 枚（片方で読めない行を、もう片方で読めることが多い）。 */
+    /** 氏名の列（とその左の列）。大きさと間隔を変えて 2 枚（片方で読めない行を、もう片方で読めることが多い）。 */
     fun names(grid: PhotoGrid.Grid, blocks: List<PhotoGrid.Block?>): List<Sheet> =
-        listOf(sheet(grid, blocks, 0..0, 4, 10, sharpen = true), sheet(grid, blocks, 0..0, 2, 40, sharpen = true))
+        listOf(sheet(grid, blocks, -PhotoGrid.LABELS..0, 4, 10, sharpen = true), sheet(grid, blocks, -PhotoGrid.LABELS..0, 2, 40, sharpen = true))
 
     /** 見出し（日付と曜日）の行＝各表の上の [HEAD_ROWS] 行。大きさを変えて 2 枚。 */
     fun heads(grid: PhotoGrid.Grid, blocks: List<PhotoGrid.Block?>): List<Sheet> =
@@ -61,7 +69,7 @@ object PhotoCells {
     /** 題名のある所＝いちばん上の表より上。無ければ null。 */
     fun title(grid: PhotoGrid.Grid): PhotoGrid.Picture? {
         val h = grid.blocks.minOf { it.rows[0] }
-        return if (h < 24) null else PhotoGrid.Picture(grid.flat.px.copyOf(grid.flat.w * h), grid.flat.w, h)
+        return if (h < 24) grid.above else PhotoGrid.Picture(grid.flat.px.copyOf(grid.flat.w * h), grid.flat.w, h)
     }
 
     const val HEAD_ROWS = 3
@@ -85,7 +93,8 @@ object PhotoCells {
                 var x = gap; var high = 0
                 for (c in cols) {
                     if (c >= b.cols.size - 1) break
-                    val k = bold(ink(grid.flat, b.cell(r, c))).let { if (sharpen) sharp(it, 2) else it }
+                    val cell = if (c >= 0) b.cell(r, c) else (b.labels.getOrNull(-c - 1) ?: continue).cell(r, 0)
+                    val k = bold(ink(grid.flat, cell)).let { if (sharpen) sharp(it, 2) else it }
                     spots += Spot(bi, r, c, x, y, x + k.w * scale, y + k.h * scale); inks += k
                     x += k.w * scale + gap; high = max(high, k.h * scale)
                 }
@@ -255,8 +264,17 @@ object PhotoCells {
         }, k.w, k.h)
     }
 
-    /** 見本を並べる画像 2 枚: そのままと、輪郭を立てたもの。 */
-    fun sampleSheets(samples: List<Ink>): List<Sheet> = trim(samples).let { k -> listOf(sampleSheet(k), sampleSheet(k.map { sharp(it, 5) })) }
+    /** 見本を並べる画像: そのままと、輪郭を立てたもの（見本が多ければ、それぞれ何枚かに分ける）。 */
+    fun sampleSheets(samples: List<Ink>): List<Sheet> = trim(samples).let { k -> sampleSheet(k) + sampleSheet(k.map { sharp(it, 5) }) }
+
+    /** 確認の画面に出す字の絵（白地に黒）。 */
+    fun picture(k: Ink): PhotoGrid.Picture = PhotoGrid.Picture(IntArray(k.v.size) { val g = (255 * (1 - k.v[it])).toInt().coerceIn(0, 255); (0xFF shl 24) or (g shl 16) or (g shl 8) or g }, k.w, k.h)
+
+    /** 写真のマス [q] を、そのままの色で切り出したもの。 */
+    fun crop(p: PhotoGrid.Picture, q: IntArray): PhotoGrid.Picture {
+        val x0 = q[0].coerceIn(0, p.w - 1); val y0 = q[1].coerceIn(0, p.h - 1); val w = (q[2] - x0).coerceIn(1, p.w - x0); val h = (q[3] - y0).coerceIn(1, p.h - y0)
+        return PhotoGrid.Picture(IntArray(w * h) { p.px[(y0 + it / w) * p.w + x0 + it % w] or (0xFF shl 24) }, w, h)
+    }
 
     /** 見本の余白を、いちばん大きい字に合わせて同じだけ落とす（字の間が空きすぎると、文字の読み取りの部品が文字の行と見ない）。端まで届くもの（残った罫線）は大きさに数えない。 */
     private fun trim(samples: List<Ink>): List<Ink> {
@@ -271,8 +289,14 @@ object PhotoCells {
      * 見本を [MIXED] 個ずつの行に、並ぶ相手を変えて [MIXED_TIMES] 回ずつ、2 つの大きさで並べた画像。置き場所の表＝見本の番号。
      * 同じ字だけを並べた行は、文字の読み取りの部品が文字の行と見ないことが多い（実測）。
      */
-    private fun sampleSheet(samples: List<Ink>): Sheet {
-        val spots = ArrayList<Spot>(); var y = 40; var width = 1; val n = samples.size
+    private fun sampleSheet(samples: List<Ink>): List<Sheet> {
+        val pages = ArrayList<Sheet>(); var spots = ArrayList<Spot>(); var y = 40; var width = 1; val n = samples.size
+        fun page() {
+            val px = IntArray(width * y) { -1 }
+            for (s in spots) { val k = samples[s.block]; paint(px, width, s, k, k.w.toFloat() / (s.right - s.left)) }
+            pages += Sheet(PhotoGrid.Picture(px, width, y), spots)
+            spots = ArrayList(); y = 40; width = 1
+        }
         // どの見本も同じ回数だけ並ぶ歩幅
         val steps = (1..max(1, n)).filter { gcd(it, n) == 1 }
         for ((hi, h) in MIXED_HEIGHTS.withIndex()) for (r in 0 until MIXED_TIMES) for (from in 0 until n step MIXED) {
@@ -281,14 +305,16 @@ object PhotoCells {
                 spots += Spot(g, hi * MIXED_TIMES + r, from + k, 40 + k * h, y, 40 + k * h + h, y + h)
             }
             width = max(width, 80 + MIXED * h); y += h + h / 2
+            if (y > PAGE) page()
         }
-        val px = IntArray(width * y) { -1 }
-        for (s in spots) { val k = samples[s.block]; paint(px, width, s, k, k.w.toFloat() / (s.right - s.left)) }
-        return Sheet(PhotoGrid.Picture(px, width, y), spots)
+        if (spots.isNotEmpty()) page()
+        return pages
     }
 
     private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
+    /** 見本の画像 1 枚の高さの目安（px）。 */
+    private const val PAGE = 2400
     private const val MIXED = 10
     private const val MIXED_TIMES = 4
     private val MIXED_HEIGHTS = listOf(64, 40)
