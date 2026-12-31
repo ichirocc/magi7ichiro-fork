@@ -145,11 +145,11 @@ object PhotoMerge {
         }
         return PhotoRead.Photo(photo.lines, photo.marks.mapIndexed { m, k ->
             val v = votes[m].orEmpty(); val best = v.groupingBy { it }.eachCount().maxByOrNull { it.value }
-            if (best == null || best.value * 2 <= v.size) k else PhotoRead.Mark(best.key, false, k.word, k.picture, k.cells)
+            if (best == null || best.value * 2 <= v.size) k else PhotoRead.Mark(best.key, false, k.word, k.picture, k.cells, k.struck)
         }, photo.cells, photo.hues, photo.units, photo.days, photo.dated)
     }
 
-    private fun needsAi(m: PhotoRead.Mark) = m.shift < 0 && m.word.isEmpty()
+    private fun needsAi(m: PhotoRead.Mark) = m.shift < 0 && m.word.isEmpty() && !m.struck
     /** AI に聞く行: 当てた職員がいて、字を読めなかったマスがあるもの。 */
     fun rowsForAi(photo: PhotoRead.Photo): List<Int> = photo.lines.indices.filter { l -> photo.lines[l].staff >= 0 && photo.cells[l].any { it >= 0 && needsAi(photo.marks[it]) } }
 

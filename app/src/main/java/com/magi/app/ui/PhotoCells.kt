@@ -156,6 +156,20 @@ object PhotoCells {
         return flat to slant
     }
 
+    /**
+     * 線で消したと見るマス: 字の画より長い線（[lines]）を持つマス。長さは表の中の空でないマスの横の線の中央値とくらべる
+     * （字の大きさは表ごとに違う）。架空の写真 3 枚で、消していないマスは横 1.10 倍・斜め 1.35 倍まで、二重線は横 1.30 倍から、斜線は斜め 1.80 倍から。
+     */
+    fun struck(p: PhotoGrid.Picture, cells: List<IntArray>): BooleanArray {
+        val got = cells.map { q -> ink(p, q).let { k -> if (centre(k) == null) null else lines(k) } }
+        val flats = got.mapNotNull { it?.first }.filter { it > 0f }.sorted()
+        if (flats.isEmpty()) return BooleanArray(cells.size)
+        val m = flats[flats.size / 2]
+        return BooleanArray(cells.size) { i -> got[i]?.let { it.first >= STRUCK_FLAT * m || it.second >= STRUCK_SLANT * m } ?: false }
+    }
+
+    private const val STRUCK_FLAT = 1.2f
+    private const val STRUCK_SLANT = 1.6f
     private const val LINE_INK = 0.35f
     private const val FLAT_DEG = 10
     private const val SLANT_DEG = 60

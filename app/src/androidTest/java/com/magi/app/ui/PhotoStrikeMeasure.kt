@@ -129,7 +129,8 @@ class PhotoStrikeMeasure {
     @Test fun measure() = runBlocking {
         val dir = InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null)!!
         val total = HashMap<String, Int>()
-        val pics = listOf(Triple(11, 0f, false), Triple(12, 1.2f, true), Triple(13, -0.8f, true))
+        // 11〜13＝線の長さの基準を決めた写真、21〜23＝決めたあとに初めて使う写真
+        val pics = listOf(Triple(11, 0f, false), Triple(12, 1.2f, true), Triple(13, -0.8f, true), Triple(21, 0.5f, false), Triple(22, -1.5f, true), Triple(23, 2.0f, true))
         for ((n, p) in pics.withIndex()) {
             val (seed, tilt, noisy) = p
             val t0 = System.currentTimeMillis()
@@ -148,9 +149,9 @@ class PhotoStrikeMeasure {
                     val m = photo.cells[l][d]; val mark = if (m >= 0) photo.marks[m] else null
                     val got = mark?.shift ?: -1; val sure = mark?.sure ?: false
                     val k = dr.struck[s to d]
-                    if (k == null) add(when { got == dr.sched[s][d] && sure -> "消していない: 正しい"; got == dr.sched[s][d] -> "消していない: 正しい（推定）"; got < 0 -> "消していない: 決められない"; else -> "消していない: 違う記号" })
+                    if (k == null) add(when { mark?.struck == true -> "消していない: 消したと見た"; got == dr.sched[s][d] && sure -> "消していない: 正しい"; got == dr.sched[s][d] -> "消していない: 正しい（推定）"; got < 0 -> "消していない: 決められない"; else -> "消していない: 違う記号" })
                     else {
-                        val what = when { got == k.old && sure -> "消した記号のまま（確定）"; got == k.old -> "消した記号のまま（推定）"; got == k.new -> if (sure) "書き直した記号（確定）" else "書き直した記号（推定）"; got < 0 -> "決められない"; else -> "違う記号" }
+                        val what = when { mark?.struck == true -> "消したと分かった"; got == k.old && sure -> "消した記号のまま（確定）"; got == k.old -> "消した記号のまま（推定）"; got == k.new -> if (sure) "書き直した記号（確定）" else "書き直した記号（推定）"; got < 0 -> "決められない"; else -> "違う記号" }
                         add("消した ${k.how}: $what")
                         if (got == k.old) say("    消したのに ${symbols[k.old]}: 行 ${s + 1} 日 ${d + 1} ${k.how} 読めた字「${mark?.word}」")
                     }

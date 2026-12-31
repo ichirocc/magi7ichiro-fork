@@ -18,9 +18,9 @@ object PhotoRead {
 
     /**
      * 同じと見た記号: [shift]＝シフトの番号（決められなければ -1）、[sure]＝読めた字がそのまま記号と同じ（false＝推定）、[word]＝読めた字（読めなければ空）、
-     * [picture]＝字の絵、[cells]＝マスの数。
+     * [picture]＝字の絵、[cells]＝マスの数、[struck]＝線で消したマス（決めない。AI にも聞かない）。
      */
-    class Mark(val shift: Int, val sure: Boolean, val word: String, val picture: PhotoGrid.Picture, val cells: Int)
+    class Mark(val shift: Int, val sure: Boolean, val word: String, val picture: PhotoGrid.Picture, val cells: Int, val struck: Boolean = false)
 
     /** 写真から読めたもの: [marks] の番号を行 × 日に並べたもの [cells]（-1＝空のマス）と、地の色 [hues]、表ごとの名前 [units]（読めなければ空）、[dated]＝日付の見出しで列の位置を確かめられた。 */
     class Photo(val lines: List<Line>, val marks: List<Mark>, val cells: List<IntArray>, val hues: List<List<PhotoGrid.Hue?>>, val units: Map<Int, String>, val days: Int, val dated: Boolean)
@@ -48,7 +48,9 @@ object PhotoRead {
      */
     class Plan internal constructor(private val grid: PhotoGrid.Grid, private val blocks: List<PhotoGrid.Block?>, private val days: Int, private val lines: List<Pair<Line, Int>>, private val units: Map<Int, String>, private val dated: Boolean) {
         private val cells = lines.flatMap { (l, r) -> (1..days).map { blocks[l.block]!!.cell(r, it) } }
-        internal val groups = PhotoCells.groups(grid.flat, cells)
+        // 線で消したマスは、消した記号のまま読めてしまう＝まとまりに入れず、決められないマスにする
+        private val struck = PhotoCells.struck(grid.flat, cells)
+        internal val groups = PhotoCells.groups(grid.flat, cells).also { g -> struck.forEachIndexed { i, s -> if (s) g.of[i] = -1 } }
         private val samples = PhotoCells.samples(grid.flat, cells, groups)
 
         fun sheets(): List<PhotoCells.Sheet> = PhotoCells.sampleSheets(samples)
@@ -69,7 +71,9 @@ object PhotoRead {
             val marks = same.map { g -> val c = g[0]; Mark(max(shift[c], -1), sure[c], word[c], PhotoCells.picture(samples[c]), g.sumOf { used.getValue(it) }) }
             val markOf = HashMap<Int, Int>(); same.forEachIndexed { m, g -> g.forEach { markOf[it] = m } }
             val hues = blocks.map { b -> b?.let { PhotoGrid.hues(grid.flat, it) } }
-            return Photo(kept.map { lines[it].first }, marks, kept.map { n -> IntArray(days) { d -> groups.of[n * days + d].let { if (it < 0) -1 else markOf.getValue(it) } } },
+            val crossed = kept.flatMap { n -> (0 until days).map { n * days + it } }.filter { struck[it] }
+            val allMarks = if (crossed.isEmpty()) marks else marks + Mark(-1, false, "", PhotoCells.crop(grid.flat, cells[crossed[0]]), crossed.size, struck = true)
+            return Photo(kept.map { lines[it].first }, allMarks, kept.map { n -> IntArray(days) { d -> if (struck[n * days + d]) marks.size else groups.of[n * days + d].let { if (it < 0) -1 else markOf.getValue(it) } } },
                 kept.map { n -> hues[lines[n].first.block]!![lines[n].second].take(days) }, units, days, dated)
         }
     }
