@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [ claude/project-thread-5jq7fm ]
-    paths: [ "app/src/androidTest/**", "tools/probe/photo_strike.sh", ".github/workflows/photo-strike.yml" ]
+    paths: [ "app/src/main/java/com/magi/app/ui/Photo*.kt", "app/src/androidTest/**", "tools/probe/photo_strike.sh", ".github/workflows/photo-strike.yml" ]
 
 permissions:
   contents: read

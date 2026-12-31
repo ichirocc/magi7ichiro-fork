@@ -251,12 +251,15 @@ object PhotoCells {
     /** 同じ形の字のまとまり。[of]＝マス（渡した順）ごとのまとまりの番号（空のマスは -1）、[sure]＝そのまとまりとの似かた。[struck]＝線で消したマスのまとまり（1 マスずつ）。 */
     class Groups(val of: IntArray, val sure: FloatArray, val count: Int, val struck: Set<Int> = emptySet())
 
-    /** [groups] のうち、同じ形の仲間がほとんど無く、線で消してある（[struck]）マスを 1 マスずつのまとまりに分ける。同じ形がいくつもあるなら、横棒の長い記号と見る。 */
+    /** [groups] のうち、線で消してある（[struck]）マスを 1 マスずつのまとまりに分ける。同じ形の仲間の半分以上に同じ線があるなら、横棒の長い記号と見る。 */
     fun marked(p: PhotoGrid.Picture, cells: List<IntArray>, q: Groups): Groups {
         val inks = cells.indices.map { if (q.of[it] < 0) null else ink(p, cells[it]) }
         val glyph = inks.mapNotNull { k -> k?.let { wide(it) } }.sorted().let { it.getOrNull(it.size / 2) ?: return q }.toFloat()
         val n = q.of.toList().groupingBy { it }.eachCount()
-        val hit = cells.indices.filter { i -> inks[i] != null && n.getValue(q.of[i]) < FEW && struck(inks[i]!!, glyph) }
+        val crossed = BooleanArray(cells.size) { inks[it]?.let { k -> struck(k, glyph) } ?: false }
+        val crossedIn = cells.indices.filter { crossed[it] }.groupingBy { q.of[it] }.eachCount()
+        // 同じ形の仲間が多いマスでも、仲間の半分より少ないなら消し線（消し線のマスは、消していない同じ記号のまとまりに入ることがある）
+        val hit = cells.indices.filter { i -> crossed[i] && (n.getValue(q.of[i]) < FEW || 2 * crossedIn.getValue(q.of[i]) < n.getValue(q.of[i])) }
         val of = q.of.copyOf(); hit.forEachIndexed { k, i -> of[i] = q.count + k }
         return Groups(of, q.sure, q.count + hit.size, (q.count until q.count + hit.size).toSet())
     }
