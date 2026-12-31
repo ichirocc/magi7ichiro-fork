@@ -23,7 +23,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
@@ -32,6 +31,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * 確認・入力・知らせのダイアログを、画面の下端から出る札にする（iOS のアクションシート・シートに寄せる。3.727.82）。
@@ -67,15 +68,16 @@ internal fun MagiAlertDialog(
     keepOpen: Boolean = false,
 ) {
     val held = rememberUpdatedState(keepOpen)
+    val scope = rememberCoroutineScope()
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = remember { { v -> v != SheetValue.Hidden || !held.value } })
     val cs = MaterialTheme.colorScheme
     ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
+        // 戻るは confirmValueChange を通らずに札を隠すので、出し直す（shouldDismissOnBackPress は、開いたあとの変更が効かない）
+        onDismissRequest = { if (held.value) scope.launch { state.show() } else onDismissRequest() },
         sheetState = state,
         modifier = modifier,
         containerColor = if (containerColor == Color.Unspecified) BottomSheetDefaults.ContainerColor else containerColor,
         dragHandle = { MagiSheetGrabber(state) },
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = !keepOpen),
     ) {
         Column(
             Modifier.fillMaxWidth().weight(1f, fill = false).padding(horizontal = 24.dp),
