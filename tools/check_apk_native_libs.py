@@ -19,7 +19,8 @@ ALIGN = 16384
 LOCAL_HEADER_SIG = 0x04034B50
 LOCAL_HEADER_LEN = 30
 # 端末（NDK の安定 API）が持つライブラリ。APK に同梱していない .so はこれ以外を要求してはならない。
-SYSTEM_LIBS = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libz.so", "libandroid.so"}
+SYSTEM_LIBS = {"libc.so", "libm.so", "libdl.so", "liblog.so", "libz.so", "libandroid.so",
+               "libjnigraphics.so", "libEGL.so", "libGLESv2.so"}
 
 
 def needed_libs(elf):
