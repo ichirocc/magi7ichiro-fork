@@ -173,6 +173,8 @@ internal fun MagiViewModel.runCsvImport(
             _ui.update { it.copy(running = false, message = what, messageIsError = true) }
         } finally {
             if (endBoardJob(boardToken) && !applied) _ui.update { it.copy(agentRecord = record) }
+            // 確認まで進めなかったら、写真の選択の札を選んだまま出し直す
+            if (csvImportPending == null) aiImage.update { s -> if (s?.asking == true) s.copy(asking = false, error = _ui.value.message) else s }
         }
     }
 }

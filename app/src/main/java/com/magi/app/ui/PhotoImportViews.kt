@@ -87,7 +87,7 @@ private fun HueChoice(photo: PhotoRead.Photo, choice: PhotoMerge.Choice, choose:
 @Composable
 private fun MarkRow(st: MagiState, photo: PhotoRead.Photo, choice: PhotoMerge.Choice, m: Int, choose: (PhotoMerge.Choice) -> Unit) {
     val mark = photo.marks[m]; val pick = PhotoMerge.markPick(photo, choice, m)
-    val read = if (mark.word.isEmpty()) "読めない字" else "「${mark.word}」"
+    val read = if (mark.struck) "線で消したマス" else if (mark.word.isEmpty()) "読めない字" else "「${mark.word}」"
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Picture(mark.picture, 48.dp, "写真の字 $read")
