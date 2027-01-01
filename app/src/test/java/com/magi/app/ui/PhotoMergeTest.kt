@@ -113,6 +113,14 @@ class PhotoMergeTest {
         assertEquals(-1, PhotoMerge.guessed(photo, ai(1, 0, 2, 2, 0)).marks[4].shift)
     }
 
+    @Test fun struckCellsAreNeverGuessedByTheAi() {
+        val p = PhotoRead.Photo(photo.lines, photo.marks.mapIndexed { m, k -> if (m == 4) PhotoRead.Mark(-1, false, "", dot, 1, struck = true) else k }, photo.cells, photo.hues, photo.units, days, true)
+        assertEquals(emptyList<Int>(), PhotoMerge.rowsForAi(p))
+        val g = PhotoMerge.guessed(p, mapOf(0 to AiImage.Row(0, listOf(0, 1, 2, 2, 0).map { AiImage.Cell(it, false) })))
+        assertEquals(-1, g.marks[4].shift)
+        assertEquals(listOf(3, 4), PhotoMerge.toCheck(g).sorted())
+    }
+
     @Test fun theSummaryNamesWhatIsLeftAndWhatChanges() {
         val now = AiImage.Session(null, photo = photo)
         val s = AiImage.photoSummary(st, sched, now)!!

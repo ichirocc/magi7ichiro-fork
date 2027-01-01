@@ -134,7 +134,7 @@ object PhotoMerge {
     /** AI の答えを使ってよいと見る、写真で決まったマスとの一致の割合（日がずれた答え・別の人の行を使わない）。 */
     private const val AGREE = 0.8
 
-    /** 字を読めなかった記号（[PhotoRead.Mark.word] が空）を、AI の答え [answers]（行 → 答え）の多数で推定する。はっきり読めた字は、登録に無くても AI の答えで変えない。 */
+    /** 字を読めなかった記号（[PhotoRead.Mark.word] が空）を、AI の答え [answers]（行 → 答え）の多数で推定する。はっきり読めた字は、登録に無くても AI の答えで変えない。線で消したマスは、AI が消した記号を答えうるので推定しない。 */
     fun guessed(photo: PhotoRead.Photo, answers: Map<Int, AiImage.Row>): PhotoRead.Photo {
         val votes = HashMap<Int, ArrayList<Int>>()
         for ((l, row) in answers) {
@@ -149,7 +149,7 @@ object PhotoMerge {
         }, photo.cells, photo.hues, photo.units, photo.days, photo.dated)
     }
 
-    private fun needsAi(m: PhotoRead.Mark) = m.shift < 0 && m.word.isEmpty()
+    private fun needsAi(m: PhotoRead.Mark) = m.shift < 0 && m.word.isEmpty() && !m.struck
     /** AI に聞く行: 当てた職員がいて、字を読めなかったマスがあるもの。 */
     fun rowsForAi(photo: PhotoRead.Photo): List<Int> = photo.lines.indices.filter { l -> photo.lines[l].staff >= 0 && photo.cells[l].any { it >= 0 && needsAi(photo.marks[it]) } }
 

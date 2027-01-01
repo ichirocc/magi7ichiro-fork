@@ -18,9 +18,9 @@ object PhotoRead {
 
     /**
      * 同じと見た記号: [shift]＝シフトの番号（決められなければ -1）、[sure]＝読めた字がそのまま記号と同じ（false＝推定）、[word]＝読めた字（読めなければ空）、
-     * [picture]＝字の絵、[cells]＝マスの数。
+     * [picture]＝字の絵、[cells]＝マスの数、[struck]＝線で消したマス（人が決める）。
      */
-    class Mark(val shift: Int, val sure: Boolean, val word: String, val picture: PhotoGrid.Picture, val cells: Int)
+    class Mark(val shift: Int, val sure: Boolean, val word: String, val picture: PhotoGrid.Picture, val cells: Int, val struck: Boolean = false)
 
     /** 写真から読めたもの: [marks] の番号を行 × 日に並べたもの [cells]（-1＝空のマス）と、地の色 [hues]、表ごとの名前 [units]（読めなければ空）、[dated]＝日付の見出しで列の位置を確かめられた。 */
     class Photo(val lines: List<Line>, val marks: List<Mark>, val cells: List<IntArray>, val hues: List<List<PhotoGrid.Hue?>>, val units: Map<Int, String>, val days: Int, val dated: Boolean)
@@ -67,7 +67,7 @@ object PhotoRead {
             val word = read.map { clearWord(it) }
             // 決まった記号は記号ごと、推定と未登録は読めた字ごとに 1 つにする。字が読めないまとまりは分けたまま
             val same = used.keys.sortedByDescending { used[it] }.groupBy { c -> if (shift[c] >= 0 && sure[c]) "s${shift[c]}" else if (word[c].isNotEmpty()) "w${shift[c]},${key(word[c])}" else "c$c" }.values.toList()
-            val marks = same.map { g -> val c = g[0]; Mark(max(shift[c], -1), sure[c], word[c], PhotoCells.picture(samples[c]), g.sumOf { used.getValue(it) }) }
+            val marks = same.map { g -> val c = g[0]; Mark(max(shift[c], -1), sure[c], word[c], PhotoCells.picture(samples[c]), g.sumOf { used.getValue(it) }, c in groups.struck) }
             val markOf = HashMap<Int, Int>(); same.forEachIndexed { m, g -> g.forEach { markOf[it] = m } }
             val hues = blocks.map { b -> b?.let { PhotoGrid.hues(grid.flat, it) } }
             return Photo(kept.map { lines[it].first }, marks, kept.map { n -> IntArray(days) { d -> groups.of[n * days + d].let { if (it < 0) -1 else markOf.getValue(it) } } },

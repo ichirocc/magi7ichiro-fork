@@ -254,7 +254,7 @@ fun MagiViewModel.applyPhoto(photo: PhotoRead.Photo, choice: PhotoMerge.Choice) 
     val sched = currentSchedule ?: return
     val m = PhotoMerge.merge(st, sched, photo, choice)
     if (m.problem != null) return
-    aiImage.update { it?.copy(asking = true) }
+    aiImage.update { it?.copy(asking = true, error = null) }
     val base = m.base?.state ?: st; val board = m.base?.schedule ?: sched
     runCsvImport(st, sched, image = ImageImport(AiImage.wishes(m.rows).associate { "${it.staff},${it.day}" to it.shift }, m.base, m.changes)) { parseCsv(base, board, AiImage.csv(base, m.rows)) }
 }
